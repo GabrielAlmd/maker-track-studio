@@ -142,8 +142,10 @@ Keep previous patch-release work out of the new release view unless explicitly i
 - Create **one short-lived branch per issue**: `feat/<number>-topic`, `fix/<number>-topic`, `refactor/<number>-topic` or `docs/<number>-topic`.
 - Do not pre-create all feature branches.
 - Do not start a blocked task; prefer one `In Progress` coding task at a time for a solo maintainer.
-- Use `.agents/prompts/implement-issue.md` when executing a ticket.
-- PRs target `develop`; require review and applicable CI, regression and compatibility checks.
+- Use [Implement GitHub Issue](implement-issue.md) when executing a ticket.
+- PRs target `develop`. Require the [consistency review](review-consistency.md),
+  an independent reviewer when its risk criteria apply, and the current CI,
+  regression and compatibility checks for that change.
 - Use focused commit subjects in the existing `type: concise imperative summary` style (for example, `fix: validate filament cost`). Keep commits coherent and avoid filler messages.
 - Give each PR a concise title in the same style that describes its overall outcome; use a scope when useful, for example `feat(inventory): track material stock`. Write a proportionate description covering the problem, resulting behavior, relevant compatibility or migration impact, and validation performed or still pending. Link the issue and report checks honestly.
 - Squash merge issue PRs into `develop` as required by its squash-only PR rule. Before merging, ensure the squash commit title summarizes the entire PR and its body retains useful context, issue references and any material compatibility notes; do not concatenate unrelated commit messages. Do not merge without authorization.
@@ -166,10 +168,16 @@ When the agent has GitHub write permission:
 
 ## 10. Release readiness gate
 
-Before the final `develop` → `main` PR:
+Complete this checklist before merging the final `develop` → `main` PR.
 
 - [ ] Approved release scope and every required sub-issue completed.
 - [ ] Native blocker relations resolved; no unresolved P0 tasks.
+- [ ] Issue PRs integrated after adoption of this workflow have recorded
+  [consistency reviews](review-consistency.md) with no open blockers. Review
+  the combined release candidate against `main` and record its decision, any
+  warnings and the independent reviewer where required. For earlier work in
+  the candidate, cite available historical validation and verify its behavior
+  as part of the combined review.
 - [ ] All relevant unit, integration, UI, build, security and packaging checks pass.
 - [ ] Persistence, migration and desktop/self-hosted backup/restore scenarios verified.
 - [ ] Existing user data, public API and commercial/financial history compatibility reviewed.
