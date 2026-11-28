@@ -168,7 +168,7 @@ When the agent has GitHub write permission:
 
 ## 10. Release readiness gate
 
-Before the final `develop` → `main` PR:
+Complete this checklist before merging the final `develop` → `main` PR.
 
 - [ ] Approved release scope and every required sub-issue completed.
 - [ ] Native blocker relations resolved; no unresolved P0 tasks.

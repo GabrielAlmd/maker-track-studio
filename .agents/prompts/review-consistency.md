@@ -8,22 +8,25 @@ gate. This routine needs only repository access and the existing checks.
 
 ## 1. Set the review scope and choose a reviewer
 
-Read the latest issue, acceptance criteria, parent and prerequisites, then
-read [AGENTS.md](../../AGENTS.md), the
+Read the latest issue, acceptance criteria, parent and prerequisites. For a
+release, read the approved scope and relevant issue PR records. Read
+[AGENTS.md](../../AGENTS.md), the
 [canonical contracts](../../docs/architecture/CANONICAL_CONTRACTS_V1_1.md)
 and any relevant module contracts. Verify the current target and record its
 commit and the reviewed head. Use `develop` for issue PRs and `main` for a
 release promotion. Review the entire PR diff from the merge base to the head
 (for example, `git diff origin/develop...HEAD` after verifying the remote
 ref). Record the merge base when it differs from the target tip. Check for
-relevant changes on the target since that point. Include staged and unstaged
-changes in a local pre-commit review, and repeat against the final revision.
+relevant changes on the target since that point. Include staged, unstaged and
+intended new files in a local pre-commit review, and repeat against the final
+revision.
 
 The implementer always reviews the change. Also require a separate human or
 agent reviewer for changes that can affect authoritative costs or accepted
 terms, physical balances or allocations, stored data or recovery, security
 boundaries, or the integrity of a critical cross-module workflow. Apply the
-same rule to changes that can weaken those review or release gates. If the risk
+same rule to changes that can weaken those review or release gates and when the
+issue or parent epic explicitly requires independent review. If the risk
 classification is uncertain, document the reason and seek independent review.
 
 Give the independent reviewer the same issue, contracts, base, head and test
