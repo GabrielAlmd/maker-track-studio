@@ -38,6 +38,10 @@ Promote the candidate from `develop` only after Inventory and Business
 Operations pass together on the exact candidate commit. Record the CI run,
 artifact identity, supported platform and result in the release evidence.
 
+- [ ] Record the [consistency review](../.agents/prompts/review-consistency.md)
+  for the combined candidate against `main`. Check issue PR review records,
+  obtain independent review where required and resolve blocking findings before
+  promotion.
 - Run Go and frontend checks, the visual catalogue, and authenticated HTTPS
   Chromium testing against a disposable SQLite workspace.
 - Verify a made-to-order Quick Sale, immediate dispatch from verified stock,
