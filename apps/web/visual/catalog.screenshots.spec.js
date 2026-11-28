@@ -264,7 +264,14 @@ const scenarios = [
     slug: 'print-jobs-model-filter', route: 'print-jobs', prepare: async (page) => {
       await ready.printJobs(page);
       await page.locator('summary').filter({ hasText: 'Filters' }).click();
-      await page.getByRole('combobox', { name: 'Model' }).fill('bracket');
+      const model = page.getByRole('combobox', { name: 'Model' });
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await model.press('Escape');
+      await expect(model).toBeFocused();
+      await expect(model).toHaveAttribute('aria-expanded', 'false');
+      await expect(model).toHaveValue('');
+      await model.fill('bracket');
       await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
     },
   },
@@ -273,8 +280,11 @@ const scenarios = [
       await ready.printJobs(page);
       await page.getByRole('button', { name: 'Add Print Job' }).click();
       const modal = page.getByRole('heading', { name: 'Add New Print Job' }).locator('../..');
-      await modal.getByRole('combobox', { name: 'Model' }).fill('modular');
-      await modal.getByRole('option', { name: 'Modular Enclosure' }).click();
+      const model = modal.getByRole('combobox', { name: 'Model' });
+      await model.fill('modular');
+      await model.press('Enter');
+      await expect(model).toHaveValue('Modular Enclosure');
+      await expect(model).toBeFocused();
       await modal.locator('input[name="print_date"]').fill('2026-09-18');
       await modal.locator('input[name="labor_hours"]').fill('0.25');
       await expect(modal.getByLabel('Filament 1')).toHaveValue('Bambu Lab PLA — Matte Black');
@@ -513,7 +523,14 @@ const scenarios = [
     slug: 'business-quick-sale-search-pt', route: 'business/orders/quick-sale', locale: 'pt-PT',
     viewport: { width: 390, height: 844 }, fullPage: true,
     prepare: async page => {
-      await page.getByRole('combobox', { name: 'Modelo', exact: true }).fill('bracket');
+      const model = page.getByRole('combobox', { name: 'Modelo', exact: true });
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await model.press('Escape');
+      await expect(model).toBeFocused();
+      await expect(model).toHaveAttribute('aria-expanded', 'false');
+      await expect(model).toHaveValue('');
+      await model.fill('bracket');
       await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
     },
   },
