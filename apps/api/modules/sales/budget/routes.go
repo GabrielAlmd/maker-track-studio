@@ -43,10 +43,31 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) *gin.RouterGroup {
 	internal.POST("/customers", bind(command(false, writeCustomer)))
 	internal.PUT("/customers/:id", bind(command(true, writeCustomer)))
 	internal.GET("/budgets", bind(list[Record, summary]))
-	internal.GET("/budgets/:id", bind(detail[Record]))
+	internal.GET("/budgets/:id", bind(budgetDetail))
 	internal.POST("/budgets", bind(command(false, writeBudget)))
 	internal.PUT("/budgets/:id", bind(command(true, writeBudget)))
 	return internal
+}
+
+func budgetDetail(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := pathID(c)
+		var result Record
+		if err == nil {
+			var revision int64
+			revision, err = positiveQuery(c, "revision", 0, maxSafeInteger)
+			if err == nil {
+				err = db.Transaction(func(tx *gorm.DB) error {
+					result, err = readRevision[Record](tx, id, revision)
+					if err == nil && revision == 0 {
+						result.CostsStale, err = mixCostsStale(tx, result)
+					}
+					return err
+				})
+			}
+		}
+		reply(c, http.StatusOK, result, err)
+	}
 }
 
 func pathID(c *gin.Context) (uuid.UUID, error) {

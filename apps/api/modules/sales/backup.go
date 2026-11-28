@@ -82,7 +82,9 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 
 	orderIDs := make(map[uuid.UUID]struct{}, len(data.orders))
 	for _, order := range data.orders {
-		if (schemaVersion < 18 && order.QuickSaleCents != nil) || order.ID == uuid.Nil || strings.TrimSpace(order.Reference) == "" || order.OrderDate.IsZero() ||
+		if (schemaVersion < 18 && order.QuickSaleCents != nil) ||
+			(schemaVersion < models.RunCostBackupSchema && order.IsV2() && order.ProductionCostCents != nil) ||
+			order.ID == uuid.Nil || strings.TrimSpace(order.Reference) == "" || order.OrderDate.IsZero() ||
 			!order.FulfilmentStatus.Valid() || !order.PaymentStatus.Valid() ||
 			order.PackagingCostCents < 0 || order.ShippingCostCents < 0 ||
 			order.PlatformFeeCents < 0 || order.OtherCostCents < 0 ||

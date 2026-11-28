@@ -134,6 +134,8 @@ function Dashboard() {
   const costStats = summary?.cost_stats;
   const recentJobs = summary?.recent_print_jobs ?? [];
   const costs = costPresentation(costStats, t);
+  const hasActualCost = costStats?.actual_cost_cents != null;
+  const costHeading = recentJobs.some(job => job.cost?.basis === 'actual') ? t('dashboard.productionCostHeading') : t('dashboard.estimatedCostHeading');
   const isFirstRun = summary && [summary.total_models, summary.total_filaments, summary.total_purchases, summary.total_print_jobs].every((value) => Number(value) === 0);
 
   return <div>
@@ -147,7 +149,11 @@ function Dashboard() {
         <KpiCard label={t('dashboard.printJobs')} value={formatNumber(summary?.total_print_jobs, { fallback: VALUE_FALLBACKS.unknown })} tone="blue" icon={Printer} to="/print-jobs" />
         <KpiCard label={t('dashboard.unitsPrinted')} value={formatNumber(costStats?.total_units_printed, { fallback: VALUE_FALLBACKS.unknown })} tone="blue" icon={Layers} to="/print-jobs" />
         <KpiCard label={t('dashboard.filamentUsed')} value={formatWeight(costStats?.total_filament_weight_g, { fallback: VALUE_FALLBACKS.unknown })} tone="cyan" icon={Weight} to="/print-jobs" />
-        <KpiCard label={t('dashboard.estimatedCost')} value={costs.value(costStats?.components_cents?.total_cents, costStats?.total_cost)} tone="green" icon={Euro} to="/print-jobs" note={costs.note} />
+        <KpiCard label={t(hasActualCost ? 'production.actualCost' : 'dashboard.estimatedCost')}
+          value={hasActualCost ? formatProductionCost(costStats.actual_cost_cents) : costs.value(costStats?.components_cents?.total_cents, costStats?.total_cost)}
+          tone="green" icon={Euro} to="/print-jobs"
+          note={hasActualCost && costStats?.legacy_estimate_cents != null
+            ? `${t('dashboard.estimatedCost')}: ${formatProductionCost(costStats.legacy_estimate_cents)}` : costs.note} />
       </section>
 
       {dashboardContributions(features).map((contribution) => <contribution.Component key={contribution.id} DashboardSectionHeading={DashboardSectionHeading} />)}
@@ -169,18 +175,21 @@ function Dashboard() {
         {recentJobs.length === 0 ? <EmptyState icon={Printer} title={t('dashboard.noJobs')} description={t('dashboard.noJobsHelp')} action={<Link to="/print-jobs" className="page-action">{t('dashboard.addFirst')}</Link>} /> : <div className="overflow-x-auto">
           <table className="dashboard-responsive-table min-w-full divide-y ui-divide-subtle">
             <thead className="ui-surface-nested"><tr>
-              {[t('dashboard.model'), t('dashboard.printer'), t('dashboard.date'), t('dashboard.unitsPrinted'), t('dashboard.laborHeading'), t('dashboard.estimatedCostHeading'), t('common.status')].map((heading, index) => <th key={heading} className={`px-6 py-3 text-xs font-medium ui-text-muted uppercase tracking-wider ${[3, 4, 5].includes(index) ? 'text-right' : 'text-left'}`}>{heading}</th>)}
+              {[t('dashboard.model'), t('dashboard.printer'), t('dashboard.date'), t('dashboard.unitsPrinted'), t('dashboard.laborHeading'), costHeading, t('common.status')].map((heading, index) => <th key={heading} className={`px-6 py-3 text-xs font-medium ui-text-muted uppercase tracking-wider ${[3, 4, 5].includes(index) ? 'text-right' : 'text-left'}`}>{heading}</th>)}
             </tr></thead>
             <tbody className="ui-surface-card divide-y ui-divide-subtle">
               {recentJobs.map((job) => <tr key={job.id} className="hover:ui-surface-hover">
                 <td data-label={t('dashboard.model')} className="px-6 py-4 whitespace-nowrap text-sm font-medium ui-text-primary">
                   {job.model?.state === 'assigned' && job.model?.id ? <Link to="/models" className="ui-text-primary-action hover:ui-text-primary-action hover:underline">{job.model.name}</Link> : (job.model?.name ?? job.model_name ?? VALUE_FALLBACKS.dataUnavailable)}
                 </td>
-                <td data-label={t('dashboard.printer')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{job.printer_name ?? t('dashboard.notAssigned')}</td>
+                <td data-label={t('dashboard.printer')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{job.actual_printer_name || job.printer_name || t('dashboard.notAssigned')}</td>
                 <td data-label={t('dashboard.date')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{formatDate(job.print_date)}</td>
                 <td data-label={t('dashboard.unitsPrinted')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatNumber(job.units_printed, { fallback: VALUE_FALLBACKS.dataUnavailable })}</td>
                 <td data-label={t('dashboard.laborHeading')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatLaborHours(job.labor_hours)}</td>
-                <td data-label={t('dashboard.estimatedCostHeading')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatProductionCost(job.cost?.total_cents, job.cost?.total ?? job.estimated_cost)}</td>
+                <td data-label={costHeading} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">
+                  {formatProductionCost(job.cost?.total_cents, job.cost?.total ?? job.estimated_cost)}
+                  {job.cost?.basis === 'actual' && <span className="block text-xs">{t('production.actual')}</span>}
+                </td>
                 <td data-label={t('common.status')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary"><StatusBadge>{jobStatus(job.cost, t)}</StatusBadge></td>
               </tr>)}
             </tbody>

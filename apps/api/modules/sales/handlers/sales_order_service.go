@@ -25,6 +25,16 @@ var (
 )
 
 func loadSalesOrderDTO(db *gorm.DB, id uuid.UUID) (salesdto.SalesOrderDTO, error) {
+	var result salesdto.SalesOrderDTO
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		result, err = readSalesOrderDTO(tx, id)
+		return err
+	})
+	return result, err
+}
+
+func readSalesOrderDTO(db *gorm.DB, id uuid.UUID) (salesdto.SalesOrderDTO, error) {
 	var order salesmodels.SalesOrder
 	err := db.
 		Preload("SalesChannel").
@@ -39,13 +49,13 @@ func loadSalesOrderDTO(db *gorm.DB, id uuid.UUID) (salesdto.SalesOrderDTO, error
 		return salesdto.SalesOrderDTO{}, err
 	}
 	var cfg map[string]float64
-	if order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
+	if !order.IsV2() && order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
 		cfg, err = productioncost.LoadConfig(db)
 		if err != nil {
 			return salesdto.SalesOrderDTO{}, err
 		}
 	}
-	profitability, err := calculateSalesOrderProfitability(order, cfg)
+	profitability, err := calculateSalesOrderProfitability(db, order, cfg)
 	if err != nil {
 		return salesdto.SalesOrderDTO{}, err
 	}

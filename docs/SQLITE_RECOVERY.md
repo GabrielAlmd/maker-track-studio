@@ -135,8 +135,14 @@ plan and test restores before a workspace exceeds those limits.
 
 ## Compatibility and upgrade procedure
 
-Current desktop and self-hosted builds share backup schema version 24 and ZIP
-format version 1. Schema 24 (Sales module version 10) adds calculator version 2
+Current desktop and self-hosted builds share backup schema version 25 and ZIP
+format version 1. Schema 25 (Sales module version 11) adds nullable execution
+cost evidence, cost attribution for dispatched and restocked output, and
+version 3 weighted printer references. Startup adds the corresponding columns
+without backfilling missing actual evidence. Restore checks recorded printer and
+material relationships, cost ranges and fulfilment receipts before replacement.
+
+Schema 24 (Sales module version 10) adds calculator version 2
 and line breakdowns within existing Budget and model-based Quick Sale JSON.
 Restore replays each estimate using its recorded version and rejects version 2
 estimates declared as an earlier archive. Upgrade leaves existing revisions

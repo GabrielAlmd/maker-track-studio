@@ -23,6 +23,7 @@ type PrintJob struct {
 	UpdatedAt        time.Time
 
 	Filaments []PrintJobFilament `gorm:"foreignKey:PrintJobID"`
+	Runs      []PrintRun         `gorm:"foreignKey:PrintJobID" json:"-"`
 }
 
 func (PrintJob) TableName() string {

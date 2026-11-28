@@ -184,6 +184,9 @@ func writeProposal(db *gorm.DB, id uuid.UUID, request ProposalCommand) (Proposal
 		if estimate.IsArchived || (estimate.CustomerID != nil && *estimate.CustomerID != request.CustomerID) {
 			return Proposal{}, id, 0, invalid("source", "Select a draft budget revision with a compatible customer")
 		}
+		if err := requireCurrentMix(tx, estimate); err != nil {
+			return Proposal{}, id, 0, err
+		}
 		customer, err := checkProposalSources(tx, estimate.ID, request.CustomerID)
 		if err != nil {
 			return Proposal{}, id, 0, err
@@ -228,6 +231,13 @@ func issueProposal(db *gorm.DB, id uuid.UUID, request Command) (Proposal, error)
 			return Proposal{}, id, 0, &problem{status: http.StatusConflict, Code: "not_draft", Message: "Only a draft proposal can be issued"}
 		}
 		if _, err := checkProposalSources(tx, record.BudgetID, record.CustomerID); err != nil {
+			return Proposal{}, id, 0, err
+		}
+		estimate, err := readRevision[Record](tx, record.BudgetID, record.BudgetRevision)
+		if err != nil {
+			return Proposal{}, id, 0, err
+		}
+		if err := requireCurrentMix(tx, estimate); err != nil {
 			return Proposal{}, id, 0, err
 		}
 		now := time.Now().UTC()

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,8 @@ import { getModels } from '../../../services/modelService';
 import { formatCurrencyFromCents } from '../../../utils/formatters';
 import { numberField, textField } from '../utils/businessValidation';
 import { EntityField, Field } from './BusinessFields';
+import PrinterEstimateBasis from './PrinterEstimateBasis';
+import { printerEstimateFields, printerEstimatePayload } from '../utils/printerEstimateBasis';
 
 const assumptions = {
   print_time_minutes: [0, 1_000_000],
@@ -18,7 +20,7 @@ const assumptions = {
   post_process_cents: [0, Number.MAX_SAFE_INTEGER],
   other_cents: [0, Number.MAX_SAFE_INTEGER],
 };
-const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Object.fromEntries(Object.keys(assumptions).map((key) => [key, 0])), printer_id: '', materials: [] } };
+const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Object.fromEntries(Object.keys(assumptions).map((key) => [key, 0])), printer_id: '', printer_basis: '', printer_mix: [], materials: [] } };
 const material = yup.object({
   filament_id: yup.string().required(),
   weight_g: numberField(0, 1_000_000, false).moreThan(0),
@@ -35,11 +37,12 @@ const budgetSchema = yup.object({
     model_id: yup.string(), quantity: numberField(1, 1_000_000),
     assumptions: yup.object({
       ...Object.fromEntries(Object.entries(assumptions).map(([key, bounds]) => [key, numberField(...bounds)])),
-      printer_id: yup.string(),
+      ...printerEstimateFields,
       materials: yup.array().max(20).of(material).test('distinct', 'Choose distinct materials', (rows) =>
         !rows || new Set(rows.map((row) => row.filament_id)).size === rows.length),
     }),
   })),
+  refresh_costs: yup.boolean(),
 });
 
 function MaterialInputs({ index, control, register, errors, options, current }) {
@@ -74,13 +77,17 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
       title: record?.title ?? '', customer_id: record?.customer_id ?? '', is_archived: record?.is_archived ?? false,
       items: record?.items.map((item) => ({
         ...item, model_id: item.model_id ?? '',
-        assumptions: { ...item.assumptions, printer_id: item.assumptions.printer_id ?? '', materials: item.assumptions.materials ?? [] },
+        assumptions: {
+          ...item.assumptions, printer_id: item.assumptions.printer_id ?? '', materials: item.assumptions.materials ?? [],
+          printer_basis: item.assumptions.printer_basis ?? (item.assumptions.printer_id ? 'machine' : 'retained'),
+        },
       })) ?? [blankItem],
     } : { name: '', email: '', phone: '', address: '', is_archived: false, ...record },
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'items', keyName: 'fieldKey' });
+  const currentItems = useWatch({ control, name: 'items' });
   const modelOptions = [['', t('business.adHoc')], ...(models ?? []).map(({ id, name }) => [id, name])];
-  const printerOptions = [['', t('business.defaultPrinter')], ...printers.map(({ id, name }) => [id, name])];
+  const printerOptions = [['', t('business.choosePrinterBasis')], ...printers.filter(p => !p.is_archived).map(({ id, name }) => [id, name])];
   const filamentOptions = [['', t('business.chooseFilament')], ...filaments.filter(f => !f.archived).map(({ id, brand, type, color }) => [id, [brand, type, color].filter(Boolean).join(' ')])];
   if (budget && loading) return <LoadingState />;
   if (budget && error) return <InlineError title={t('business.loadError')} onRetry={refetch} />;
@@ -91,10 +98,12 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
     }
     return onSave({
       title: values.title, customer_id: values.customer_id || null, is_archived: values.is_archived,
+      refresh_costs: values.refresh_costs,
       items: values.items.map((item) => ({
         id: item.id, model_id: item.model_id || null, name: item.name, quantity: item.quantity,
         assumptions: {
-          ...item.assumptions, printer_id: item.assumptions.printer_id || null,
+          ...Object.fromEntries(Object.keys(assumptions).map(key => [key, item.assumptions[key]])), materials: item.assumptions.materials,
+          ...printerEstimatePayload(item.assumptions),
         },
       })),
     });
@@ -115,7 +124,10 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
               <EntityField control={control} label="model" name={`items.${index}.model_id`} options={item.model_id && !modelOptions.some(([id]) => id === item.model_id) ? [...modelOptions, [item.model_id, item.name]] : modelOptions} />
               <Field label="name" {...register(`items.${index}.name`)} maxLength={200} error={errors.items?.[index]?.name} />
               <Field label="quantity" type="number" min={1} max={1_000_000} step={1} {...register(`items.${index}.quantity`)} error={errors.items?.[index]?.quantity} />
-              <EntityField control={control} label="printer" name={`items.${index}.assumptions.printer_id`} options={availablePrinters} />
+              <PrinterEstimateBasis prefix={`items.${index}.assumptions.`} control={control} register={register} options={availablePrinters}
+                errors={errors.items?.[index]?.assumptions} model={currentItems?.[index]?.model_id}
+                minutes={currentItems?.[index]?.assumptions?.print_time_minutes}
+                retained={current && !current.assumptions.printer_id && !current.assumptions.printer_basis} allowPlate />
               {Object.entries(assumptions).map(([key, [min, max, whole]]) => <Field key={key} label={key} type="number" min={min} max={max} step={whole === false ? 'any' : 1} {...register(`items.${index}.assumptions.${key}`)} error={errors.items?.[index]?.assumptions?.[key]} />)}
             </div>
             <div className="mt-4">
@@ -126,6 +138,8 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
         })}
         <button className="page-action page-action-secondary" type="button" disabled={fields.length >= 100} onClick={() => append(blankItem)}>{t('sales.addItem')}</button>
         {record && <p>{t('business.estimate')} {formatCurrencyFromCents(record.estimated_cost_cents)}</p>}
+        {record?.costs_stale && <p className="ui-text-danger" role="status">{t('business.printerMixStale')}</p>}
+        {record && <label className="flex items-center gap-2"><input type="checkbox" {...register('refresh_costs')} />{t('business.refreshPrinterCosts')}</label>}
       </> : Object.entries({ name: 160, email: 254, phone: 64, address: 500 }).map(([key, maxLength]) =>
         <Field key={key} label={key} multiline={key === 'address'} maxLength={maxLength} required={key === 'name'} {...register(key)} error={errors[key]} />)}
       {record && <label className="flex items-center gap-2"><input type="checkbox" {...register('is_archived')} />{t('sales.archived')}</label>}

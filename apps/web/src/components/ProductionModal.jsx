@@ -10,17 +10,22 @@ import Modal from './ui/Modal';
 import MaterialEstimateDetails from './MaterialEstimateDetails';
 import { useEstimateStock } from '../hooks/useEstimateStock';
 import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
+import { formatCurrencyFromCents } from '../utils/formatters';
 
 const count = yup.number().integer().min(0).max(1000000000).required();
 const schema = t => yup.object({
   printer_id: yup.string().required('Select a printer'),
+  actual_printer_id: yup.string(),
   print_date: yup.string().required(),
   runs: yup.array().min(1).max(100).of(yup.object({
     status: yup.string().oneOf(['planned', 'in_progress', 'completed', 'failed', 'cancelled']).required(),
     labor_hours: yup.number().min(0).max(1000000).required(),
     estimated_time_minutes: count.nullable().transform((v, raw) => raw === '' ? null : v),
     print_time_minutes: count.nullable().transform((v, raw) => raw === '' ? null : v),
-    items: yup.array().min(1).max(100).of(yup.object({ planned: count.min(1), attempted: count, accepted: count, rejected: count })),
+    items: yup.array().min(1).max(100).of(yup.object({
+      planned: count.min(1), attempted: count, accepted: count, rejected: count,
+      cost_weight: yup.number().integer().min(0).max(1e9).transform((value, raw) => raw === '' ? undefined : value),
+    })),
     materials: yup.array().max(100).of(yup.object({ filament_id: yup.string().required(t('validation.selectFilamentRows')), weight_used: yup.number().positive().max(1e9).required(), waste_weight_g: yup.number().min(0).max(1e9).nullable()
       .transform((v, raw) => raw === '' ? null : v)
       .test('within-total', t('validation.wasteWithinTotal'), function (value) {
@@ -66,17 +71,35 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
     <label className="block">{t('slicer.minutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" {...register(`${base}.estimated_time_minutes`)} /></label>
     <label className="block">{t('production.status')}<select className={fieldClass} {...register(`${base}.status`)}>{statuses.map(value => <option key={value} value={value}>{t(`production.${value}`)}</option>)}</select></label>
     {terminal && <p className="text-sm ui-text-muted">{t('production.terminal')}</p>}
+    {initial?.cost_snapshot && <p className="text-sm ui-text-secondary">
+      {t('production.actualPrinter')}: {initial.cost_snapshot.printer.printer_name}
+    </p>}
+    {terminal && initial?.cost_snapshot && <div className="text-sm ui-text-secondary">
+      <p>{t('production.actualCost')}: {initial.actual_cost ? formatCurrencyFromCents(initial.actual_cost.components.total_cents) : t('common.notRecorded')}</p>
+      {initial.actual_cost?.zero_output_expense_cents > 0 && <p>
+        {t('production.zeroOutputExpense')}: {formatCurrencyFromCents(initial.actual_cost.zero_output_expense_cents)}
+      </p>}
+    </div>}
     {items.fields.map((item, n) => <div key={item.formKey} className="grid grid-cols-2 gap-3">
       {item.source_model && <p className="col-span-2 text-sm ui-text-muted">{t('slicer.imported')}: {item.source_model}</p>}
       <div className="col-span-2"><FormSelect label={t('production.model')} control={control} disabled={terminal || filamentsLoading} name={`${base}.items.${n}.model_id`}
         options={models} onSelect={() => updateEstimates()} clearLabel={t('production.uncatalogued')} /></div>
       {['planned', 'attempted', 'accepted', 'rejected'].map(name => <label key={name} className="capitalize">{t(`production.${name}`)}<input className={fieldClass} type="number" min={name === 'planned' ? 1 : 0} max={1000000000} step="1" {...register(`${base}.items.${n}.${name}`, name === 'planned' ? { onChange: () => updateEstimates() } : undefined)} /></label>)}
+      {items.fields.length > 1 && <label>{t('production.costWeight')}<input className={fieldClass} type="number"
+        min="0" max="1000000000" step="1" {...register(`${base}.items.${n}.cost_weight`)} /></label>}
     </div>)}
     {(!initial || initial.status === 'planned') && <button type="button" className="page-action page-action-secondary" onClick={() => items.append(newItem())}>{t('production.addModel')}</button>}
     <p className="text-sm ui-text-muted">{t('production.quantities')}</p>
     {status !== 'planned' && <div className="grid grid-cols-2 gap-3">
       <label>{t('production.actualMinutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" {...register(`${base}.print_time_minutes`)} /></label>
       <label>{t('production.actualLabor')}<input className={fieldClass} type="number" min="0" max="1000000" step="0.01" {...register(`${base}.labor_hours`)} /></label>
+    </div>}
+    {initial?.status === 'in_progress' && isTerminal(status) && <div className="space-y-2 text-sm">
+      <label className="flex gap-2"><input type="checkbox" {...register(`${base}.labor_recorded`)} />{t('production.laborRecorded')}</label>
+      <label className="flex gap-2"><input type="checkbox" {...register(`${base}.materials_complete`)} />{t('production.materialsComplete')}</label>
+      {items.fields.length > 1 && <label className="flex gap-2">
+        <input type="checkbox" {...register(`${base}.equal_attempted`)} />{t('production.equalAttempted')}
+      </label>}
     </div>}
     {conflict && <div className="text-sm ui-text-muted" role="status">
       <p>{t('materialEstimates.kept')}</p>
@@ -146,7 +169,7 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
     api.get(`/v2/production/jobs/${job.id}`).then(({ data }) => {
       if (!active) return;
       setInitial(data.runs);
-      reset({ printer_id: job.printer_id || '', print_date: job.print_date.slice(0, 10), expected_revision: data.revision, runs: data.runs });
+      reset({ printer_id: data.printer_id || job.printer_id || '', print_date: job.print_date.slice(0, 10), expected_revision: data.revision, runs: data.runs });
       setLoading(false);
     }).catch(() => { if (active) { setError('Unable to load production. Close and try again.'); } });
     return () => { active = false; };
@@ -168,10 +191,13 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
   const submit = async values => {
     const body = {
       ...values,
+      actual_printer_id: startsFirst ? values.actual_printer_id || values.printer_id : undefined,
       print_date: new Date(values.print_date).toISOString(),
       runs: values.runs.map((run, index) => {
         const input = { ...run };
         delete input.source_label;
+        delete input.cost_snapshot;
+        delete input.actual_cost;
         return {
           ...input,
           items: run.items.map(row => {
@@ -200,6 +226,8 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
       onSaved();
     } catch (failure) { setError(failure.response?.status === 409 ? 'This production changed or the requested transition is not allowed. Reopen the job to load its current state.' : (typeof failure.response?.data?.error === 'string' ? failure.response.data.error : '') || 'Unable to save production. Your changes are still here.'); }
   };
+  const started = initial.some(run => run.cost_snapshot || ['in_progress', 'completed', 'failed'].includes(run.status));
+  const startsFirst = !started && (watch('runs') ?? []).some((run, index) => initial[index]?.status === 'planned' && run.status === 'in_progress');
   return <Modal title={t(job ? 'production.runs' : 'production.plan')} onClose={onClose} size="wide">
     {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
     {loading ? <p role="status">{t('production.loading')}</p> : <form onSubmit={handleSubmit(submit)} className="space-y-5">
@@ -211,7 +239,12 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
         {imported && <p role="status" className="text-sm ui-text-muted">{t('slicer.review')}</p>}
       </section>
       <div className="block"><FormSelect label={t('production.printer')} control={control} name={'printer_id'}
-        options={printers} clearLabel={t('production.selectPrinter')} required /></div>
+        options={printers} disabled={started} clearLabel={t('production.selectPrinter')} required /></div>
+      {startsFirst && <FormSelect label={t('production.actualPrinter')} control={control} name="actual_printer_id"
+        options={printers.filter(printer => !printer.is_archived)} clearLabel={t('production.usePlannedPrinter')} />}
+      {startsFirst && <label className="flex gap-2 text-sm">
+        <input type="checkbox" required />{t('production.confirmActualPrinter')}
+      </label>}
       <label className="block">{t('production.date')}<input className={fieldClass} type="date" {...register('print_date')} /></label>
       {filamentsLoading && <p role="status" className="text-sm ui-text-muted">{t('materialEstimates.loading')}</p>}
       {runs.fields.map((run, index) => <RunFields key={run.formKey} index={index} control={control} register={register} watch={watch} getValues={getValues} setValue={setValue} stock={stock} errors={errors.runs?.[index]} models={models} filaments={filaments} filamentsLoading={filamentsLoading} initial={initial[index]} onRemove={index >= initial.length && runs.fields.length > 1 ? () => runs.remove(index) : undefined} />)}

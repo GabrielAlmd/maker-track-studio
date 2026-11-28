@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
-import { filaments, installApiFixtures, models } from './catalog-fixtures';
+import { filaments, installApiFixtures, models, printJobs } from './catalog-fixtures';
 
 async function expandScrollableAppForScreenshot(page) {
   await page.addStyleTag({
@@ -328,6 +328,25 @@ const scenarios = [
     },
   },
   {
+    slug: 'print-job-actual-costs', route: 'print-jobs', fullPage: true,
+    setup: async (page) => {
+      const actual = { state: 'calculated', basis: 'actual', total_cents: 1842 };
+      await page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+        items: [{ ...printJobs[0], workflow_version: 2, actual_printer_id: 'p2', actual_printer_name: 'P1S – Enclosure', cost: actual }, printJobs[1]],
+        total: 2, page: 1, page_size: 25,
+      } }));
+      await page.route('**/api/print-jobs/j1/cost', route => route.fulfill({ json: {
+        ...actual, components_cents: { material_cents: 245, energy_cents: 27, wear_cents: 70, labor_cents: 1500, total_cents: 1842 },
+      } }));
+    },
+    prepare: async (page) => {
+      const card = page.getByRole('article', { name: /Modular Enclosure print job/i });
+      await expect(card.getByText(/Actual printer: P1S/)).toBeVisible();
+      await card.getByRole('button', { name: 'Cost breakdown' }).click();
+      await expect(card.getByRole('heading', { name: 'Actual production cost' })).toBeVisible();
+    },
+  },
+  {
     slug: 'print-jobs-production-only', route: 'print-jobs',
     setup: async (page) => {
       await page.route('http://127.0.0.1:4173/api/features', (route) => route.fulfill({ status: 200, json: { sales_orders: false } }));
@@ -421,7 +440,7 @@ const scenarios = [
       await page.route('**/api/v2/business/quick-sales/estimate', async route => {
         expect(route.request().postDataJSON()).toMatchObject({
           model_id: 'm1', quantity: 3, cost: {
-            source: 'model', minutes_per_unit: 245, filament_mapping: { req1: 'f1', req2: 'f2' }, allow_color_substitution: true,
+            source: 'model', printer_basis: 'global', minutes_per_unit: 245, filament_mapping: { req1: 'f1', req2: 'f2' }, allow_color_substitution: true,
             target: { mode: 'markup', value: 4000 },
           },
         });
@@ -439,6 +458,7 @@ const scenarios = [
       await page.getByLabel('Quantity').fill('3');
       await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
       await expect(page.getByText(/saved print time of 245 min per unit/)).toBeVisible();
+      await page.getByLabel('Printer cost basis').selectOption('global');
       await expect(page.getByLabel('Print minutes per unit')).toBeHidden();
       const calculate = page.getByRole('button', { name: 'Calculate estimate' });
       await expect(calculate).toBeDisabled();
@@ -457,6 +477,39 @@ const scenarios = [
     },
   },
   {
+    slug: 'business-quick-sale-weighted-printers', route: 'business/orders/quick-sale', fullPage: true,
+    prepare: async (page) => {
+      await page.route('**/api/models/m1', route => route.fulfill({ json: models[0] }));
+      await page.route('**/api/v2/business/quick-sales/estimate', async route => {
+        const { cost, quantity } = route.request().postDataJSON();
+        expect(quantity).toBe(100);
+        expect(cost).toMatchObject({ source: 'model', printer_basis: 'planned_mix', printer_mix: [
+          { printer_id: 'p1', compatible: true, mix_units: 60, minutes_per_attempt: 245, attempted: 1, accepted: 1 },
+          { printer_id: 'p2', compatible: true, mix_units: 40, minutes_per_attempt: 245, attempted: 1, accepted: 1 },
+        ] });
+        await route.fulfill({ json: { token: 'weighted-sample', source: 'model', unit_cost_cents: 142,
+          total_cost_cents: 14200, production: { sources: { calculator_version: 3 } } } });
+      });
+      await page.getByLabel('Sale reference').fill('Enclosure production quote');
+      await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
+      await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('100');
+      await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
+      await page.getByLabel('Printer cost basis').selectOption('planned_mix');
+      await page.getByLabel('Pricing method').selectOption('');
+      const mix = page.getByRole('group', { name: 'Weighted printer reference', exact: true });
+      for (const [index, name, units] of [[0, 'A1 – Workshop', '60'], [1, 'P1S – Enclosure', '40']]) {
+        await mix.getByRole('button', { name: 'Add printer to mix' }).click();
+        await mix.getByRole('combobox', { name: 'Printer profile', exact: true }).nth(index).click();
+        await page.getByRole('option', { name }).click();
+        await mix.getByLabel('Expected accepted output in the mix').nth(index).fill(units);
+        await mix.getByRole('checkbox', { name: /verified that this printer/ }).nth(index).check();
+      }
+      await page.getByRole('button', { name: 'Calculate estimate' }).click();
+      await expect(page.getByText('Estimated cost €1.42 per unit (rounded) · €142.00 total')).toBeVisible();
+    },
+  },
+  {
     slug: 'business-quick-sale-search-pt', route: 'business/orders/quick-sale', locale: 'pt-PT',
     viewport: { width: 390, height: 844 }, fullPage: true,
     prepare: async page => {
@@ -472,6 +525,8 @@ const scenarios = [
     slug: 'business-order-finance', route: 'business/orders/formal?section=financials', fullPage: true,
     prepare: async (page) => {
       await expect(page.getByText('Workshop deposit', { exact: false })).toBeVisible();
+      await expect(page.getByText('Actual cost at dispatch', { exact: true })).toBeVisible();
+      await expect(page.getByText('Returned stock cost', { exact: true })).toBeVisible();
       await page.getByLabel('Entry date', { exact: true }).fill('2026-09-19');
     },
   },

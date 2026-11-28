@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 )
@@ -36,7 +37,8 @@ func (data Backup) validateOrderHistory(refs map[revisionKey]bool, schemaVersion
 			return errInvalidBackup
 		}
 		if pricing := r.QuickSalePricing; pricing != nil && (!direct || schemaVersion < QuickSalePricingBackupSchema ||
-			(schemaVersion < EstimateBackupSchema && pricing.Production != nil && pricing.Production.Sources.CalculatorVersion >= costing.EstimateVersion)) {
+			(pricing.Production != nil && ((schemaVersion < EstimateBackupSchema && pricing.Production.Sources.CalculatorVersion >= costing.EstimateVersion) ||
+				(schemaVersion < models.RunCostBackupSchema && pricing.Production.Assumptions.PrinterBasis == "planned_mix")))) {
 			return errInvalidBackup
 		}
 		if direct {

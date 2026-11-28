@@ -5,7 +5,7 @@ import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../../hooks/useApi';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
-import { formatCurrencyFromCents as money } from '../../../utils/formatters';
+import { formatCurrencyFromCents as money, formatPercentage } from '../../../utils/formatters';
 import { EntityField, Field } from './BusinessFields';
 import useBusinessCommand from './useBusinessCommand';
 import { getRecord } from '../services/businessService';
@@ -53,6 +53,13 @@ export default function OrderFinance({ orderId, onSaved, quickSale = false }) {
       {['invoiced_cents', 'net_paid_cents', 'balance_cents', 'estimated_profit_cents'].filter(key => data[key] != null).map(key =>
         <div key={key}><dt className="text-xs ui-text-muted">{t(key === 'estimated_profit_cents' && quickSale ? 'business.quickEstimatedProfit' : `business.${key}`)}</dt><dd>{money(data[key])}</dd></div>)}
     </dl>
+    {(data.quoted_production_cents != null || data.actual_production_cents != null || data.returned_stock_cost_cents != null) && <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {['quoted_production_cents', 'actual_production_cents', 'actual_unit_cents', 'cost_variance_cents', ...(data.returned_stock_cost_cents == null ? [] : ['returned_stock_cost_cents'])].map(key =>
+        <div key={key}><dt className="text-xs ui-text-muted">{t(key === 'actual_production_cents' && data.actual_frozen
+          ? 'business.dispatchedProductionCost' : `business.${key}`)}</dt><dd>{data[key] == null ? t('common.notRecorded') : money(data[key])}</dd></div>)}
+      <div><dt className="text-xs ui-text-muted">{t('business.actualMargin')}</dt><dd>{data.actual_margin_basis_points == null
+        ? t('common.notRecorded') : formatPercentage(data.actual_margin_basis_points / 100, { fractionDigits: 2 })}</dd></div>
+    </dl>}
     <p>{t(`business.invoiceStates.${data.invoice_status}`)} · {t(`business.paymentStates.${data.payment_status}`)}
       {data.overdue && <strong className="ui-text-danger"> · {t('business.overdue')}</strong>}</p>
     <ul className="divide-y ui-divide-subtle">{entries.map(e => <li key={e.revision} className="flex flex-wrap justify-between gap-2 py-2">

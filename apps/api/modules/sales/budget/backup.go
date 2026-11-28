@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -126,6 +127,7 @@ func (data Backup) validate(schemaVersion int) error {
 			}
 			estimate, err := calculate(item.ItemInput, item.Sources)
 			if err != nil || !reflect.DeepEqual(estimate, item.Estimate) || estimate.TotalCents > maxSafeInteger-total ||
+				(schemaVersion < models.RunCostBackupSchema && item.Assumptions.PrinterBasis == "planned_mix") ||
 				(schemaVersion < EstimateBackupSchema && item.Sources.CalculatorVersion >= costing.EstimateVersion) {
 				return errInvalidBackup
 			}

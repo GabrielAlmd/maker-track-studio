@@ -358,7 +358,20 @@ func saveProductionLinks(tx *gorm.DB, state orderProductionState, links map[prod
 			}
 		}
 	}
-	for key, link := range links {
+	keys := slices.Collect(maps.Keys(links))
+	slices.SortFunc(keys, func(a, b productionLinkKey) int {
+		aDecrease := links[a].UnitsAllocated < state.links[a].UnitsAllocated
+		bDecrease := links[b].UnitsAllocated < state.links[b].UnitsAllocated
+		if aDecrease != bDecrease {
+			if aDecrease {
+				return -1
+			}
+			return 1
+		}
+		return slices.Compare(a.line[:], b.line[:])
+	})
+	for _, key := range keys {
+		link := links[key]
 		prior := state.links[key]
 		if link.UnitsPlanned > 0 && link.UnitsPlanned != prior.UnitsPlanned {
 			plan := storage.SalesProductionPlan{SalesOrderItemID: key.line, PrintRunItemID: key.source, UnitsPlanned: link.UnitsPlanned}
@@ -368,7 +381,11 @@ func saveProductionLinks(tx *gorm.DB, state orderProductionState, links map[prod
 		}
 		if link.UnitsAllocated > 0 && link.UnitsAllocated != prior.UnitsAllocated {
 			if allocation, exists := state.allocations[key]; exists {
-				if err := tx.Model(&allocation).Update("units_allocated", link.UnitsAllocated).Error; err != nil {
+				if err := storage.AssignCostOrdinals(tx, &allocation, link.UnitsAllocated); err != nil {
+					return err
+				}
+				allocation.UnitsAllocated = int(link.UnitsAllocated)
+				if err := tx.Model(&allocation).Select("units_allocated", "cost_ordinals").Updates(&allocation).Error; err != nil {
 					return err
 				}
 			} else {
@@ -376,6 +393,9 @@ func saveProductionLinks(tx *gorm.DB, state orderProductionState, links map[prod
 				allocation := storage.SalesOrderAllocation{
 					SalesOrderItemID: key.line, PrintRunItemID: &key.source,
 					PrintJobID: &jobID, UnitsAllocated: int(link.UnitsAllocated),
+				}
+				if err := storage.AssignCostOrdinals(tx, &allocation, link.UnitsAllocated); err != nil {
+					return err
 				}
 				if err := tx.Create(&allocation).Error; err != nil {
 					return err

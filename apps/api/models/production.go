@@ -2,9 +2,13 @@ package models
 
 import (
 	"errors"
+	"time"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
+
+const RunCostBackupSchema = 25
 
 // PrintRun is one physical attempt. LegacyReportedUnits never represents
 // verified accepted output and is retained separately during migration.
@@ -19,6 +23,26 @@ type PrintRun struct {
 	LaborHours           float32            `json:"labor_hours"`
 	Materials            []PrintJobFilament `gorm:"foreignKey:PrintRunID" json:"-"`
 	Items                []PrintRunItem     `gorm:"foreignKey:PrintRunID" json:"items"`
+	Cost                 *PrintRunCost      `gorm:"serializer:json" json:"cost_snapshot,omitempty"`
+}
+
+type RunMaterialRate struct {
+	MaterialID uuid.UUID `json:"material_id"`
+	FilamentID uuid.UUID `json:"filament_id"`
+	EurosPerKg *float64  `json:"eur_per_kg"`
+}
+
+// PrintRunCost is captured at execution and finalized with price evidence
+// against the run's immutable duration, labor and material measurements.
+type PrintRunCost struct {
+	Version           int                 `json:"version"`
+	PrinterID         uuid.UUID           `json:"printer_id"`
+	Printer           PrinterCostSnapshot `json:"printer"`
+	ValuedAt          *time.Time          `json:"valued_at,omitempty"`
+	LaborRecorded     bool                `json:"labor_recorded"`
+	MaterialsComplete bool                `json:"materials_complete"`
+	EqualAttempted    bool                `json:"equal_attempted"`
+	Rates             []RunMaterialRate   `json:"material_rates,omitempty"`
 }
 
 type ProductionOperation struct {
@@ -39,6 +63,7 @@ type PrintRunItem struct {
 	Accepted            int64      `json:"accepted"`
 	Rejected            int64      `json:"rejected"`
 	LegacyReportedUnits int64      `json:"legacy_reported_units"`
+	CostWeight          int64      `gorm:"not null;default:0" json:"cost_weight,omitempty"`
 }
 
 func (r *PrintRun) BeforeCreate(_ *gorm.DB) error     { ensureUUID(&r.ID); return nil }
@@ -67,7 +92,7 @@ func ValidatePrintRun(r PrintRun) error {
 		return errors.New("invalid run status")
 	}
 	for _, i := range r.Items {
-		if i.Planned <= 0 || i.Planned > 1000000000 || i.Attempted < 0 || i.Attempted > i.Planned || i.Accepted < 0 || i.Rejected < 0 || i.Accepted > i.Attempted || i.Rejected > i.Attempted-i.Accepted || i.LegacyReportedUnits != 0 {
+		if i.Planned <= 0 || i.Planned > 1000000000 || i.Attempted < 0 || i.Attempted > i.Planned || i.Accepted < 0 || i.Rejected < 0 || i.Accepted > i.Attempted || i.Rejected > i.Attempted-i.Accepted || i.LegacyReportedUnits != 0 || i.CostWeight < 0 || i.CostWeight > 1000000000 {
 			return errors.New("invalid run quantities")
 		}
 		if terminal && i.Accepted+i.Rejected != i.Attempted {

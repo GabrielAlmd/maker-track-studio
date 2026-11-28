@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	LegacyVersion   = 1
-	EstimateVersion = 2
+	LegacyVersion    = 1
+	EstimateVersion  = 2
+	ReferenceVersion = 3
 )
 
 var (
@@ -48,6 +49,14 @@ type EstimateResult struct {
 	unitCost   *big.Rat
 }
 
+// MachineEstimate describes one reviewed scenario. Costs use the supplied
+// common per-attempt assumptions with this machine's time and rates.
+type MachineEstimate struct {
+	Inputs
+	MixUnits, Attempted, Accepted int64
+	PlateWeight, TotalPlateWeight int64
+}
+
 // Price rounds the target selling price from the exact unit cost.
 func (result EstimateResult) Price(numerator, denominator int64) (int64, bool) {
 	if result.unitCost == nil || result.unitCost.Sign() <= 0 || numerator <= 0 || denominator <= 0 {
@@ -58,8 +67,65 @@ func (result EstimateResult) Price(numerator, denominator int64) (int64, bool) {
 }
 
 func Estimate(input Inputs, quantity int64) (EstimateResult, error) {
-	if quantity < 1 || !validInputs(input) {
+	parts, err := exactParts(input, false)
+	if err != nil {
+		return EstimateResult{}, err
+	}
+	return scaleEstimate(parts, quantity)
+}
+
+func Reference(machines []MachineEstimate, quantity int64) (EstimateResult, error) {
+	if len(machines) == 0 || len(machines) > 20 {
 		return EstimateResult{}, ErrInputs
+	}
+	var parts [6]*big.Rat
+	for i := range parts {
+		parts[i] = new(big.Rat)
+	}
+	var units int64
+	for _, machine := range machines {
+		if machine.MixUnits < 1 || machine.MixUnits > 1000000 || machine.Accepted < 1 || machine.Attempted < machine.Accepted || machine.Attempted > 1000000 {
+			return EstimateResult{}, ErrInputs
+		}
+		cost, err := exactParts(machine.Inputs, false)
+		if err != nil {
+			return EstimateResult{}, err
+		}
+		units += machine.MixUnits
+		factor := ratio(machine.Attempted, machine.Accepted)
+		if machine.TotalPlateWeight != 0 || machine.PlateWeight != 0 {
+			if machine.PlateWeight < 1 || machine.PlateWeight > machine.TotalPlateWeight || machine.TotalPlateWeight > 1_000_000_000 {
+				return EstimateResult{}, ErrInputs
+			}
+			// Plate inputs already include all attempts. Divide the model's
+			// portion of that plate by its own accepted yield.
+			factor = mul(ratio(machine.PlateWeight, machine.TotalPlateWeight), ratio(1, machine.Accepted))
+		}
+		factor.Mul(factor, ratio(machine.MixUnits, 1))
+		for i, component := range cost {
+			parts[i].Add(parts[i], mul(component, factor))
+		}
+	}
+	for i := range parts {
+		parts[i].Quo(parts[i], ratio(units, 1))
+	}
+	return scaleEstimate(parts, quantity)
+}
+
+// Actual counts measured physical grams once, including measured waste.
+func Actual(input Inputs) (Breakdown, error) {
+	parts, err := exactParts(input, true)
+	if err != nil {
+		return Breakdown{}, err
+	}
+	result, err := scaleEstimate(parts, 1)
+	return result.Line, err
+}
+
+func exactParts(input Inputs, actual bool) ([6]*big.Rat, error) {
+	var empty [6]*big.Rat
+	if !validInputs(input) {
+		return empty, ErrInputs
 	}
 	hasMaterial := false
 	for _, row := range input.Materials {
@@ -67,18 +133,22 @@ func Estimate(input Inputs, quantity int64) (EstimateResult, error) {
 			continue
 		}
 		if row.EurosPerKg == 0 {
-			return EstimateResult{}, ErrMaterialRate
+			return empty, ErrMaterialRate
 		}
 		hasMaterial = true
 	}
-	if !validEstimateRates(input, hasMaterial) {
-		return EstimateResult{}, ErrRates
+	if !validEstimateRates(input, hasMaterial && !actual) {
+		return empty, ErrRates
 	}
 	energy, machine, labor, waste := exactRates(input.Config)
 	hours := ratio(int64(input.Minutes), 60)
 	material := ratio(0, 1)
 	for _, row := range input.Materials {
 		grams := decimal(row.Grams, 64)
+		if actual {
+			material.Add(material, materialCents(grams, row.EurosPerKg))
+			continue
+		}
 		explicit := ratio(0, 1)
 		if row.WasteGrams != nil {
 			explicit = decimal(*row.WasteGrams, 64)
@@ -86,12 +156,17 @@ func Estimate(input Inputs, quantity int64) (EstimateResult, error) {
 		charged := add(mul(new(big.Rat).Sub(grams, explicit), waste), explicit)
 		material.Add(material, materialCents(charged, row.EurosPerKg))
 	}
-	unit := [6]*big.Rat{
+	return [6]*big.Rat{
 		material, mul(mul(hours, energy), ratio(100, 1)), mul(mul(hours, machine), ratio(100, 1)),
 		mul(mul(decimal(float64(input.LaborHours), 32), labor), ratio(100, 1)),
 		ratio(input.PostProcessCents, 1), ratio(input.OtherCents, 1),
-	}
+	}, nil
+}
 
+func scaleEstimate(unit [6]*big.Rat, quantity int64) (EstimateResult, error) {
+	if quantity < 1 {
+		return EstimateResult{}, ErrInputs
+	}
 	var line [6]*big.Rat
 	unitCost := ratio(0, 1)
 	for i, value := range unit {

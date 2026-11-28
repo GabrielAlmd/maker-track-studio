@@ -55,6 +55,7 @@ async function start() {
 it('uses saved model details, applies the target price, and confirms edited cents', async () => {
   const user = await start();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   expect(await screen.findByText(/saved print time of 15 min per unit/)).toBeVisible();
   expect(screen.getByLabelText('Print minutes per unit')).not.toBeVisible();
   await user.type(screen.getByLabelText('Target (%)'), '100');
@@ -91,6 +92,7 @@ it('asks for print time only when missing and keeps time overrides available', a
   getModel.mockResolvedValue({ ...product, print_time: 0 });
   const user = await start();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   expect(await screen.findByText(/no usable print time/)).toBeVisible();
   await user.type(screen.getByLabelText('Target (%)'), '20');
   const preview = screen.getByRole('button', { name: 'Calculate estimate' });
@@ -109,6 +111,7 @@ it('asks for print time only when missing and keeps time overrides available', a
 it('allows overriding saved print time without changing the model', async () => {
   const user = await start();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   await user.click(await screen.findByText('Adjust cost assumptions'));
   await user.type(screen.getByLabelText('Print minutes per unit'), '30');
   expect(screen.getByText(/30 min per unit for this sale/)).toBeVisible();
@@ -132,6 +135,7 @@ it('lets the operator resolve ambiguous priced filaments without changing the mo
   ]);
   const user = await start();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   const picker = await screen.findByRole('combobox', { name: 'Filament for PLA — Blue' });
   const calculate = screen.getByRole('button', { name: 'Calculate estimate' });
   expect(calculate).toBeDisabled();
@@ -150,6 +154,7 @@ it('requires an explicit filament choice before pricing an older model’s total
   getModel.mockResolvedValue({ ...product, material_requirements: [], material_weight: 12, waste_material: 2 });
   const user = await start();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   expect(await screen.findByText(/price all 14 g per unit/)).toBeVisible();
   const calculate = screen.getByRole('button', { name: 'Calculate estimate' });
   expect(calculate).toBeDisabled();
@@ -183,7 +188,7 @@ it('uses a manual fallback for stock and requires a new lot and estimate after a
   }
   await chooseLot();
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
-  expect(screen.getByText(/Historical cost is unavailable/)).toBeVisible();
+  expect(screen.getByText(/uses the selected lot’s actual cost/)).toBeVisible();
   await user.type(screen.getByLabelText('Cost per unit (EUR)'), '5.00');
   await user.selectOptions(screen.getByLabelText('Pricing method'), 'markup');
   await user.type(screen.getByLabelText('Target (%)'), '40');

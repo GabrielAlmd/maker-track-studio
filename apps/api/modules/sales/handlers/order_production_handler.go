@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -15,6 +16,10 @@ import (
 const maxProductionUnits = 1_000_000_000
 
 func orderProductionError(c *gin.Context, err error) {
+	if errors.Is(err, storage.ErrCostOrdinals) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 	var conflict productionConflict
 	if errors.As(err, &conflict) {
 		c.JSON(http.StatusConflict, gin.H{"error": conflict.Error()})

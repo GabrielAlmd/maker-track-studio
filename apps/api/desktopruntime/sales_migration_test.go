@@ -335,7 +335,7 @@ func TestVersionTwoBudgetCostSurvivesWorkspaceRestart(t *testing.T) {
 	}
 	router := gin.New()
 	routes.RegisterRoutes(router, db)
-	payload := []byte(`{"operation_id":"8ebfb93b-a478-4434-8315-f20443ce1ede","title":"Restart fixture","items":[{"name":"Three pieces","quantity":3,"assumptions":{"print_time_minutes":1}}]}`)
+	payload := []byte(`{"operation_id":"8ebfb93b-a478-4434-8315-f20443ce1ede","title":"Restart fixture","items":[{"name":"Three pieces","quantity":3,"assumptions":{"printer_basis":"global","print_time_minutes":1}}]}`)
 	request := httptest.NewRequest("POST", "/v2/business/budgets", bytes.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	created := httptest.NewRecorder()

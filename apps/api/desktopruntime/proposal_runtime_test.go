@@ -76,7 +76,7 @@ func TestProposalSQLiteRuntimeUpgrade(t *testing.T) {
 			var estimate budget.Record
 			request("POST", "/v2/business/budgets", budget.BudgetCommand{
 				Command: budget.Command{OperationID: uuid.New()}, Header: budget.Header{Title: "Sample", CustomerID: &customer.ID},
-				Items: []budget.ItemInput{{Name: "Sample item", Quantity: 2, Assumptions: budget.Assumptions{OtherCents: 250}}},
+				Items: []budget.ItemInput{{Name: "Sample item", Quantity: 2, Assumptions: budget.Assumptions{PrinterBasis: "global", OtherCents: 250}}},
 			}, &estimate, 201)
 			if err := runtime.db.Migrator().DropTable(&budget.OrderRevision{}); err != nil {
 				t.Fatal(err)

@@ -113,50 +113,56 @@ func GetSalesOrders(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var total int64
-		if err := query.Count(&total).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve Sales Orders"})
-			return
-		}
-		var orders []salesmodels.SalesOrder
-		if err := query.
-			Order(params.Sort+" "+params.Direction).
-			Order("sales_orders.id ASC").
-			Offset((params.Page-1)*params.PageSize).
-			Limit(params.PageSize).
-			Preload("SalesChannel").
-			Preload("Items", func(tx *gorm.DB) *gorm.DB {
-				return tx.Order("created_at ASC, id ASC")
-			}).
-			Preload("Items.Allocations", func(tx *gorm.DB) *gorm.DB {
-				return tx.Order("created_at ASC, id ASC")
-			}).
-			Preload("Items.Allocations.PrintJob.Model").
-			Preload("Items.Allocations.PrintJob.Filaments.Filament").
-			Find(&orders).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve Sales Orders"})
-			return
-		}
+		var result []salesdto.SalesOrderDTO
+		filters := query
+		err := db.Transaction(func(tx *gorm.DB) error {
+			query := tx.Model(&salesmodels.SalesOrder{}).Where(filters)
+			if err := query.Count(&total).Error; err != nil {
+				return err
+			}
+			var orders []salesmodels.SalesOrder
+			if err := query.
+				Order(params.Sort+" "+params.Direction).
+				Order("sales_orders.id ASC").
+				Offset((params.Page-1)*params.PageSize).
+				Limit(params.PageSize).
+				Preload("SalesChannel").
+				Preload("Items", func(tx *gorm.DB) *gorm.DB {
+					return tx.Order("created_at ASC, id ASC")
+				}).
+				Preload("Items.Allocations", func(tx *gorm.DB) *gorm.DB {
+					return tx.Order("created_at ASC, id ASC")
+				}).
+				Preload("Items.Allocations.PrintJob.Model").
+				Preload("Items.Allocations.PrintJob.Filaments.Filament").
+				Find(&orders).Error; err != nil {
+				return err
+			}
 
-		var cfg map[string]float64
-		for _, order := range orders {
-			if order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
-				loadedConfig, configErr := productioncost.LoadConfig(db)
-				if configErr != nil {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate Sales Order profitability"})
-					return
+			var cfg map[string]float64
+			for _, order := range orders {
+				if !order.IsV2() && order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
+					loadedConfig, configErr := productioncost.LoadConfig(tx)
+					if configErr != nil {
+						return configErr
+					}
+					cfg = loadedConfig
+					break
 				}
-				cfg = loadedConfig
-				break
 			}
-		}
-		result := make([]salesdto.SalesOrderDTO, 0, len(orders))
-		for _, order := range orders {
-			profitability, err := calculateSalesOrderProfitability(order, cfg)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate Sales Order profitability"})
-				return
+			result = make([]salesdto.SalesOrderDTO, 0, len(orders))
+			for _, order := range orders {
+				profitability, err := calculateSalesOrderProfitability(tx, order, cfg)
+				if err != nil {
+					return err
+				}
+				result = append(result, salesOrderDTO(order, profitability))
 			}
-			result = append(result, salesOrderDTO(order, profitability))
+			return nil
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve Sales Orders"})
+			return
 		}
 		c.JSON(http.StatusOK, corehandlers.PageResponse[salesdto.SalesOrderDTO]{
 			Items: result, Total: total, Page: params.Page, PageSize: params.PageSize,

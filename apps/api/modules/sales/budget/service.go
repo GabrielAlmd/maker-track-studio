@@ -25,7 +25,8 @@ type CustomerCommand struct {
 type BudgetCommand struct {
 	Command
 	Header
-	Items []ItemInput `json:"items"`
+	Items        []ItemInput `json:"items"`
+	RefreshCosts bool        `json:"refresh_costs,omitempty"`
 }
 
 type problem struct {
@@ -208,7 +209,7 @@ func buildBudget(tx *gorm.DB, previous Record, request BudgetCommand) (Record, e
 			return result, invalid("items", "Line IDs must belong to the current budget revision and appear only once")
 		}
 		delete(priorItems, input.ID)
-		item, err := buildItem(tx, input, prior)
+		item, err := buildItem(tx, input, prior, request.RefreshCosts)
 		if err != nil {
 			return result, err
 		}
@@ -221,13 +222,16 @@ func buildBudget(tx *gorm.DB, previous Record, request BudgetCommand) (Record, e
 	return result, nil
 }
 
-func buildItem(tx *gorm.DB, input ItemInput, prior Item) (Item, error) {
+func buildItem(tx *gorm.DB, input ItemInput, prior Item, refresh bool) (Item, error) {
 	if !validItem(input) {
 		return Item{}, invalid("items", "Invalid quantity, production assumptions or cost")
 	}
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Assumptions.Materials == nil {
 		input.Assumptions.Materials = []MaterialInput{}
+	}
+	if len(input.Assumptions.PrinterMix) == 0 {
+		input.Assumptions.PrinterMix = nil
 	}
 	modelUnchanged := prior.ID != uuid.Nil && reflect.DeepEqual(input.ModelID, prior.ModelID)
 	if input.ModelID != nil {
@@ -247,7 +251,7 @@ func buildItem(tx *gorm.DB, input ItemInput, prior Item) (Item, error) {
 		return Item{}, invalid("name", "Provide a line name of up to 200 characters")
 	}
 	source := prior.Sources
-	if prior.ID == uuid.Nil || !reflect.DeepEqual(input.Assumptions, prior.Assumptions) {
+	if refresh || prior.ID == uuid.Nil || !reflect.DeepEqual(input.Assumptions, prior.Assumptions) || !modelUnchanged && input.Assumptions.PrinterBasis == "planned_mix" {
 		var err error
 		source, err = captureSources(tx, input.Assumptions)
 		if err != nil {

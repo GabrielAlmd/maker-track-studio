@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
@@ -13,6 +14,30 @@ import (
 var errInvalidProductionBackup = errors.New("Backup contains inconsistent Sales Order production links")
 
 func (data *backupData) validateProduction(db *gorm.DB, schemaVersion int) error {
+	if schemaVersion >= models.RunCostBackupSchema && (!db.Migrator().HasColumn(&storage.SalesOrderAllocation{}, "cost_ordinals") ||
+		!db.Migrator().HasColumn(&storage.SalesOrderAllocation{}, "cost_dispatches")) {
+		return errInvalidProductionBackup
+	}
+	costedLots := make(map[uuid.UUID]bool)
+	for _, allocation := range data.allocations {
+		hasCost := len(allocation.CostOrdinals) != 0 || len(allocation.CostDispatches) != 0
+		if hasCost && (schemaVersion < models.RunCostBackupSchema || allocation.PrintRunItemID == nil) {
+			return errInvalidProductionBackup
+		}
+		if schemaVersion >= models.RunCostBackupSchema && allocation.PrintRunItemID != nil {
+			id := *allocation.PrintRunItemID
+			costedLots[id] = costedLots[id] || hasCost
+		}
+	}
+	for lot, hasOrdinals := range costedLots {
+		_, costed, err := storage.RunItemCost(db, lot)
+		if err != nil || !costed && hasOrdinals {
+			return errInvalidProductionBackup
+		}
+		if costed && storage.ValidateCostOrdinals(db, lot) != nil {
+			return errInvalidProductionBackup
+		}
+	}
 	hasPlans := db.Migrator().HasTable(&storage.SalesProductionPlan{})
 	if schemaVersion >= 15 && (!hasPlans ||
 		!db.Migrator().HasColumn(&storage.SalesOrder{}, "production_revision") ||
@@ -30,6 +55,16 @@ func (data *backupData) validateProduction(db *gorm.DB, schemaVersion int) error
 			return errInvalidProductionBackup
 		}
 		orders[order.ID] = order
+		if order.IsV2() && order.ProductionCostCents != nil {
+			var saved storage.SalesOrder
+			if err := db.Preload("Items.Allocations").Take(&saved, "id = ?", order.ID).Error; err != nil {
+				return errInvalidProductionBackup
+			}
+			dispatched, err := storage.DispatchedOrderCost(db, saved)
+			if err != nil || !dispatched.Covered || dispatched.Cents != *order.ProductionCostCents {
+				return errInvalidProductionBackup
+			}
+		}
 	}
 	hasAllocations := false
 	for _, allocation := range data.allocations {

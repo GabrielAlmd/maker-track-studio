@@ -26,7 +26,7 @@ const (
 	desktopDataFormatVersion = 1
 	// RecoveryBackupDirectoryKey is supplied only by the owning runtime.
 	RecoveryBackupDirectoryKey = "maker-track-recovery-backup-directory"
-	desktopDataSchemaVersion   = 24
+	desktopDataSchemaVersion   = models.RunCostBackupSchema
 	desktopDataMaxImportSize   = 64 << 20
 )
 
@@ -161,6 +161,11 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing production estimates"})
 			return
 		}
+		if manifest.SchemaVersion >= models.RunCostBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "cost") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "cost_weight")) {
+			c.JSON(400, gin.H{"error": "Backup is missing production cost evidence columns"})
+			return
+		}
 		if manifest.SchemaVersion >= 23 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "product_url") ||
 			!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "purchase_url") ||
 			!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "supplier") ||
@@ -209,7 +214,7 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			}
 			return recoveryErr
 		}
-		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace); err != nil {
+		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace, manifest.SchemaVersion); err != nil {
 			if errors.Is(err, models.ErrInvalidModelMaterials) {
 				c.JSON(400, gin.H{"error": "Backup contains invalid model material requirements"})
 				return
@@ -443,7 +448,7 @@ func writeImportedSnapshot(snapshotBytes []byte) (string, error) {
 	return tempFile.Name(), nil
 }
 
-func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error) error {
+func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error, schemaVersion int) error {
 	var (
 		appConfigs        []models.AppConfig
 		filaments         []models.Filament
@@ -573,7 +578,7 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		if err := sourceDB.Find(&operations).Error; err != nil {
 			return err
 		}
-		if err := validateProductionBackup(printJobs, runs, items, printJobFilaments, operations); err != nil {
+		if err := validateProductionBackup(printJobs, runs, items, printJobFilaments, operations, printerIDs, schemaVersion); err != nil {
 			return err
 		}
 	}

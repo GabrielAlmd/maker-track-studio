@@ -180,6 +180,16 @@ async function exerciseQuickSale(page) {
   await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
   await expect(page.getByText(/saved print time of 30 min per unit/)).toBeVisible();
   await expect(page.getByLabel('Print minutes per unit')).toBeHidden();
+  await page.getByLabel('Printer cost basis').selectOption('planned_mix');
+  const mix = page.getByRole('group', { name: 'Weighted printer reference', exact: true });
+  for (const [index, name, weight, minutes] of [[0, 'Proxy fixture', '60', '30'], [1, 'Browser fixture', '40', '60']]) {
+    await mix.getByRole('button', { name: 'Add printer to mix' }).click();
+    await mix.getByRole('combobox', { name: 'Printer profile', exact: true }).nth(index).fill(name);
+    await page.getByRole('option', { name, exact: true }).click();
+    await mix.getByLabel('Expected accepted output in the mix').nth(index).fill(weight);
+    await mix.getByLabel('Minutes per attempted piece').nth(index).fill(minutes);
+    await mix.getByRole('checkbox', { name: /verified that this printer/ }).nth(index).check();
+  }
   const picker = page.getByRole('combobox', { name: 'Filament for PLA — Deep Green' });
   await picker.fill('Forest');
   await page.getByRole('option', { name: /Forest.*€50.00/ }).click();
@@ -189,9 +199,11 @@ async function exerciseQuickSale(page) {
   const response = await preview;
   expect(response.status()).toBe(200);
   expect(response.request().postDataJSON().cost).toMatchObject({
-    source: 'model', minutes_per_unit: 30, target: { mode: 'margin', value: 4000 }, allow_color_substitution: true,
+    source: 'model', printer_basis: 'planned_mix', target: { mode: 'margin', value: 4000 }, allow_color_substitution: true,
+    printer_mix: [{ mix_units: 60, minutes_per_attempt: 30 }, { mix_units: 40, minutes_per_attempt: 60 }],
   });
   const quote = await response.json();
+  expect(quote.production.sources.calculator_version).toBe(3);
   expect(quote.unit_cost_cents).toBeGreaterThanOrEqual(500);
   await page.getByRole('button', { name: 'Apply suggested price' }).click();
   await expect(page.getByLabel('Unit price (EUR)')).toHaveValue((quote.suggested_unit_price_cents / 100).toFixed(2));
@@ -231,6 +243,7 @@ async function exerciseBusinessOperations(page) {
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(quantity).toHaveAttribute('aria-invalid', 'true');
   await quantity.fill('2');
+  await page.getByLabel('Printer cost basis').selectOption('global');
   await page.getByLabel('Post-processing per unit (EUR cents)').fill('250');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Internal estimate €5.00')).toBeVisible();

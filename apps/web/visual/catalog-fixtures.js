@@ -319,6 +319,8 @@ export async function installApiFixtures(pageContext) {
     if (apiPath === '/v2/business/orders/formal/attachments') body = { items: attachments };
     if (apiPath === '/v2/business/orders/formal/finance') body = {
       payable_cents: 7899, balance_cents: 5899, net_paid_cents: 2000, estimated_profit_cents: 3490,
+      quoted_production_cents: 4409, actual_production_cents: 4700, actual_unit_cents: 2350, actual_units: 2,
+      actual_frozen: true, actual_margin_basis_points: 4050, cost_variance_cents: 291, returned_stock_cost_cents: 2350,
       invoiced_cents: 7899, invoice_status: 'recorded', payment_status: 'partially_paid', overdue: false,
       entries: [
         { revision: 1, kind: 'invoice', amount_cents: 7899, reference: 'INV-104', date: '2026-09-18', due_date: '2026-10-18' },

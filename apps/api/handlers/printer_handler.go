@@ -148,6 +148,9 @@ func CreatePrinter(db *gorm.DB) gin.HandlerFunc {
 			if err != nil {
 				return err
 			}
+			// Workspace equipment totals belong to the workspace scenario.
+			// Only an explicit amount belongs to this new physical printer.
+			config["printer_upfront_cost"] = 0
 			if suppliedCostConfig != nil {
 				for key, value := range suppliedCostConfig {
 					if value == nil {

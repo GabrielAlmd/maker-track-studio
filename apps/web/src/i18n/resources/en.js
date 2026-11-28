@@ -105,6 +105,15 @@ export default {
     weightLimit: "Total weight for a filament cannot exceed 1,000,000,000 g.",
   },
   production: {
+    confirmActualPrinter: 'I confirm the actual printer can run the selected work',
+    actualPrinter: 'Actual printer',
+    usePlannedPrinter: 'Use planned printer',
+    actualCost: 'Actual production cost',
+    zeroOutputExpense: 'Expense for output with no accepted units',
+    costWeight: 'Share of run cost (weight)',
+    laborRecorded: 'Labor is recorded, including any known zero',
+    materialsComplete: 'All physical material use is recorded, including any measured waste',
+    equalAttempted: 'Use equal cost per attempted piece for this mixed run',
     "plan": "Plan production",
     "runs": "Production runs",
     "run": "Run",
@@ -224,6 +233,7 @@ export default {
     diagnostics: 'Diagnostic files are unavailable. The application is keeping only limited diagnostics in memory.', supportCode: 'Support code: {{code}}', displayError: 'The application could not display this screen.', restart: 'Restart the application to continue. Technical diagnostics have been requested.',
   },
   dashboard: {
+    productionCostHeading: 'Production cost',
     title: 'Dashboard', description: 'Your printing activity and costs at a glance.', loadError: 'Could not load dashboard', loading: 'Loading dashboard',
     production: 'Production', productionHelp: 'Printing activity, output and estimated production costs.',
 
@@ -319,6 +329,7 @@ export default {
   purchaseDetails: { optionalDetails: 'Purchase details (optional)', productURL: 'Product URL (optional)', purchaseURL: 'Purchase URL', supplier: 'Supplier', reference: 'Supplier reference', reorder: 'Reorder', invalidURL: 'Enter a valid HTTP or HTTPS URL without credentials, up to 2,048 characters.', invalidText: 'Enter up to 200 characters without control characters.' },
   purchaseBatch: { selectExisting: 'Select an existing filament', help: 'Add each filament bought together, with its total price and quantity.', filamentNumber: 'Filament {{number}}', createFilament: 'Create new filament', averageHelp: 'Average price per kg is calculated from this line.', removeFilament: 'Remove filament {{number}}', addAnother: 'Add another filament', total: 'Total' },
   printers: {
+    assignedEquipmentHelp: 'Enter upgrades and any assigned share of shared equipment for this printer. Allocate the shared expense once across the printers that use it.',
     title: 'Printers', description: 'Manage physical machines, defaults and independent cost settings.', add: 'Add Printer', editTitle: 'Edit Printer', create: 'Create printer',
     name: 'Name or nickname', manufacturer: 'Manufacturer', model: 'Model', notes: 'Notes (optional)', updated: 'Printer updated', created: 'Printer created', saveError: 'Could not save printer',
     costsSaved: 'Printer costs saved', costsError: 'Could not save printer costs', costsFor: 'Costs for {{name}}', costsHelp: 'Changes apply only to new assignments. Existing Print Jobs keep their saved cost inputs.', saveCosts: 'Save printer costs',
