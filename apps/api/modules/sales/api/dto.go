@@ -106,6 +106,7 @@ type SalesMarginDTO struct {
 // SalesOrderProfitabilityDTO keeps Sales money in integer cents. Values that
 // depend on unresolved production cost remain nil rather than appearing as 0.
 type SalesOrderProfitabilityDTO struct {
+	CostBasis            string         `json:"cost_basis,omitempty"`
 	State                string         `json:"state"` // calculated, not_calculated
 	Reason               string         `json:"reason,omitempty"`
 	RevenueCents         int64          `json:"revenue_cents"`

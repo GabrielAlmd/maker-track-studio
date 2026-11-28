@@ -50,6 +50,11 @@ func Percent(profit, denominator int64) (int64, bool) {
 	return points.Int64(), points.IsInt64()
 }
 
+func DisplayPercent(profit, denominator int64) (int64, bool) {
+	value, ok := Percent(profit, denominator)
+	return value, ok && value >= -MaxCents && value <= MaxCents
+}
+
 func rounded(value *big.Rat) *big.Int {
 	numerator := new(big.Int).Abs(value.Num())
 	quotient, remainder := new(big.Int), new(big.Int)

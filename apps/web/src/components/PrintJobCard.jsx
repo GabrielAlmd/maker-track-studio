@@ -17,7 +17,7 @@ function CostBreakdown({ jobId }) {
   if (cost.state !== 'calculated') return <p className="text-sm ui-text-secondary">{t('printJobCard.notCalculated', { reason: cost.reason ?? t('printJobCard.dataUnavailable') })}</p>;
   return (
     <div>
-      <h3 className="text-sm font-semibold ui-text-primary mb-3">{t('dashboard.costBreakdown')}</h3>
+      <h3 className="text-sm font-semibold ui-text-primary mb-3">{t(cost.basis === 'actual' ? 'production.actualCost' : 'dashboard.costBreakdown')}</h3>
       <dl className="space-y-2 text-sm">
         {[
           [t('dashboard.filament'), cost.components_cents?.material_cents, cost.filament_cost], [t('dashboard.electricity'), cost.components_cents?.energy_cents, cost.electricity_cost],
@@ -52,7 +52,10 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
               <h2 className="font-semibold ui-text-primary break-words">{name}</h2>
               <p className="mt-1 text-sm ui-text-muted">{formatDate(job.print_date)}</p>
  {job.workflow_version === 2 && <p className="mt-1 text-sm ui-text-secondary">Accepted units: {job.units_printed}</p>}
-              <p className="mt-1 text-xs ui-text-secondary">{t('printJobCard.printer')}: {job.printer_cost?.printer_name ?? t('dashboard.notAssigned')}</p>
+              <p className="mt-1 text-xs ui-text-secondary">{t(job.actual_printer_name ? 'production.actualPrinter' : 'printJobCard.printer')}: {job.actual_printer_name || job.printer_cost?.printer_name || t('dashboard.notAssigned')}</p>
+              {job.actual_printer_id && job.actual_printer_id !== job.printer_id && <p className="mt-1 text-xs ui-text-secondary">
+                {t('production.printer')}: {job.printer_cost?.printer_name ?? t('dashboard.notAssigned')}
+              </p>}
             </div>
           </div>
           <div className="flex gap-3 text-sm">
@@ -65,7 +68,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
             [t('models.printTime'), formatDuration(job.print_time_minutes)],
             [t('printJobCard.materialUsed'), materials.length ? formatWeight(weight) : VALUE_FALLBACKS.notRecorded],
             [t('dashboard.labor'), `${formatNumber(job.labor_hours, { minimumFractionDigits: 1, maximumFractionDigits: 1, fallback: VALUE_FALLBACKS.notRecorded })} h`],
-            [t('dashboard.estimatedCostHeading'), formatProductionCost(job.cost?.total_cents, job.estimated_cost)],
+            [t(job.cost?.basis === 'actual' ? 'production.actualCost' : 'dashboard.estimatedCostHeading'), formatProductionCost(job.cost?.total_cents, job.estimated_cost)],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium ui-text-muted">{label}</dt>

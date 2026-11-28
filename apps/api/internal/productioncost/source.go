@@ -55,6 +55,9 @@ func LoadEstimateConfig(db *gorm.DB) (map[string]float64, error) {
 // Job estimates the historical job-level projection. Printer inputs may be
 // captured, while material prices can still come from today's catalogue.
 func Job(job models.PrintJob, globalConfig map[string]float64) (costing.Breakdown, error) {
+	if job.WorkflowVersion == 2 {
+		return actualJob(job.Runs)
+	}
 	config := globalConfig
 	if job.PrinterCost != nil || job.PrinterID != nil {
 		if models.ValidatePrinterCostSnapshot(job.PrinterCost) != nil {
@@ -83,4 +86,50 @@ func Job(job models.PrintJob, globalConfig map[string]float64) (costing.Breakdow
 		})
 	}
 	return costing.LegacyJob(input)
+}
+
+func WithRuns(db *gorm.DB) *gorm.DB {
+	return db.Preload("Runs", "provenance = ?", "verified").Preload("Runs.Items").Preload("Runs.Materials")
+}
+
+// PhysicalPrinterSQL uses the print_jobs table name as its scope.
+const PhysicalPrinterSQL = `COALESCE((SELECT json_extract(run.cost, '$.printer_id')
+	FROM print_runs run WHERE run.print_job_id = print_jobs.id AND run.cost IS NOT NULL
+	ORDER BY run.id LIMIT 1), print_jobs.printer_id)`
+
+func ActualPrinter(job models.PrintJob) (id *uuid.UUID, name string) {
+	for _, run := range job.Runs {
+		if run.Cost != nil {
+			return &run.Cost.PrinterID, run.Cost.Printer.PrinterName
+		}
+	}
+	return nil, ""
+}
+
+func actualJob(runs []models.PrintRun) (costing.Breakdown, error) {
+	var total costing.Breakdown
+	any := false
+	for _, run := range runs {
+		if run.Status == "planned" || run.Status == "cancelled" && run.Cost == nil && run.PrintTimeMinutes == nil && run.LaborHours == 0 {
+			continue
+		}
+		actual, err := Run(run)
+		if err != nil {
+			return costing.Breakdown{}, err
+		}
+		cost := actual.Components
+		if cost.Total > costing.MaxCents-total.Total {
+			return costing.Breakdown{}, costing.ErrRange
+		}
+		total.Total += cost.Total
+		total.Material += cost.Material
+		total.Energy += cost.Energy
+		total.Machine += cost.Machine
+		total.Labor += cost.Labor
+		any = true
+	}
+	if !any {
+		return costing.Breakdown{}, ErrRunCostUnavailable
+	}
+	return total, nil
 }

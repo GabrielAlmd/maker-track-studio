@@ -61,12 +61,20 @@ func printJobDTO(pj models.PrintJob, cfg map[string]float64) dto.PrintJobDTO {
 		filaments = append(filaments, dto.PrintJobFilamentDTO{ID: f.ID, PrintJobID: f.PrintJobID, FilamentID: f.FilamentID, WeightUsed: f.WeightUsed, EstimatedWeightG: f.EstimatedWeightG, WasteWeightG: f.WasteWeightG, MeasurementState: materialMeasurementState(f), Filament: filamentReference(f)})
 	}
 	cost := calculatePrintJobCostState(pj, cfg)
-	return dto.PrintJobDTO{WorkflowVersion: pj.WorkflowVersion, Revision: pj.Revision, LegacyWriteSupported: pj.WorkflowVersion <= 1, ID: pj.ID, PrinterID: pj.PrinterID, PrinterCost: publicPrinterCostSnapshot(pj.PrinterCost), ModelID: modelReferenceID(pj), PrintDate: pj.PrintDate, UnitsPrinted: pj.UnitsPrinted, LaborHours: pj.LaborHours, PrintTimeMinutes: pj.PrintTimeMinutes, EstimatedCost: cost.Total, Model: modelReference(pj), Cost: cost, CreatedAt: pj.CreatedAt, UpdatedAt: pj.UpdatedAt, Filaments: filaments}
+	actualID, actualName := productioncost.ActualPrinter(pj)
+	return dto.PrintJobDTO{WorkflowVersion: pj.WorkflowVersion, Revision: pj.Revision, LegacyWriteSupported: pj.WorkflowVersion <= 1, ID: pj.ID, PrinterID: pj.PrinterID, PrinterCost: publicPrinterCostSnapshot(pj.PrinterCost), ActualPrinterID: actualID, ActualPrinterName: actualName, ModelID: modelReferenceID(pj), PrintDate: pj.PrintDate, UnitsPrinted: pj.UnitsPrinted, LaborHours: pj.LaborHours, PrintTimeMinutes: pj.PrintTimeMinutes, EstimatedCost: legacyEstimate(pj, cost), Model: modelReference(pj), Cost: cost, CreatedAt: pj.CreatedAt, UpdatedAt: pj.UpdatedAt, Filaments: filaments}
+}
+
+func legacyEstimate(job models.PrintJob, cost dto.PrintJobCostStateDTO) *float64 {
+	if job.WorkflowVersion == 2 {
+		return nil
+	}
+	return cost.Total
 }
 
 func loadPrintJobDTO(db *gorm.DB, id uuid.UUID) (dto.PrintJobDTO, error) {
 	var printJob models.PrintJob
-	if err := db.Preload("Filaments.Filament").Preload("Model").First(&printJob, "id = ?", id).Error; err != nil {
+	if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").First(&printJob, "id = ?", id).Error; err != nil {
 		return dto.PrintJobDTO{}, err
 	}
 	cfg, err := productioncost.LoadConfig(db)

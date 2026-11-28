@@ -186,7 +186,9 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 						c.JSON(400, gin.H{"error": "Invalid reference filter"})
 						return
 					}
-					if column != "" {
+					if key == "printer_id" {
+						query = query.Where(productioncost.PhysicalPrinterSQL+" = ?", id)
+					} else if column != "" {
 						query = query.Where(column+" = ?", id)
 					} else {
 						query = query.Where("EXISTS (SELECT 1 FROM print_job_filaments WHERE print_job_filaments.print_job_id = print_jobs.id AND print_job_filaments.filament_id = ?)", id)
@@ -203,7 +205,7 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 			}
 			query = query.Order(params.Sort + " " + params.Direction).Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
 		}
-		if err := query.Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
+		if err := query.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
@@ -244,7 +246,7 @@ func GetPrintJob(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var pj models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
 			c.JSON(404, gin.H{"error": "Print job not found"})
 			return
 		}
@@ -477,7 +479,7 @@ func GetPrintJobCost(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var pj models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
 			c.JSON(404, gin.H{"error": "Print job not found"})
 			return
 		}
@@ -495,7 +497,7 @@ func GetPrintJobCost(db *gorm.DB) gin.HandlerFunc {
 		filament, energy := float64(cost.Material)/100, float64(cost.Energy)/100
 		machine, labor := float64(cost.Machine)/100, float64(cost.Labor)/100
 		total := float64(cost.Total) / 100
-		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", Basis: "estimate", CalculatorVersion: costing.LegacyVersion,
+		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", Basis: jobCostBasis(pj), CalculatorVersion: costing.LegacyVersion,
 			FilamentCost: &filament, ElectricityCost: &energy, WearCost: &machine, LaborCost: &labor, TotalCost: &total, TotalCents: &cost.Total, ComponentsCents: &cost})
 	}
 }
@@ -506,7 +508,14 @@ func calculatePrintJobCostState(pj models.PrintJob, cfg map[string]float64) dto.
 		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: err.Error()}
 	}
 	total := float64(cost.Total) / 100
-	return dto.PrintJobCostStateDTO{State: "calculated", Basis: "estimate", CalculatorVersion: costing.LegacyVersion, Total: &total, TotalCents: &cost.Total}
+	return dto.PrintJobCostStateDTO{State: "calculated", Basis: jobCostBasis(pj), CalculatorVersion: costing.LegacyVersion, Total: &total, TotalCents: &cost.Total}
+}
+
+func jobCostBasis(pj models.PrintJob) string {
+	if pj.WorkflowVersion == 2 {
+		return "actual"
+	}
+	return "estimate"
 }
 
 func modelIDExists(db *gorm.DB, id *uuid.UUID) bool {
@@ -531,7 +540,7 @@ func round2(v float64) float64 {
 func GetPrintJobStats(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var printJobs []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
@@ -589,7 +598,7 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var allPrintJobs []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Find(&allPrintJobs).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&allPrintJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
@@ -606,7 +615,7 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var recentRows []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Order("print_date DESC").Limit(5).Find(&recentRows).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Order("print_date DESC").Limit(5).Find(&recentRows).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve recent print jobs"})
 			return
 		}
@@ -615,19 +624,22 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 		for _, pj := range recentRows {
 			model := modelReference(pj)
 			cost := calculatePrintJobCostState(pj, cfg)
+			actualID, actualName := productioncost.ActualPrinter(pj)
 
 			recent = append(recent, dto.DashboardRecentPrintJobDTO{
-				ID:            pj.ID,
-				PrinterID:     pj.PrinterID,
-				PrinterName:   printJobPrinterName(pj),
-				ModelID:       modelReferenceID(pj),
-				ModelName:     model.Name,
-				PrintDate:     pj.PrintDate,
-				UnitsPrinted:  pj.UnitsPrinted,
-				LaborHours:    pj.LaborHours,
-				EstimatedCost: cost.Total,
-				Model:         model,
-				Cost:          cost,
+				ID:                pj.ID,
+				PrinterID:         pj.PrinterID,
+				PrinterName:       printJobPrinterName(pj),
+				ActualPrinterID:   actualID,
+				ActualPrinterName: actualName,
+				ModelID:           modelReferenceID(pj),
+				ModelName:         model.Name,
+				PrintDate:         pj.PrintDate,
+				UnitsPrinted:      pj.UnitsPrinted,
+				LaborHours:        pj.LaborHours,
+				EstimatedCost:     legacyEstimate(pj, cost),
+				Model:             model,
+				Cost:              cost,
 			})
 		}
 
@@ -717,6 +729,7 @@ func printJobPrinterName(job models.PrintJob) string {
 func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) (dto.PrintJobStatsDTO, error) {
 	stats := dto.PrintJobStatsDTO{TotalJobs: len(printJobs)}
 	var material, energy, machine, labor, total int64
+	var actual, historical int64
 
 	for _, pj := range printJobs {
 		stats.TotalUnitsPrinted += pj.UnitsPrinted
@@ -735,6 +748,13 @@ func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) (dt
 			return dto.PrintJobStatsDTO{}, costing.ErrRange
 		}
 		stats.CalculatedJobs++
+		if pj.WorkflowVersion == 2 {
+			actual += cost.Total
+			stats.ActualCostCents = &actual
+		} else {
+			historical += cost.Total
+			stats.LegacyEstimateCents = &historical
+		}
 		material += cost.Material
 		energy += cost.Energy
 		machine += cost.Machine

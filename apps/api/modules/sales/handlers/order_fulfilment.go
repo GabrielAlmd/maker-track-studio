@@ -165,8 +165,18 @@ func (input fulfilmentInput) apply(tx *gorm.DB, doc fulfilment) (inventory.Recei
 		if !refOK || !replay && (doc.Cancelled && !returning || input.Kind == "reserve" && input.Units > line.Reservable) {
 			return inventory.Receipt{}, inventory.ErrConflict
 		}
-		return inventory.ApplyFulfilment(tx, inventory.FulfilmentCommand{OperationID: input.Operation, SourceID: input.Source, RunItemID: line.RunItem, ProductID: line.Product,
+		receipt, err := inventory.ApplyFulfilment(tx, inventory.FulfilmentCommand{OperationID: input.Operation, SourceID: input.Source, RunItemID: line.RunItem, ProductID: line.Product,
 			Reference: input.Reference, Kind: input.Kind, Reason: input.Reason, Units: input.Units, ExpectedRevision: input.Revision, Actor: storage.FulfilmentActor})
+		if err != nil {
+			return receipt, err
+		}
+		switch input.Kind {
+		case "dispatch":
+			err = storage.RecordCostDispatch(tx, line.Allocation, input.Operation, input.Units)
+		case "restock":
+			err = storage.RecordCostRestock(tx, line.Allocation, input.Reference, input.Operation, input.Units)
+		}
+		return receipt, err
 	}
 	return inventory.Receipt{}, gorm.ErrRecordNotFound
 }
@@ -251,6 +261,9 @@ func OrderFulfilment(db *gorm.DB) gin.HandlerFunc {
 				result = gin.H{"cancelled": true}
 			case http.MethodPost:
 				result, err = input.apply(tx, doc)
+				if err == nil && input.Kind == "dispatch" {
+					return storage.FreezeDispatchedProduction(tx, id)
+				}
 			default:
 				result = doc
 			}

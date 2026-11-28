@@ -268,7 +268,7 @@ func TestQuickSaleModelEstimateRechecksAndFreezesPricing(t *testing.T) {
 		"material_requirements": []gin.H{{"material_type": "PLA", "color": "Blue", "part_weight_g": 100, "waste_weight_g": 0}},
 	}, 201)
 	input := budget.QuickSaleEstimateRequest{ModelID: product.ID, Quantity: 2, Cost: budget.QuickSaleEstimateInput{
-		Source: "model", MinutesPerUnit: 1, FilamentMapping: map[uuid.UUID]uuid.UUID{product.MaterialRequirements[0].ID: filament.ID},
+		Source: "model", PrinterBasis: "global", MinutesPerUnit: 1, FilamentMapping: map[uuid.UUID]uuid.UUID{product.MaterialRequirements[0].ID: filament.ID},
 		Target: &budget.PriceSelection{Mode: "margin", Value: new(int64(4000))},
 	}}
 	path := quickSales + "/estimate"
@@ -412,7 +412,7 @@ func TestQuickSalePricesExplicitFilamentChoices(t *testing.T) {
 
 	path := quickSales + "/estimate"
 	structuredInput := budget.QuickSaleEstimateRequest{ModelID: structured.ID, Quantity: 1, Cost: budget.QuickSaleEstimateInput{
-		Source: "model", MinutesPerUnit: 15, FilamentMapping: map[uuid.UUID]uuid.UUID{structured.MaterialRequirements[0].ID: red.ID},
+		Source: "model", PrinterBasis: "global", MinutesPerUnit: 15, FilamentMapping: map[uuid.UUID]uuid.UUID{structured.MaterialRequirements[0].ID: red.ID},
 	}}
 	businessRequest[apiResponse](t, router, "POST", path, structuredInput, 409)
 	structuredInput.Cost.AllowColorSubstitution = true
@@ -426,7 +426,7 @@ func TestQuickSalePricesExplicitFilamentChoices(t *testing.T) {
 	}
 
 	input := budget.QuickSaleEstimateRequest{ModelID: legacy.ID, Quantity: 2, Cost: budget.QuickSaleEstimateInput{
-		Source: "model", MinutesPerUnit: 15,
+		Source: "model", PrinterBasis: "global", MinutesPerUnit: 15,
 	}}
 	businessRequest[apiResponse](t, router, "POST", path, input, 409)
 	input.Cost.LegacyFilamentID = &red.ID
@@ -483,7 +483,7 @@ func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T)
 	input.CustomerID = &customer.ID
 	input.Items = []budget.ItemInput{{
 		ModelID: &model.ID, Quantity: 3, Assumptions: budget.Assumptions{
-			PrintTimeMinutes: 1, Materials: []budget.MaterialInput{{FilamentID: filament.ID, WeightG: 1}},
+			PrinterBasis: "global", PrintTimeMinutes: 1, Materials: []budget.MaterialInput{{FilamentID: filament.ID, WeightG: 1}},
 		},
 	}}
 	input.Items[0].Assumptions.LaborHours = 1
@@ -503,7 +503,7 @@ func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T)
 		Lines: []budget.ProposalLineInput{{BudgetLineID: saved.Items[0].ID, Description: model.Name, Price: target}},
 	}, 201)
 	request := budget.QuickSaleEstimateRequest{ModelID: model.ID, Quantity: 3, Cost: budget.QuickSaleEstimateInput{
-		Source: "model", MinutesPerUnit: 1, LaborPerUnit: 1, Target: &target,
+		Source: "model", PrinterBasis: "global", MinutesPerUnit: 1, LaborPerUnit: 1, Target: &target,
 		FilamentMapping: map[uuid.UUID]uuid.UUID{model.MaterialRequirements[0].ID: filament.ID},
 	}}
 	if response := performRequest(t, router, "DELETE", "/app-config/labor_cost_hour", nil); response.Code != 204 {

@@ -160,7 +160,7 @@ function CostEditor({ printer, onClose, onSaved }) {
         <button type="button" className="page-action mt-3" onClick={() => { Object.entries(pendingConfig.next).forEach(([key, value]) => setValue(key, String(value), { shouldDirty: true })); setPendingConfig(null); }}>{t('printers.confirmApplyPreset')}</button>
       </div>}
       <fieldset disabled={isSubmitting}>
-        <CostConfigFields values={values} availableKeys={costKeys} register={register} errors={errors} dirty={isDirty} idPrefix="printer-cost" />
+        <CostConfigFields values={values} availableKeys={costKeys} register={register} errors={errors} dirty={isDirty} idPrefix="printer-cost" physicalPrinter />
       </fieldset>
       <div className="mt-6 flex justify-end">
         <button type="submit" disabled={isSubmitting} className="page-action disabled:opacity-50">

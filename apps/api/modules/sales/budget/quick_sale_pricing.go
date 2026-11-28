@@ -18,6 +18,8 @@ type QuickSaleEstimateInput struct {
 	Source                 string                  `json:"source"`
 	ManualUnitCents        int64                   `json:"manual_unit_cents,omitempty"`
 	PrinterID              *uuid.UUID              `json:"printer_id,omitempty"`
+	PrinterBasis           string                  `json:"printer_basis,omitempty"`
+	PrinterMix             []PrinterMix            `json:"printer_mix,omitempty"`
 	MinutesPerUnit         int                     `json:"minutes_per_unit,omitempty"`
 	LaborPerUnit           float32                 `json:"labor_hours_per_unit,omitempty"`
 	FilamentMapping        map[uuid.UUID]uuid.UUID `json:"filament_mapping,omitempty"`
@@ -90,7 +92,7 @@ func calculateQuickSalePricing(tx *gorm.DB, input QuickSaleEstimateRequest) (Qui
 	result.Source, result.Quantity, result.Target = cost.Source, input.Quantity, cost.Target
 	switch cost.Source {
 	case "manual":
-		if cost.PrinterID != nil || cost.MinutesPerUnit != 0 || cost.LaborPerUnit != 0 || len(cost.FilamentMapping) != 0 || cost.LegacyFilamentID != nil || cost.AllowColorSubstitution {
+		if cost.PrinterID != nil || cost.PrinterBasis != "" || len(cost.PrinterMix) != 0 || cost.MinutesPerUnit != 0 || cost.LaborPerUnit != 0 || len(cost.FilamentMapping) != 0 || cost.LegacyFilamentID != nil || cost.AllowColorSubstitution {
 			return result, invalid("cost", "Provide only a manual unit cost for manual estimation")
 		}
 		if cost.ManualUnitCents < 1 || cost.ManualUnitCents > maxSafeInteger/input.Quantity {
@@ -157,16 +159,20 @@ func quickSaleSuggestedPrice(pricing QuickSalePricing) (*int64, bool) {
 
 func quickSaleProductionEstimate(tx *gorm.DB, model models.Model, quantity int64, cost QuickSaleEstimateInput) (Item, error) {
 	var result Item
+	if !quickSaleMixPerPiece(cost.PrinterMix) {
+		return result, invalid("printer_id", "Use a Budget with whole plate inputs for a shared plate estimate")
+	}
 	materials, err := quickSaleMaterials(tx, model, cost)
 	if err != nil {
 		return result, err
 	}
 	assumptions := Assumptions{
 		PrinterID: cost.PrinterID, PrintTimeMinutes: cost.MinutesPerUnit,
+		PrinterBasis: cost.PrinterBasis, PrinterMix: cost.PrinterMix,
 		LaborHours: cost.LaborPerUnit, Materials: materials,
 	}
 	item := ItemInput{ModelID: &model.ID, Name: model.Name, Quantity: quantity, Assumptions: assumptions}
-	if !validItem(item) || cost.MinutesPerUnit < 1 {
+	if !validItem(item) || cost.MinutesPerUnit < 1 && cost.PrinterBasis != "planned_mix" {
 		return result, invalid("cost", "Enter a positive print time and valid production assumptions")
 	}
 	sources, err := captureSources(tx, assumptions)
@@ -175,6 +181,15 @@ func quickSaleProductionEstimate(tx *gorm.DB, model models.Model, quantity int64
 	}
 	estimate, err := calculate(item, sources)
 	return Item{ItemInput: item, Estimate: estimate, Sources: sources}, err
+}
+
+func quickSaleMixPerPiece(mix []PrinterMix) bool {
+	for _, row := range mix {
+		if row.PlateWeight != 0 || row.TotalPlateWeight != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func unavailableQuickSaleMaterial() error {
@@ -298,7 +313,8 @@ func validQuickSalePricing(pricing *QuickSalePricing, quantity int64) bool {
 	case "model":
 		production := pricing.Production
 		if production == nil || !validItem(production.ItemInput) || production.Quantity != quantity ||
-			production.ModelID == nil || production.Assumptions.PrintTimeMinutes < 1 || len(production.Assumptions.Materials) == 0 ||
+			!quickSaleMixPerPiece(production.Assumptions.PrinterMix) ||
+			production.ModelID == nil || production.Assumptions.PrintTimeMinutes < 1 && production.Assumptions.PrinterBasis != "planned_mix" || len(production.Assumptions.Materials) == 0 ||
 			production.Assumptions.PostProcessCents != 0 || production.Assumptions.OtherCents != 0 ||
 			(production.Sources.CalculatorVersion == costing.LegacyVersion && pricing.UnitCostCents < 1) {
 			return false

@@ -18,6 +18,8 @@ type SalesOrderAllocation struct {
 	PrintJob            *models.PrintJob `gorm:"foreignKey:PrintJobID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	UnitsAllocated      int              `gorm:"not null;check:chk_sales_order_allocations_units,units_allocated > 0"`
 	ProductionCostCents *int64           `gorm:"check:chk_sales_order_allocations_production_cost_snapshot,production_cost_cents IS NULL OR production_cost_cents >= 0"`
+	CostOrdinals        []CostOrdinal    `gorm:"serializer:json"`
+	CostDispatches      []CostDispatch   `gorm:"serializer:json"`
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 }

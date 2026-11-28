@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
@@ -19,6 +20,7 @@ import (
 )
 
 var errProductionConflict = errors.New("production revision, identity or lifecycle conflict")
+var errActualPrinter = errors.New("Select an active printer for this job. Use a separate job if production moves to another printer")
 
 type ProductionRunInput struct {
 	ID                   *uuid.UUID              `json:"id"`
@@ -28,24 +30,30 @@ type ProductionRunInput struct {
 	LaborHours           float32                 `json:"labor_hours"`
 	Items                []models.PrintRunItem   `json:"items"`
 	Materials            []PrintJobMaterialInput `json:"materials"`
+	LaborRecorded        bool                    `json:"labor_recorded,omitempty"`
+	MaterialsComplete    bool                    `json:"materials_complete,omitempty"`
+	EqualAttempted       bool                    `json:"equal_attempted,omitempty"`
 }
 
 type ProductionInput struct {
 	OperationID      uuid.UUID            `json:"operation_id"`
 	ExpectedRevision int64                `json:"expected_revision"`
 	PrinterID        *uuid.UUID           `json:"printer_id"`
+	ActualPrinterID  *uuid.UUID           `json:"actual_printer_id,omitempty"`
 	PrintDate        time.Time            `json:"print_date"`
 	Runs             []ProductionRunInput `json:"runs"`
 }
 
 type ProductionRunResponse struct {
 	models.PrintRun
-	Materials []PrintJobMaterialInput `json:"materials"`
+	Materials  []PrintJobMaterialInput `json:"materials"`
+	ActualCost *productioncost.RunCost `json:"actual_cost,omitempty"`
 }
 
 type ProductionResponse struct {
 	ID          uuid.UUID               `json:"id"`
 	Revision    int64                   `json:"revision"`
+	PrinterID   *uuid.UUID              `json:"printer_id"`
 	OperationID uuid.UUID               `json:"operation_id,omitempty"`
 	Runs        []ProductionRunResponse `json:"runs"`
 }
@@ -59,9 +67,12 @@ func loadProduction(db *gorm.DB, id uuid.UUID) (ProductionResponse, error) {
 	if err := db.Preload("Items").Preload("Materials").Where("print_job_id = ?", id).Order("id").Find(&runs).Error; err != nil {
 		return ProductionResponse{}, err
 	}
-	result := ProductionResponse{ID: id, Revision: job.Revision, Runs: []ProductionRunResponse{}}
+	result := ProductionResponse{ID: id, Revision: job.Revision, PrinterID: job.PrinterID, Runs: []ProductionRunResponse{}}
 	for _, run := range runs {
 		row := ProductionRunResponse{PrintRun: run, Materials: []PrintJobMaterialInput{}}
+		if actual, err := productioncost.Run(run); err == nil {
+			row.ActualCost = &actual
+		}
 		for _, m := range run.Materials {
 			id := m.ID
 			row.Materials = append(row.Materials, PrintJobMaterialInput{ID: &id, FilamentID: m.FilamentID, WeightUsed: m.WeightUsed, EstimatedWeightG: m.EstimatedWeightG, WasteWeightG: m.WasteWeightG, MeasurementState: m.MeasurementState})
@@ -73,6 +84,8 @@ func loadProduction(db *gorm.DB, id uuid.UUID) (ProductionResponse, error) {
 
 func productionError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, errActualPrinter):
+		c.JSON(409, gin.H{"error": errActualPrinter.Error()})
 	case errors.Is(err, modules.ErrRunItemPlanConflict):
 		c.JSON(409, gin.H{"error": modules.ErrRunItemPlanConflict.Error()})
 	case errors.Is(err, gorm.ErrRecordNotFound):
@@ -179,20 +192,20 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 					return errProductionConflict
 				}
 			}
-			if !creating && !reflect.DeepEqual(job.PrinterID, input.PrinterID) {
-				return errProductionConflict
+			var oldRuns []models.PrintRun
+			if !creating {
+				if err := tx.Preload("Items").Preload("Materials").Where("print_job_id = ?", job.ID).Find(&oldRuns).Error; err != nil {
+					return err
+				}
 			}
-			if err := assignPrintJobPrinter(tx, &job, input.PrinterID, creating); err != nil {
+			actualPrinter, err := productionPrinter(tx, &job, input, oldRuns, creating)
+			if err != nil {
 				return err
 			}
 			if creating {
 				if err := tx.Create(&job).Error; err != nil {
 					return err
 				}
-			}
-			var oldRuns []models.PrintRun
-			if err := tx.Preload("Items").Preload("Materials").Where("print_job_id = ?", job.ID).Find(&oldRuns).Error; err != nil {
-				return err
 			}
 			old := map[uuid.UUID]models.PrintRun{}
 			for _, run := range oldRuns {
@@ -217,6 +230,7 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 					}
 					run.ID = *command.ID
 					run.Revision = prior.Revision + 1
+					run.Cost = prior.Cost
 				} else {
 					if command.Status != "planned" {
 						return errProductionConflict
@@ -284,6 +298,26 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 						return errProductionConflict
 					}
 				}
+				if prior.Status == "planned" && run.Status == "in_progress" {
+					if err := startRunCost(tx, &run, actualPrinter); err != nil {
+						return err
+					}
+				}
+				if prior.Status == "planned" && run.Status == "cancelled" {
+					if run.PrintTimeMinutes != nil || run.LaborHours != 0 {
+						return errProductionConflict
+					}
+					for _, item := range run.Items {
+						if item.Attempted != 0 {
+							return errProductionConflict
+						}
+					}
+					for _, material := range command.Materials {
+						if material.MeasurementState == "verified" {
+							return errProductionConflict
+						}
+					}
+				}
 				if run.PrintTimeMinutes == nil {
 					unknownTime = true
 				}
@@ -315,6 +349,11 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 				}
 				if err := saveRunMaterials(tx, job.ID, run, prior, command.Materials); err != nil {
 					return err
+				}
+				if prior.Status == "in_progress" && run.Status != "in_progress" && run.Cost != nil {
+					if err := finishRunCost(tx, &run, command); err != nil {
+						return err
+					}
 				}
 			}
 			if len(old) > 0 { // New runs may be appended, existing executions never disappear.
@@ -355,6 +394,86 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 	}
 }
 
+// Before execution the job holds a plan. Once any run starts, all new
+// executions on that job must use the same physical printer.
+func productionPrinter(tx *gorm.DB, job *models.PrintJob, input ProductionInput, old []models.PrintRun, creating bool) (*uuid.UUID, error) {
+	var actual *uuid.UUID
+	executed := false
+	planned := make(map[uuid.UUID]bool)
+	for _, run := range old {
+		planned[run.ID] = run.Status == "planned"
+		if run.Cost != nil {
+			actual = &run.Cost.PrinterID
+			executed = true
+		} else if run.Status == "completed" || run.Status == "failed" || run.Status == "in_progress" {
+			executed = true
+		}
+	}
+	if executed && !reflect.DeepEqual(job.PrinterID, input.PrinterID) {
+		return nil, errActualPrinter
+	}
+	if !executed && (creating || !reflect.DeepEqual(job.PrinterID, input.PrinterID)) {
+		if input.PrinterID == nil || *input.PrinterID == uuid.Nil {
+			return nil, errActualPrinter
+		}
+		if err := assignPrintJobPrinter(tx, job, input.PrinterID, creating); err != nil {
+			if errors.Is(err, errJobPrinter) {
+				return nil, errActualPrinter
+			}
+			return nil, err
+		}
+	}
+	if input.ActualPrinterID != nil {
+		starting := false
+		for _, run := range input.Runs {
+			starting = starting || run.ID != nil && planned[*run.ID] && run.Status == "in_progress"
+		}
+		if !starting {
+			return nil, errActualPrinter
+		}
+		prior := actual
+		if prior == nil && executed {
+			prior = job.PrinterID
+		}
+		if *input.ActualPrinterID == uuid.Nil || prior != nil && *prior != *input.ActualPrinterID {
+			return nil, errActualPrinter
+		}
+		actual = input.ActualPrinterID
+	}
+	if actual == nil {
+		actual = job.PrinterID
+	}
+	return actual, nil
+}
+
+func startRunCost(tx *gorm.DB, run *models.PrintRun, id *uuid.UUID) error {
+	if id == nil {
+		return errActualPrinter
+	}
+	var machine models.PrintJob
+	if err := assignPrintJobPrinter(tx, &machine, id, true); err != nil {
+		if errors.Is(err, errJobPrinter) {
+			return errActualPrinter
+		}
+		return err
+	}
+	run.Cost = &models.PrintRunCost{Version: productioncost.RunCostVersion, PrinterID: *id, Printer: *machine.PrinterCost}
+	return nil
+}
+
+func finishRunCost(tx *gorm.DB, run *models.PrintRun, command ProductionRunInput) error {
+	if err := tx.Where("print_run_id = ?", run.ID).Order("id").Find(&run.Materials).Error; err != nil {
+		return err
+	}
+	run.Cost.LaborRecorded = command.LaborRecorded || command.LaborHours > 0
+	run.Cost.MaterialsComplete = command.MaterialsComplete
+	run.Cost.EqualAttempted = command.EqualAttempted
+	if err := productioncost.CaptureMaterialRates(tx, run); err != nil {
+		return err
+	}
+	return tx.Model(run).Select("cost").Updates(run).Error
+}
+
 func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, rows []PrintJobMaterialInput) error {
 	if err := validatePrintJobMaterials(tx, &rows); err != nil {
 		return err
@@ -393,7 +512,7 @@ func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, 
 		if prior.Status == "completed" || prior.Status == "failed" || prior.Status == "cancelled" {
 			continue
 		}
-		if (run.Status == "completed" || run.Status == "failed") && m.MeasurementState == "verified" {
+		if (run.Status == "completed" || run.Status == "failed" || run.Status == "cancelled" && prior.Status == "in_progress") && m.MeasurementState == "verified" {
 			quantity, err := inventory.Milligrams(m.WeightUsed, 1000)
 			if err != nil {
 				return err

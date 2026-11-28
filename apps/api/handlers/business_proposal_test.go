@@ -25,9 +25,9 @@ func seedProposal(t *testing.T, router *gin.Engine, modelIDs ...uuid.UUID) (budg
 	estimate.Title = "Private project name"
 	estimate.CustomerID = &customer.ID
 	estimate.Items = []budget.ItemInput{{
-		Name: "Private print process", Quantity: 2, Assumptions: budget.Assumptions{OtherCents: 800},
+		Name: "Private print process", Quantity: 2, Assumptions: budget.Assumptions{PrinterBasis: "global", OtherCents: 800},
 	}, {
-		Name: "Private finishing process", Quantity: 1, Assumptions: budget.Assumptions{OtherCents: 300},
+		Name: "Private finishing process", Quantity: 1, Assumptions: budget.Assumptions{PrinterBasis: "global", OtherCents: 300},
 	}}
 	for i, modelID := range modelIDs {
 		estimate.Items[i].ModelID = &modelID

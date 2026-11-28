@@ -320,3 +320,21 @@ labels its local markup as a suggestion.
 Existing SQLite tables and IDs remain compatible with older archives.
 Version 2 snapshots are gated by archive schema 24 and Sales module version
 10. Readers replay both versions without rewriting confirmed terms.
+
+## ARC-04 implementation notes
+
+Budgets and model estimates in Quick Sale require a specific printer, an
+explicit workspace cost scenario, or a reviewed planned mix. Planned mixes
+store calculator version 3. Each member supplies a physical ID, compatibility
+confirmation, expected accepted output and yield, and a reviewed duration.
+Budget supports an explicit share of whole plate inputs. Quick Sale uses
+the selected model's per piece material assumptions. Previously stored global
+estimates can be read using their original basis.
+
+Captured actual run cost version 1 is identified by its actual basis, separate
+from the older version 1 job estimate. Actuals persist the physical printer at
+execution start and capture a named catalogue valuation for measured material
+at terminal recording. Attribution to Business orders uses the run item cost
+share and stable ordinal ranges referenced by shipment and restock receipt.
+Finance shows inspected stock returns separately from the original dispatch
+cost. These records use additive SQLite columns and backup schema 25.

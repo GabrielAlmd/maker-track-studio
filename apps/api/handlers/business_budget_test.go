@@ -37,7 +37,7 @@ func budgetCommand() budget.BudgetCommand {
 		Header:  budget.Header{Title: "Sample production"},
 		Items: []budget.ItemInput{{
 			Name: "Prototype", Quantity: 2,
-			Assumptions: budget.Assumptions{PostProcessCents: 125, OtherCents: 25},
+			Assumptions: budget.Assumptions{PrinterBasis: "global", PostProcessCents: 125, OtherCents: 25},
 		}},
 	}
 }
@@ -274,6 +274,7 @@ func seedLegacyExtraOnlyBudgetCosts(t *testing.T, db *gorm.DB) {
 				t.Fatal("version 1 fixture requires extras-only assumptions")
 			}
 			item.Sources.CalculatorVersion = costing.LegacyVersion
+			item.Assumptions.PrinterBasis = ""
 			item.Sources.Config = models.PrinterCostConfigFromAppConfig(nil)
 			item.Estimate.LineComponents = nil
 		}

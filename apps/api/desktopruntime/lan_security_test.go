@@ -64,7 +64,7 @@ func TestLANBoundary(t *testing.T) {
 	}{
 		{"GET", "/health/ready", "", 200},
 		{"GET", "/printers", "", 200},
-		{"POST", "/v2/business/budgets", fmt.Sprintf(`{"operation_id":"%s","title":"LAN budget","items":[{"name":"Sample","quantity":2,"assumptions":{"other_cents":25}}]}`, uuid.New()), 201},
+		{"POST", "/v2/business/budgets", fmt.Sprintf(`{"operation_id":"%s","title":"LAN budget","items":[{"name":"Sample","quantity":2,"assumptions":{"printer_basis":"global","other_cents":25}}]}`, uuid.New()), 201},
 		{"GET", "/v2/business/budgets", "", 200},
 		{"POST", "/v2/inventory/adjustments", adjustment, 201},
 		{"GET", "/v2/inventory/balances/model/" + item.ID.String(), "", 200},

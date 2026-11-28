@@ -3,11 +3,13 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 )
 
-func validateProductionBackup(jobs []models.PrintJob, runs []models.PrintRun, items []models.PrintRunItem, materials []models.PrintJobFilament, operations []models.ProductionOperation) error {
+func validateProductionBackup(jobs []models.PrintJob, runs []models.PrintRun, items []models.PrintRunItem, materials []models.PrintJobFilament, operations []models.ProductionOperation, printerIDs map[string]bool, schemaVersion int) error {
 	invalid := errors.New("Backup contains invalid production relationships or lifecycle data")
 	jobMap := map[uuid.UUID]models.PrintJob{}
 	for _, j := range jobs {
@@ -25,15 +27,37 @@ func validateProductionBackup(jobs []models.PrintJob, runs []models.PrintRun, it
 	}
 	for _, i := range items {
 		r, ok := runMap[i.PrintRunID]
-		if !ok {
+		if !ok || i.CostWeight != 0 && schemaVersion < models.RunCostBackupSchema {
 			return invalid
 		}
 		r.Items = append(r.Items, i)
 		runMap[r.ID] = r
 	}
+	actualPrinters := map[uuid.UUID]uuid.UUID{}
+	for _, m := range materials {
+		if m.PrintRunID != nil {
+			r, ok := runMap[*m.PrintRunID]
+			if !ok || r.PrintJobID != m.PrintJobID {
+				return invalid
+			}
+			r.Materials = append(r.Materials, m)
+			runMap[r.ID] = r
+		} else if jobMap[m.PrintJobID].WorkflowVersion == 2 {
+			return invalid
+		}
+	}
 	runCounts := map[uuid.UUID]int{}
 	accepted := map[uuid.UUID]int64{}
 	for _, r := range runMap {
+		if r.Cost != nil {
+			prior := actualPrinters[r.PrintJobID]
+			if schemaVersion < models.RunCostBackupSchema || jobMap[r.PrintJobID].WorkflowVersion != 2 ||
+				!printerIDs[r.Cost.PrinterID.String()] || prior != uuid.Nil && prior != r.Cost.PrinterID ||
+				productioncost.ValidateRunSnapshot(r) != nil {
+				return invalid
+			}
+			actualPrinters[r.PrintJobID] = r.Cost.PrinterID
+		}
 		runCounts[r.PrintJobID]++
 		for _, item := range r.Items {
 			if r.Status == "completed" && r.Provenance == "verified" {
@@ -46,16 +70,6 @@ func validateProductionBackup(jobs []models.PrintJob, runs []models.PrintRun, it
 	}
 	for _, job := range jobs {
 		if job.WorkflowVersion == 2 && (runCounts[job.ID] == 0 || int64(job.UnitsPrinted) != accepted[job.ID]) {
-			return invalid
-		}
-	}
-	for _, m := range materials {
-		if m.PrintRunID != nil {
-			r, ok := runMap[*m.PrintRunID]
-			if !ok || r.PrintJobID != m.PrintJobID {
-				return invalid
-			}
-		} else if jobMap[m.PrintJobID].WorkflowVersion == 2 {
 			return invalid
 		}
 	}

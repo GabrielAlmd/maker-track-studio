@@ -48,11 +48,30 @@ type MaterialInput struct {
 
 type Assumptions struct {
 	PrinterID        *uuid.UUID      `json:"printer_id"`
+	PrinterBasis     string          `json:"printer_basis,omitempty"`
+	PrinterMix       []PrinterMix    `json:"printer_mix,omitempty"`
 	PrintTimeMinutes int             `json:"print_time_minutes"`
 	LaborHours       float32         `json:"labor_hours"`
 	Materials        []MaterialInput `json:"materials"`
 	PostProcessCents int64           `json:"post_process_cents"`
 	OtherCents       int64           `json:"other_cents"`
+}
+
+type PrinterMix struct {
+	PrinterID        uuid.UUID `json:"printer_id"`
+	Compatible       bool      `json:"compatible"`
+	MixUnits         int64     `json:"mix_units"`
+	Attempted        int64     `json:"attempted"`
+	Accepted         int64     `json:"accepted"`
+	MinutesPerUnit   int       `json:"minutes_per_attempt"`
+	PlateWeight      int64     `json:"plate_share_weight,omitempty"`
+	TotalPlateWeight int64     `json:"plate_total_weight,omitempty"`
+}
+
+type PrinterSource struct {
+	ID     uuid.UUID          `json:"printer_id"`
+	Name   string             `json:"printer_name"`
+	Config map[string]float64 `json:"config"`
 }
 
 type ItemInput struct {
@@ -84,6 +103,7 @@ type Sources struct {
 	CalculatorVersion int                `json:"calculator_version"`
 	PrinterName       string             `json:"printer_name"`
 	Config            map[string]float64 `json:"config"`
+	Printers          []PrinterSource    `json:"printers,omitempty"`
 	Materials         []MaterialSource   `json:"materials"`
 	CapturedAt        time.Time          `json:"captured_at"`
 }
@@ -106,6 +126,7 @@ type Record struct {
 	Header             `gorm:"embedded"`
 	Items              []Item    `json:"items" gorm:"serializer:json;not null"`
 	EstimatedCostCents int64     `json:"estimated_cost_cents"`
+	CostsStale         bool      `gorm:"-" json:"costs_stale,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 

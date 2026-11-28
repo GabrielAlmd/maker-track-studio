@@ -5,6 +5,61 @@ import (
 	"testing"
 )
 
+func TestReferenceUsesExpectedAcceptedUnitsAndExactShares(t *testing.T) {
+	config := func(wear float64) map[string]float64 {
+		return map[string]float64{"machine_cost_mode": 0, "electricity_cost_kwh": 0, "printer_wear_cost_hour": wear}
+	}
+	machines := []MachineEstimate{
+		{Inputs: Inputs{Minutes: 60, Config: config(1.50)}, MixUnits: 60, Attempted: 1, Accepted: 1},
+		{Inputs: Inputs{Minutes: 60, Config: config(1.30)}, MixUnits: 40, Attempted: 1, Accepted: 1},
+	}
+	got, err := Reference(machines, 100)
+	if err != nil || got.Unit.Total != 142 || got.Line.Total != 14200 || got.Line.Machine != 14200 {
+		t.Fatalf("reference: %+v, %v", got, err)
+	}
+	machines[0].Attempted, machines[0].Accepted = 2, 1
+	got, err = Reference(machines, 100)
+	if err != nil || got.Line.Total != 23200 {
+		t.Fatalf("reject overhead: %+v, %v", got, err)
+	}
+	machines[0].Accepted = 0
+	if _, err := Reference(machines, 100); err == nil {
+		t.Fatal("reference accepted a positive weight with no accepted output")
+	}
+
+	// Two lines use the same €1.50 plate and weights 2:1. The first line
+	// accepts two, the second one. Their scaled amounts conserve the plate.
+	plate := MachineEstimate{Inputs: Inputs{Minutes: 60, Config: config(1.50)}, MixUnits: 1, Attempted: 3, Accepted: 2, PlateWeight: 2, TotalPlateWeight: 3}
+	first, err := Reference([]MachineEstimate{plate}, 2)
+	if err != nil || first.Line.Total != 100 {
+		t.Fatal(first, err)
+	}
+	plate.Accepted, plate.PlateWeight = 1, 1
+	second, err := Reference([]MachineEstimate{plate}, 1)
+	if err != nil || second.Line.Total != 50 {
+		t.Fatal(second, err)
+	}
+}
+
+func TestActualUsesPhysicalPrinterRatesAndDoesNotMultiplyWaste(t *testing.T) {
+	waste := 20.0
+	actual, err := Actual(Inputs{
+		Minutes: 120, LaborHours: 0.5, Materials: []Material{{Grams: 80, WasteGrams: &waste, EurosPerKg: 50}},
+		Config: map[string]float64{
+			"machine_cost_mode": 1, "electricity_cost_kwh": 0.2, "printer_power_watts": 250,
+			"printer_purchase_cost": 8160, "printer_upfront_cost": 600, "printer_annual_maintenance": 438,
+			"printer_uptime_percent": 50, "printer_lifetime_years": 2, "printer_buffer_factor": 1.2,
+			"labor_cost_hour": 10, "filament_waste_factor": 1.5,
+		},
+	})
+	// 80 g at €50/kg costs €4. Energy is 250 W × 2 h × €0.20 × 1.2 = €0.12.
+	// (€8,760 + €876) / 8,760 h × 2 h × 1.2 = €2.64. Labor costs €5.
+	want := Breakdown{Material: 400, Energy: 12, Machine: 264, Labor: 500, Total: 1176}
+	if err != nil || actual != want {
+		t.Fatalf("got %+v, %v; want %+v", actual, err, want)
+	}
+}
+
 func TestEstimateReconcilesLineBeforeRounding(t *testing.T) {
 	input := Inputs{
 		Minutes: 60, LaborHours: 1, PostProcessCents: 1,

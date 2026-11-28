@@ -30,6 +30,7 @@ export default function useBusinessCommand() {
         stock_unavailable: 'business.quickStockChanged',
         cost_unavailable: 'business.quickMissingCost',
         estimate_changed: 'business.quickEstimateChanged',
+        printer_mix_stale: 'business.printerMixStale',
       }[code];
       setError(t(knownError ?? (status === 409 ? 'business.conflict' : status === 400 ? 'business.invalid' : 'business.saveError')));
       if (status >= 400 && status < 500 && code !== 'concurrent_update') retry.current = null;

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -35,15 +36,23 @@ type FinanceEntry struct {
 func (FinanceEntry) TableName() string { return "business_finance_entries" }
 
 type FinanceSummary struct {
-	Payable         int64          `json:"payable_cents"`
-	Paid            int64          `json:"net_paid_cents"`
-	Balance         int64          `json:"balance_cents"`
-	Invoiced        int64          `json:"invoiced_cents"`
-	EstimatedProfit *int64         `json:"estimated_profit_cents"`
-	Overdue         bool           `json:"overdue"`
-	PaymentStatus   string         `json:"payment_status"`
-	InvoiceStatus   string         `json:"invoice_status"`
-	Entries         []FinanceEntry `json:"entries"`
+	Payable          int64          `json:"payable_cents"`
+	Paid             int64          `json:"net_paid_cents"`
+	Balance          int64          `json:"balance_cents"`
+	Invoiced         int64          `json:"invoiced_cents"`
+	EstimatedProfit  *int64         `json:"estimated_profit_cents"`
+	QuotedProduction *int64         `json:"quoted_production_cents,omitempty"`
+	ActualProduction *int64         `json:"actual_production_cents,omitempty"`
+	ActualUnits      int64          `json:"actual_units,omitempty"`
+	ActualUnit       *int64         `json:"actual_unit_cents,omitempty"`
+	CostVariance     *int64         `json:"cost_variance_cents,omitempty"`
+	ActualMargin     *int64         `json:"actual_margin_basis_points,omitempty"`
+	ActualFrozen     bool           `json:"actual_frozen,omitempty"`
+	ReturnedCost     *int64         `json:"returned_stock_cost_cents,omitempty"`
+	Overdue          bool           `json:"overdue"`
+	PaymentStatus    string         `json:"payment_status"`
+	InvoiceStatus    string         `json:"invoice_status"`
+	Entries          []FinanceEntry `json:"entries"`
 }
 
 func validFinanceDate(date string) bool {
@@ -52,7 +61,7 @@ func validFinanceDate(date string) bool {
 }
 
 func summarizeFinance(basis financeBasis, entries []FinanceEntry, today string) (FinanceSummary, error) {
-	s := FinanceSummary{Payable: basis.payable, EstimatedProfit: basis.estimatedProfit, Entries: entries, InvoiceStatus: "none", PaymentStatus: "unpaid"}
+	s := FinanceSummary{Payable: basis.payable, EstimatedProfit: basis.estimatedProfit, QuotedProduction: basis.quotedProduction, Entries: entries, InvoiceStatus: "none", PaymentStatus: "unpaid"}
 	available := make(map[int64]int64)
 	var due int64
 	var refunded, billed bool
@@ -134,13 +143,14 @@ func summarizeFinance(basis financeBasis, entries []FinanceEntry, today string) 
 }
 
 type financeBasis struct {
-	payable         int64
-	estimatedProfit *int64
+	payable          int64
+	estimatedProfit  *int64
+	quotedProduction *int64
 }
 
 func proposalFinance(p Proposal) financeBasis {
 	profit := proposalView(p).ProfitCents
-	return financeBasis{payable: p.NetCents, estimatedProfit: &profit}
+	return financeBasis{payable: p.NetCents, estimatedProfit: &profit, quotedProduction: &p.EstimatedCostCents}
 }
 
 func quickSaleFinance(payable int64, pricing *QuickSalePricing) financeBasis {
@@ -148,6 +158,7 @@ func quickSaleFinance(payable int64, pricing *QuickSalePricing) financeBasis {
 	if pricing != nil {
 		profit := payable - pricing.TotalCostCents
 		basis.estimatedProfit = &profit
+		basis.quotedProduction = &pricing.TotalCostCents
 	}
 	return basis
 }
@@ -190,11 +201,55 @@ func orderFinance(db *gorm.DB) gin.HandlerFunc {
 					return err
 				}
 				result, err = summarizeFinance(basis, entries, time.Now().UTC().Format(time.DateOnly))
-				return err
+				if err != nil {
+					return err
+				}
+				return addActualFinance(tx, id, &result)
 			})
 		}
 		reply(c, 200, result, err)
 	}
+}
+
+func addActualFinance(tx *gorm.DB, id uuid.UUID, result *FinanceSummary) error {
+	var order storage.SalesOrder
+	if err := tx.Preload("Items.Allocations").Take(&order, "id = ?", id).Error; err != nil {
+		return err
+	}
+	dispatched, err := storage.DispatchedOrderCost(tx, order)
+	if err != nil {
+		return err
+	}
+	result.ReturnedCost = dispatched.ReturnedCents
+	actual := dispatched.OrderActualCost
+	if order.ProductionCostCents != nil {
+		actual.Cents = *order.ProductionCostCents
+		result.ActualFrozen = true
+	} else {
+		actual, err = storage.ActualOrderCost(tx, order)
+	}
+	if err != nil || !actual.Covered {
+		return err
+	}
+	result.ActualProduction, result.ActualUnits = &actual.Cents, actual.Units
+	if unit, ok := costing.RoundPortion(actual.Cents, 1, actual.Units); ok {
+		result.ActualUnit = &unit
+	}
+	if result.QuotedProduction != nil {
+		variance := actual.Cents - *result.QuotedProduction
+		result.CostVariance = &variance
+	}
+	total := actual.Cents
+	for _, cost := range []int64{order.PackagingCostCents, order.ShippingCostCents, order.PlatformFeeCents, order.OtherCostCents} {
+		if cost < 0 || cost > costing.MaxCents-total {
+			return costing.ErrRange
+		}
+		total += cost
+	}
+	if margin, ok := costing.DisplayPercent(result.Payable-total, result.Payable); ok {
+		result.ActualMargin = &margin
+	}
+	return nil
 }
 
 func (s FinanceSummary) legacyPayment() storage.SalesOrderPaymentStatus {

@@ -61,7 +61,7 @@ func estimatedUnitPrice(item Item, selection PriceSelection) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	estimate, err := costing.Estimate(input, item.Quantity)
+	estimate, err := exactEstimate(item.ItemInput, item.Sources, input)
 	if err != nil {
 		return 0, false
 	}

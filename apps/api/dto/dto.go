@@ -76,6 +76,8 @@ type PrintJobCostStateDTO struct {
 }
 
 type PrintJobDTO struct {
+	ActualPrinterID      *uuid.UUID                  `json:"actual_printer_id,omitempty"`
+	ActualPrinterName    string                      `json:"actual_printer_name,omitempty"`
 	WorkflowVersion      int                         `json:"workflow_version"`
 	Revision             int64                       `json:"revision"`
 	LegacyWriteSupported bool                        `json:"legacy_write_supported"`
@@ -136,6 +138,8 @@ type PrintJobCostDTO struct {
 }
 
 type PrintJobStatsDTO struct {
+	ActualCostCents      *int64             `json:"actual_cost_cents,omitempty"`
+	LegacyEstimateCents  *int64             `json:"legacy_estimate_cents,omitempty"`
 	ComponentsCents      *costing.Breakdown `json:"components_cents,omitempty"`
 	TotalJobs            int                `json:"total_jobs"`
 	CalculatedJobs       int                `json:"calculated_jobs"`
@@ -150,17 +154,19 @@ type PrintJobStatsDTO struct {
 }
 
 type DashboardRecentPrintJobDTO struct {
-	ID            uuid.UUID            `json:"id"`
-	PrinterID     *uuid.UUID           `json:"printer_id,omitempty"`
-	PrinterName   string               `json:"printer_name"`
-	ModelID       *uuid.UUID           `json:"model_id,omitempty"`
-	ModelName     string               `json:"model_name"`
-	PrintDate     time.Time            `json:"print_date"`
-	UnitsPrinted  int                  `json:"units_printed"`
-	LaborHours    float32              `json:"labor_hours"`
-	EstimatedCost *float64             `json:"estimated_cost,omitempty"`
-	Model         ModelReferenceDTO    `json:"model"`
-	Cost          PrintJobCostStateDTO `json:"cost"`
+	ActualPrinterID   *uuid.UUID           `json:"actual_printer_id,omitempty"`
+	ActualPrinterName string               `json:"actual_printer_name,omitempty"`
+	ID                uuid.UUID            `json:"id"`
+	PrinterID         *uuid.UUID           `json:"printer_id,omitempty"`
+	PrinterName       string               `json:"printer_name"`
+	ModelID           *uuid.UUID           `json:"model_id,omitempty"`
+	ModelName         string               `json:"model_name"`
+	PrintDate         time.Time            `json:"print_date"`
+	UnitsPrinted      int                  `json:"units_printed"`
+	LaborHours        float32              `json:"labor_hours"`
+	EstimatedCost     *float64             `json:"estimated_cost,omitempty"`
+	Model             ModelReferenceDTO    `json:"model"`
+	Cost              PrintJobCostStateDTO `json:"cost"`
 }
 
 type DashboardSummaryDTO struct {

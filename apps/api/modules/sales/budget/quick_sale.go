@@ -115,6 +115,9 @@ func createQuickSale(db *gorm.DB, id uuid.UUID, input QuickSaleCommand) (OrderRe
 			if err := dispatchQuickSale(tx, input, lines[0]); err != nil {
 				return terms, id, 0, err
 			}
+			if err := storage.FreezeDispatchedProduction(tx, order.ID); err != nil {
+				return terms, id, 0, err
+			}
 		}
 		return terms, terms.ID, terms.Revision, nil
 	})
@@ -152,6 +155,9 @@ func dispatchQuickSale(tx *gorm.DB, input QuickSaleCommand, line storage.SalesOr
 		SalesOrderItemID: line.ID, PrintRunItemID: &source.PrintRunItemID,
 		PrintJobID: &source.PrintJobID, UnitsAllocated: line.Quantity,
 	}
+	if err := storage.AssignCostOrdinals(tx, &allocation, input.Quantity); err != nil {
+		return quickSaleStockError(err)
+	}
 	if err := tx.Create(&allocation).Error; err != nil {
 		return err
 	}
@@ -169,11 +175,14 @@ func dispatchQuickSale(tx *gorm.DB, input QuickSaleCommand, line storage.SalesOr
 	command.OperationID, command.SourceID, command.Reference = dispatch, dispatch, reservation
 	command.Kind, command.ExpectedRevision = "dispatch", receipt.Balance.Revision
 	_, err = inventory.ApplyFulfilment(tx, command)
-	return quickSaleStockError(err)
+	if err != nil {
+		return quickSaleStockError(err)
+	}
+	return quickSaleStockError(storage.RecordCostDispatch(tx, allocation.ID, dispatch, input.Quantity))
 }
 
 func quickSaleStockError(err error) error {
-	if errors.Is(err, inventory.ErrConflict) {
+	if errors.Is(err, inventory.ErrConflict) || errors.Is(err, storage.ErrCostOrdinals) {
 		return quickSaleStockConflict()
 	}
 	return err

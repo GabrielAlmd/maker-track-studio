@@ -105,6 +105,15 @@ export default {
     weightLimit: "O peso total por filamento não pode exceder 1 000 000 000 g.",
   },
   production: {
+    confirmActualPrinter: 'Confirmo que a impressora utilizada é compatível com o trabalho',
+    actualPrinter: 'Impressora utilizada',
+    usePlannedPrinter: 'Usar a impressora planeada',
+    actualCost: 'Custo real de produção',
+    zeroOutputExpense: 'Despesa de produção sem unidades aceites',
+    costWeight: 'Peso da parcela do custo da execução',
+    laborRecorded: 'A mão de obra está registada, incluindo valores nulos confirmados',
+    materialsComplete: 'Todo o consumo físico está registado, incluindo o desperdício medido',
+    equalAttempted: 'Usar o mesmo custo por peça tentada nesta execução mista',
     "plan": "Planear produção",
     "runs": "Execuções de produção",
     "run": "Execução",
@@ -224,6 +233,7 @@ export default {
     diagnostics: 'Os ficheiros de diagnóstico estão indisponíveis. A aplicação mantém apenas diagnósticos limitados em memória.', supportCode: 'Código de suporte: {{code}}', displayError: 'A aplicação não conseguiu apresentar este ecrã.', restart: 'Reinicie a aplicação para continuar. Foram solicitados diagnósticos técnicos.',
   },
   dashboard: {
+    productionCostHeading: 'Custo de produção',
     title: 'Painel', description: 'A sua atividade de impressão e custos em resumo.', loadError: 'Não foi possível carregar o painel', loading: 'A carregar o painel',
     production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos de produção estimados.',
 
@@ -319,6 +329,7 @@ export default {
   purchaseDetails: { optionalDetails: 'Dados da compra (opcionais)', productURL: 'URL do produto (opcional)', purchaseURL: 'URL da compra', supplier: 'Fornecedor', reference: 'Referência do fornecedor', reorder: 'Voltar a encomendar', invalidURL: 'Introduza um URL HTTP ou HTTPS válido, sem credenciais, até 2 048 caracteres.', invalidText: 'Introduza até 200 caracteres sem caracteres de controlo.' },
   purchaseBatch: { selectExisting: 'Selecionar um filamento existente', help: 'Adicione cada filamento comprado em conjunto, com o preço total e a quantidade.', filamentNumber: 'Filamento {{number}}', createFilament: 'Criar novo filamento', averageHelp: 'O preço médio por kg é calculado a partir desta linha.', removeFilament: 'Remover filamento {{number}}', addAnother: 'Adicionar outro filamento', total: 'Total' },
   printers: {
+    assignedEquipmentHelp: 'Introduza as melhorias e a parcela dos equipamentos partilhados atribuída a esta impressora. Distribua a despesa partilhada uma única vez.',
     title: 'Impressoras', description: 'Gira máquinas físicas, predefinições e definições de custo independentes.', add: 'Adicionar impressora', editTitle: 'Editar impressora', create: 'Criar impressora',
     name: 'Nome ou alcunha', manufacturer: 'Fabricante', model: 'Modelo', notes: 'Notas (opcional)', updated: 'Impressora atualizada', created: 'Impressora criada', saveError: 'Não foi possível guardar a impressora',
     costsSaved: 'Custos da impressora guardados', costsError: 'Não foi possível guardar os custos da impressora', costsFor: 'Custos de {{name}}', costsHelp: 'As alterações aplicam-se apenas a novas atribuições. As impressões existentes mantêm os dados de custo guardados.', saveCosts: 'Guardar custos da impressora',

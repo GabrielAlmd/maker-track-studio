@@ -39,7 +39,7 @@ var exportDatasets = []exportDataset{
 	{"model_material_requirements", "print_jobs", "model_material_requirements", "id,model_id,position,material_type,color,part_weight_g,waste_weight_g,preferred_filament_id,source_tool", "", ""},
 	{"print_jobs", "print_jobs", "print_jobs", "id,printer_id,printer_cost,model_id,print_date,units_printed,labor_hours,print_time_minutes,created_at,updated_at,workflow_version,revision", "print_date", ""},
 	{"print_job_filaments", "materials", "print_job_filaments", "id,print_job_id,filament_id,weight_used,created_at,updated_at,print_run_id,estimated_weight_g,waste_weight_g,measurement_state", "print_jobs.print_date", "JOIN print_jobs ON print_jobs.id = print_job_filaments.print_job_id"},
-	{"print_runs", "print_jobs", "print_runs", "id,print_job_id,status,provenance,revision,print_time_minutes,labor_hours", "print_jobs.print_date", "JOIN print_jobs ON print_jobs.id = print_runs.print_job_id"},
+	{"print_runs", "print_jobs", "print_runs", "id,print_job_id,status,provenance,revision,print_time_minutes,labor_hours,cost", "print_jobs.print_date", "JOIN print_jobs ON print_jobs.id = print_runs.print_job_id"},
 	{"print_run_items", "print_jobs", "print_run_items", "id,print_run_id,model_id,model_name,planned,attempted,accepted,rejected,legacy_reported_units", "print_jobs.print_date", "JOIN print_runs ON print_runs.id = print_run_items.print_run_id JOIN print_jobs ON print_jobs.id = print_runs.print_job_id"},
 	{"sales_channels", "sales", "sales_channels", "id,name,notes,is_archived,created_at,updated_at", "", ""},
 	{"sales_orders", "sales", "sales_orders", "id,reference,order_date,sales_channel_id,fulfilment_status,payment_status,packaging_cost_cents,shipping_cost_cents,platform_fee_cents,other_cost_cents,notes,production_cost_cents,total_cost_cents,net_profit_cents,margin_basis_points,created_at,updated_at", "order_date", ""},
@@ -408,7 +408,7 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 	}
 	start, end := request.start, request.end
 	if request.categories["print_jobs"] || request.categories["printers"] {
-		rows, err := db.QueryContext(ctx, "SELECT COALESCE(printer_id,''), COUNT(*), COALESCE(SUM(units_printed),0), COALESCE(SUM(print_time_minutes),0) FROM print_jobs WHERE print_date >= ? AND print_date < ? GROUP BY printer_id", start, end)
+		rows, err := db.QueryContext(ctx, "SELECT COALESCE("+productioncost.PhysicalPrinterSQL+",''), COUNT(*), COALESCE(SUM(units_printed),0), COALESCE(SUM(print_time_minutes),0) FROM print_jobs WHERE print_date >= ? AND print_date < ? GROUP BY 1", start, end)
 		if err != nil {
 			return err
 		}
@@ -453,14 +453,22 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			if err != nil {
 				return err
 			}
-			var estimated int64
-			var calculated, unavailable int64
+			var estimated, actual int64
+			var calculated, actualJobs, unavailable int64
 			var batch []models.PrintJob
-			err = gormDB.Where("print_date >= ? AND print_date < ?", start, end).Preload("Model").Preload("Filaments.Filament").Order("id").FindInBatches(&batch, 200, func(_ *gorm.DB, _ int) error {
+			err = gormDB.Where("print_date >= ? AND print_date < ?", start, end).Scopes(productioncost.WithRuns).Preload("Model").Preload("Filaments.Filament").Order("id").FindInBatches(&batch, 200, func(_ *gorm.DB, _ int) error {
 				for _, job := range batch {
 					cost, err := productioncost.Job(job, cfg)
 					if err != nil {
 						unavailable++
+						continue
+					}
+					if job.WorkflowVersion == 2 {
+						if cost.Total > costing.MaxCents-actual {
+							return costing.ErrRange
+						}
+						actual += cost.Total
+						actualJobs++
 						continue
 					}
 					calculated++
@@ -483,8 +491,13 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 					return err
 				}
 			}
-			if calculated > 0 || unavailable == 0 {
+			if calculated > 0 || unavailable == 0 && actualJobs == 0 {
 				if err := add("print_jobs", "estimated_production_cost", formatReportHundredths(estimated), "EUR", "estimated"); err != nil {
+					return err
+				}
+			}
+			if actualJobs > 0 {
+				if err := add("print_jobs", "actual_production_cost", formatReportHundredths(actual), "EUR", "actual"); err != nil {
 					return err
 				}
 			}

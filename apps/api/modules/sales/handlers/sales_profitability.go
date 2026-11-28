@@ -10,15 +10,47 @@ import (
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 var errSalesMoneyOverflow = errors.New("Sales monetary calculation exceeds supported range")
 
-func calculateSalesOrderProfitability(order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
+func calculateSalesOrderProfitability(db *gorm.DB, order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
 	if order.FulfilmentStatus == salesmodels.SalesOrderFulfilmentCompleted {
 		return calculateFrozenSalesOrderProfitability(order)
 	}
+	if order.IsV2() {
+		return businessProfitability(db, order)
+	}
 	return calculateLiveSalesOrderProfitability(order, cfg)
+}
+
+func businessProfitability(db *gorm.DB, order salesmodels.SalesOrder) (salesdto.SalesOrderProfitabilityDTO, error) {
+	revenue, err := salesOrderRevenueCents(order)
+	if err != nil {
+		return salesdto.SalesOrderProfitabilityDTO{}, err
+	}
+	additional, err := salesOrderAdditionalCostsCents(order)
+	if err != nil {
+		return salesdto.SalesOrderProfitabilityDTO{}, err
+	}
+	result := salesdto.SalesOrderProfitabilityDTO{
+		State: "calculated", RevenueCents: revenue, AdditionalCostsCents: additional,
+		Margin: salesdto.SalesMarginDTO{State: "not_calculated", Reason: "Revenue is zero"},
+	}
+	if order.ProductionCostCents != nil {
+		result.CostBasis = "actual_frozen"
+		return setLiveSalesTotals(result, *order.ProductionCostCents)
+	}
+	actual, err := salesmodels.ActualOrderCost(db, order)
+	if err != nil {
+		return result, err
+	}
+	if !actual.Covered {
+		return unavailableSalesProfitability(result, "Production costs for Business orders are unavailable"), nil
+	}
+	result.CostBasis = "actual"
+	return setLiveSalesTotals(result, actual.Cents)
 }
 
 func calculateLiveSalesOrderProfitability(order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
@@ -88,26 +120,32 @@ func resolveLiveSalesOrderProfitability(
 		}
 	}
 
-	total, ok := checkedAddInt64(production, additional)
+	result, err = setLiveSalesTotals(result, production)
+	return result, allocationCosts, err
+}
+
+func setLiveSalesTotals(result salesdto.SalesOrderProfitabilityDTO, production int64) (salesdto.SalesOrderProfitabilityDTO, error) {
+	total, ok := checkedAddInt64(production, result.AdditionalCostsCents)
 	if !ok {
-		return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+		return salesdto.SalesOrderProfitabilityDTO{}, errSalesMoneyOverflow
 	}
-	netProfit, ok := checkedSubtractInt64(revenue, total)
+	netProfit, ok := checkedSubtractInt64(result.RevenueCents, total)
 	if !ok {
-		return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+		return salesdto.SalesOrderProfitabilityDTO{}, errSalesMoneyOverflow
 	}
 	result.ProductionCostCents = int64Pointer(production)
 	result.TotalCostCents = int64Pointer(total)
 	result.NetProfitCents = int64Pointer(netProfit)
-	if revenue > 0 {
-		basisPoints, ok := costing.Percent(netProfit, revenue)
+	if result.RevenueCents > 0 {
+		basisPoints, ok := costing.DisplayPercent(netProfit, result.RevenueCents)
 		if !ok {
-			return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+			result.Margin = salesdto.SalesMarginDTO{State: "not_calculated", Reason: "Margin exceeds the supported range"}
+			return result, nil
 		}
 		margin := float64(basisPoints) / 100
 		result.Margin = salesdto.SalesMarginDTO{State: "calculated", Percent: &margin}
 	}
-	return result, allocationCosts, nil
+	return result, nil
 }
 
 func calculateFrozenSalesOrderProfitability(order salesmodels.SalesOrder) (salesdto.SalesOrderProfitabilityDTO, error) {
