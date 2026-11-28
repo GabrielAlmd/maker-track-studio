@@ -133,6 +133,9 @@ func allocateRun(total int64, items []models.PrintRunItem, equalAttempted bool) 
 		} else if equalAttempted {
 			weight = item.Attempted
 		} else if weight <= 0 {
+			if !slices.ContainsFunc(items, func(item models.PrintRunItem) bool { return item.Accepted > 0 }) {
+				return map[uuid.UUID]ItemCost{}, total, nil
+			}
 			return nil, 0, ErrRunCostUnavailable
 		}
 		if weight < 0 || weights > math.MaxInt64-weight {

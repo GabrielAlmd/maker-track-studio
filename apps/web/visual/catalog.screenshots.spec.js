@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
-import { filaments, installApiFixtures, models } from './catalog-fixtures';
+import { filaments, installApiFixtures, models, printJobs } from './catalog-fixtures';
 
 async function expandScrollableAppForScreenshot(page) {
   await page.addStyleTag({
@@ -328,6 +328,25 @@ const scenarios = [
     },
   },
   {
+    slug: 'print-job-actual-costs', route: 'print-jobs', fullPage: true,
+    setup: async (page) => {
+      const actual = { state: 'calculated', basis: 'actual', total_cents: 1842 };
+      await page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+        items: [{ ...printJobs[0], workflow_version: 2, actual_printer_id: 'p2', actual_printer_name: 'P1S – Enclosure', cost: actual }, printJobs[1]],
+        total: 2, page: 1, page_size: 25,
+      } }));
+      await page.route('**/api/print-jobs/j1/cost', route => route.fulfill({ json: {
+        ...actual, components_cents: { material_cents: 245, energy_cents: 27, wear_cents: 70, labor_cents: 1500, total_cents: 1842 },
+      } }));
+    },
+    prepare: async (page) => {
+      const card = page.getByRole('article', { name: /Modular Enclosure print job/i });
+      await expect(card.getByText(/Actual printer: P1S/)).toBeVisible();
+      await card.getByRole('button', { name: 'Cost breakdown' }).click();
+      await expect(card.getByRole('heading', { name: 'Actual production cost' })).toBeVisible();
+    },
+  },
+  {
     slug: 'print-jobs-production-only', route: 'print-jobs',
     setup: async (page) => {
       await page.route('http://127.0.0.1:4173/api/features', (route) => route.fulfill({ status: 200, json: { sales_orders: false } }));
@@ -506,6 +525,8 @@ const scenarios = [
     slug: 'business-order-finance', route: 'business/orders/formal?section=financials', fullPage: true,
     prepare: async (page) => {
       await expect(page.getByText('Workshop deposit', { exact: false })).toBeVisible();
+      await expect(page.getByText('Actual cost at dispatch', { exact: true })).toBeVisible();
+      await expect(page.getByText('Returned stock cost', { exact: true })).toBeVisible();
       await page.getByLabel('Entry date', { exact: true }).fill('2026-09-19');
     },
   },

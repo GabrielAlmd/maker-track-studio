@@ -26,4 +26,9 @@ func TestMixedRunCostConservesCentsAndRejectExpense(t *testing.T) {
 	if _, available := shares[b].OrdinalCents(1, 1); available {
 		t.Fatal("zero accepted units created a cost range")
 	}
+	items[0].Accepted, items[0].CostWeight, items[1].CostWeight = 0, 0, 0
+	shares, expense, err = allocateRun(101, items, false)
+	if err != nil || len(shares) != 0 || expense != 101 {
+		t.Fatalf("a failed mixed run still has a known whole run expense: %+v, %d, %v", shares, expense, err)
+	}
 }
