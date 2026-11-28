@@ -172,9 +172,12 @@ Complete this checklist before merging the final `develop` → `main` PR.
 
 - [ ] Approved release scope and every required sub-issue completed.
 - [ ] Native blocker relations resolved; no unresolved P0 tasks.
-- [ ] Issue PRs have recorded [consistency reviews](review-consistency.md) with no
-  open blockers. Review the combined release candidate against `main` and record
-  its decision, any warnings and the independent reviewer where required.
+- [ ] Issue PRs integrated after adoption of this workflow have recorded
+  [consistency reviews](review-consistency.md) with no open blockers. Review
+  the combined release candidate against `main` and record its decision, any
+  warnings and the independent reviewer where required. For earlier work in
+  the candidate, cite available historical validation and verify its behavior
+  as part of the combined review.
 - [ ] All relevant unit, integration, UI, build, security and packaging checks pass.
 - [ ] Persistence, migration and desktop/self-hosted backup/restore scenarios verified.
 - [ ] Existing user data, public API and commercial/financial history compatibility reviewed.
