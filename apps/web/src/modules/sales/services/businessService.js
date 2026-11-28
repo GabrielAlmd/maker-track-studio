@@ -32,7 +32,8 @@ export async function getRecord(path, revision) {
 }
 
 export async function saveRecord(path, payload, method = 'post') {
-  const { data } = await api[method](`${root}/${path}`, payload);
+  const config = path === 'quick-sales/estimate' ? { inlineErrorCode: 'cost_settings_unavailable' } : undefined;
+  const { data } = await api[method](`${root}/${path}`, payload, config);
   return data;
 }
 

@@ -22,6 +22,9 @@ api.interceptors.response.use(
     if (error.response) {
       // Server responded with error status
       const { status, data } = error.response;
+      if (error.config?.inlineErrorCode && error.config.inlineErrorCode === data?.error?.code) {
+        return Promise.reject(error);
+      }
       const candidate = data?.error || data?.message;
       const errorMessage = typeof candidate === 'string' && status < 500 ? candidate : `Error ${status}`;
 

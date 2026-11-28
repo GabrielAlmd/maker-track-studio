@@ -453,6 +453,7 @@ const scenarios = [
       await page.getByRole('button', { name: 'Apply suggested price' }).click();
       await expect(page.getByText('Sale total €12.36', { exact: true })).toBeVisible();
       await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
+      await expect(page.getByText('Error: Error 409')).toHaveCount(0);
     },
   },
   {

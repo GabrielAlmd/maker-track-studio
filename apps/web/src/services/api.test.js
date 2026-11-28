@@ -32,3 +32,15 @@ it('does not report cancellation as a network failure', async () => {
   expect(reportFrontendFailure).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+it('lets an opted-in inline handler show the matching business error once', async () => {
+  const code = 'cost_settings_unavailable';
+  const adapter = config => Promise.reject(new axios.AxiosError(
+    'request failed', null, config, null, { status: 409, data: { error: { code } } },
+  ));
+  await expect(api.get('/estimate', { adapter, inlineErrorCode: code })).rejects.toThrow('request failed');
+  expect(toast.error).not.toHaveBeenCalled();
+
+  await expect(api.get('/estimate', { adapter })).rejects.toThrow('request failed');
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Error: Error 409');
+});
