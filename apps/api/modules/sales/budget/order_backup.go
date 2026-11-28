@@ -4,11 +4,13 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 )
 
 const QuickSalePricingBackupSchema = 22
+const EstimateBackupSchema = 24
 
 func (data Backup) validateOrderHistory(refs map[revisionKey]bool, schemaVersion int) error {
 	proposals := map[revisionKey]Proposal{}
@@ -33,7 +35,8 @@ func (data Backup) validateOrderHistory(refs map[revisionKey]bool, schemaVersion
 		if r.ID == uuid.Nil || r.ConfirmedAt.IsZero() || !validText(r.PurchaseOrder, 0, 160) || !validText(r.DeliveryTerms, 0, 2000) {
 			return errInvalidBackup
 		}
-		if r.QuickSalePricing != nil && (!direct || schemaVersion < QuickSalePricingBackupSchema) {
+		if pricing := r.QuickSalePricing; pricing != nil && (!direct || schemaVersion < QuickSalePricingBackupSchema ||
+			(schemaVersion < EstimateBackupSchema && pricing.Production != nil && pricing.Production.Sources.CalculatorVersion >= costing.EstimateVersion)) {
 			return errInvalidBackup
 		}
 		if direct {

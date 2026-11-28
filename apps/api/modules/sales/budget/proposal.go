@@ -120,7 +120,7 @@ func buildProposal(request ProposalCommand, estimate Record, customer Customer) 
 		if !ok || strings.TrimSpace(input.Description) == "" || !validText(input.Description, 1, 200) {
 			return Proposal{}, invalid("lines", "Provide a customer-facing description for each distinct budget line")
 		}
-		price, ok := unitPrice(item.Estimate.UnitCents, input.Price)
+		price, ok := estimatedUnitPrice(item, input.Price)
 		if !ok || price > (maxSafeInteger-result.GrossCents)/item.Quantity {
 			return Proposal{}, invalid("price", "Choose a valid unit price, markup or margin within the supported total")
 		}

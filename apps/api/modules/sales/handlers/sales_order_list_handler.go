@@ -1,13 +1,14 @@
 package saleshandlers
 
 import (
-	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
-	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
-	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"net/http"
 	"strings"
 	"time"
 
+	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
+	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -139,7 +140,7 @@ func GetSalesOrders(db *gorm.DB) gin.HandlerFunc {
 		var cfg map[string]float64
 		for _, order := range orders {
 			if order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
-				loadedConfig, configErr := corehandlers.LoadProductionCostConfig(db)
+				loadedConfig, configErr := productioncost.LoadConfig(db)
 				if configErr != nil {
 					c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate Sales Order profitability"})
 					return

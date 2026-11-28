@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -850,7 +851,7 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 		if err := tx.Exec("UPDATE printers SET is_default = is_default WHERE is_default = 1").Error; err != nil {
 			return err
 		}
-		config, err := loadRawCostConfig(tx)
+		config, err := productioncost.LoadConfig(tx)
 		if err != nil {
 			return err
 		}

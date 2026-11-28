@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -68,7 +69,7 @@ func loadPrintJobDTO(db *gorm.DB, id uuid.UUID) (dto.PrintJobDTO, error) {
 	if err := db.Preload("Filaments.Filament").Preload("Model").First(&printJob, "id = ?", id).Error; err != nil {
 		return dto.PrintJobDTO{}, err
 	}
-	cfg, err := loadCostConfig(db)
+	cfg, err := productioncost.LoadConfig(db)
 	if err != nil {
 		return dto.PrintJobDTO{}, err
 	}

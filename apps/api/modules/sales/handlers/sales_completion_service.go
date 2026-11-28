@@ -3,11 +3,12 @@ package saleshandlers
 import (
 	"errors"
 	"fmt"
-	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
-	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"math"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -36,7 +37,7 @@ func completeSalesOrder(tx *gorm.DB, order *salesmodels.SalesOrder) error {
 	if err := validateSalesOrderAllocationsForCompletion(tx, loaded); err != nil {
 		return err
 	}
-	cfg, err := corehandlers.LoadProductionCostConfig(tx)
+	cfg, err := productioncost.LoadConfig(tx)
 	if err != nil {
 		return err
 	}
@@ -53,7 +54,7 @@ func completeSalesOrder(tx *gorm.DB, order *salesmodels.SalesOrder) error {
 
 	var marginBasisPoints *int64
 	if profitability.RevenueCents > 0 {
-		value, ok := salesMarginBasisPoints(*profitability.NetProfitCents, profitability.RevenueCents)
+		value, ok := costing.Percent(*profitability.NetProfitCents, profitability.RevenueCents)
 		if !ok {
 			return errSalesMoneyOverflow
 		}

@@ -433,6 +433,7 @@ func pdfMetric(lang, metric string, printerNames map[string]string) string {
 		"completed_orders": {"Completed orders", "Encomendas concluídas"}, "completed_order_revenue": {"Revenue from completed orders", "Receita de encomendas concluídas"},
 		"completed_order_cost": {"Cost of completed orders", "Custo das encomendas concluídas"}, "completed_order_profit": {"Profit from completed orders", "Lucro das encomendas concluídas"},
 		"completed_order_margin": {"Margin on completed orders", "Margem das encomendas concluídas"}, "recent_event_count": {"Recent application events", "Eventos recentes da aplicação"},
+		"unvalued_material_rows":                             {"Material rows without valuation", "Registos de material sem valorização"},
 		"estimated_consumed_material_cost_current_avg_price": {"Estimated consumed material cost (current average price)", "Custo estimado do material consumido (preço médio atual)"},
 	}
 	if strings.HasPrefix(metric, "consumed:") {

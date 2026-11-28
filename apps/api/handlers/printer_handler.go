@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -143,7 +144,7 @@ func CreatePrinter(db *gorm.DB) gin.HandlerFunc {
 				return err
 			}
 			p.IsDefault = count == 0
-			config, err := loadRawCostConfig(tx)
+			config, err := productioncost.LoadConfig(tx)
 			if err != nil {
 				return err
 			}

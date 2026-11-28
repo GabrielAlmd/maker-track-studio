@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -91,7 +93,10 @@ func calculateQuickSalePricing(tx *gorm.DB, input QuickSaleEstimateRequest) (Qui
 		if cost.PrinterID != nil || cost.MinutesPerUnit != 0 || cost.LaborPerUnit != 0 || len(cost.FilamentMapping) != 0 || cost.LegacyFilamentID != nil || cost.AllowColorSubstitution {
 			return result, invalid("cost", "Provide only a manual unit cost for manual estimation")
 		}
-		result.UnitCostCents = cost.ManualUnitCents
+		if cost.ManualUnitCents < 1 || cost.ManualUnitCents > maxSafeInteger/input.Quantity {
+			return result, invalid("cost", "Provide a positive cost within the supported range")
+		}
+		result.UnitCostCents, result.TotalCostCents = cost.ManualUnitCents, cost.ManualUnitCents*input.Quantity
 	case "model":
 		if input.StockRunItemID != uuid.Nil || cost.ManualUnitCents != 0 {
 			return result, invalid("cost", "Use model estimation for made-to-order sales")
@@ -101,15 +106,12 @@ func calculateQuickSalePricing(tx *gorm.DB, input QuickSaleEstimateRequest) (Qui
 			return result, err
 		}
 		result.Production, result.UnitCostCents = &production, production.Estimate.UnitCents
+		result.TotalCostCents = production.Estimate.TotalCents
 	default:
 		return result, invalid("cost", "Choose model estimation or provide a manual cost")
 	}
 
-	if result.UnitCostCents < 1 || result.UnitCostCents > maxSafeInteger/input.Quantity {
-		return result, invalid("cost", "Provide a positive cost within the supported range")
-	}
-	result.TotalCostCents = result.UnitCostCents * input.Quantity
-	suggestion, ok := quickSaleSuggestedPrice(result.UnitCostCents, input.Quantity, cost.Target)
+	suggestion, ok := quickSaleSuggestedPrice(result.QuickSalePricing)
 	if !ok {
 		return result, invalid("target", "Provide a valid margin or markup within the supported range")
 	}
@@ -135,15 +137,22 @@ func calculateQuickSalePricing(tx *gorm.DB, input QuickSaleEstimateRequest) (Qui
 	return result, nil
 }
 
-func quickSaleSuggestedPrice(cost, quantity int64, target *PriceSelection) (*int64, bool) {
+func quickSaleSuggestedPrice(pricing QuickSalePricing) (*int64, bool) {
+	target := pricing.Target
 	if target == nil {
 		return nil, true
 	}
 	if target.Mode != "margin" && target.Mode != "markup" {
 		return nil, false
 	}
-	price, ok := unitPrice(cost, *target)
-	return &price, ok && price > 0 && price <= maxSafeInteger/quantity
+	var price int64
+	var ok bool
+	if pricing.Production == nil {
+		price, ok = unitPrice(pricing.UnitCostCents, *target)
+	} else {
+		price, ok = estimatedUnitPrice(*pricing.Production, *target)
+	}
+	return &price, ok && price > 0 && price <= maxSafeInteger/pricing.Quantity
 }
 
 func quickSaleProductionEstimate(tx *gorm.DB, model models.Model, quantity int64, cost QuickSaleEstimateInput) (Item, error) {
@@ -277,23 +286,21 @@ func validQuickSalePricing(pricing *QuickSalePricing, quantity int64) bool {
 		return true
 	}
 	if quantity < 1 || quantity > quickSaleMaxQuantity || pricing.Quantity != quantity ||
-		pricing.UnitCostCents < 1 || pricing.UnitCostCents > maxSafeInteger/quantity ||
-		pricing.TotalCostCents != pricing.UnitCostCents*quantity {
-		return false
-	}
-	suggestion, ok := quickSaleSuggestedPrice(pricing.UnitCostCents, quantity, pricing.Target)
-	if !ok || (suggestion == nil) != (pricing.SuggestedUnitCents == nil) ||
-		(suggestion != nil && *suggestion != *pricing.SuggestedUnitCents) {
+		!validMoney(pricing.UnitCostCents) || !validMoney(pricing.TotalCostCents) {
 		return false
 	}
 	switch pricing.Source {
 	case "manual":
-		return pricing.Production == nil
+		if pricing.Production != nil || pricing.UnitCostCents < 1 || pricing.UnitCostCents > maxSafeInteger/quantity ||
+			pricing.TotalCostCents != pricing.UnitCostCents*quantity {
+			return false
+		}
 	case "model":
 		production := pricing.Production
 		if production == nil || !validItem(production.ItemInput) || production.Quantity != quantity ||
 			production.ModelID == nil || production.Assumptions.PrintTimeMinutes < 1 || len(production.Assumptions.Materials) == 0 ||
-			production.Assumptions.PostProcessCents != 0 || production.Assumptions.OtherCents != 0 {
+			production.Assumptions.PostProcessCents != 0 || production.Assumptions.OtherCents != 0 ||
+			(production.Sources.CalculatorVersion == costing.LegacyVersion && pricing.UnitCostCents < 1) {
 			return false
 		}
 		for _, filament := range production.Sources.Materials {
@@ -302,7 +309,13 @@ func validQuickSalePricing(pricing *QuickSalePricing, quantity int64) bool {
 			}
 		}
 		expected, err := calculate(production.ItemInput, production.Sources)
-		return err == nil && expected == production.Estimate && expected.UnitCents == pricing.UnitCostCents
+		if err != nil || !reflect.DeepEqual(expected, production.Estimate) ||
+			expected.UnitCents != pricing.UnitCostCents || expected.TotalCents != pricing.TotalCostCents {
+			return false
+		}
+	default:
+		return false
 	}
-	return false
+	suggestion, ok := quickSaleSuggestedPrice(*pricing)
+	return ok && reflect.DeepEqual(suggestion, pricing.SuggestedUnitCents)
 }

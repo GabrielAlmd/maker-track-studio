@@ -54,6 +54,7 @@ export default {
     quickPreview: 'Calculate estimate',
     quickApplyPrice: 'Apply suggested price',
     quickCostSummary: 'Cost {{unit}} per unit · {{total}} total',
+    quickRoundedCostSummary: 'Estimated cost {{unit}} per unit (rounded) · {{total}} total',
     quickSuggestion: 'Suggested price {{unit}} per unit · {{total}} total',
     quickFinalProfit: 'Estimated profit at final price {{profit}} · {{margin}} margin',
     quickSuggestedProfit: 'Estimated profit at suggested price {{profit}} · {{margin}} margin',

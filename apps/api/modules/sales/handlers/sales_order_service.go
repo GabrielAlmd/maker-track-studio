@@ -3,11 +3,11 @@ package saleshandlers
 import (
 	"errors"
 	"fmt"
-	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
-
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -40,7 +40,7 @@ func loadSalesOrderDTO(db *gorm.DB, id uuid.UUID) (salesdto.SalesOrderDTO, error
 	}
 	var cfg map[string]float64
 	if order.FulfilmentStatus != salesmodels.SalesOrderFulfilmentCompleted {
-		cfg, err = corehandlers.LoadProductionCostConfig(db)
+		cfg, err = productioncost.LoadConfig(db)
 		if err != nil {
 			return salesdto.SalesOrderDTO{}, err
 		}

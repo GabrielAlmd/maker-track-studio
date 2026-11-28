@@ -223,6 +223,7 @@ func TestBusinessProposalBackupRoundTrip(t *testing.T) {
 			t.Fatalf("restore: got %d, want %d: %s", response.Code, status, response.Body.String())
 		}
 	}
+	seedLegacyExtraOnlyBudgetCosts(t, db)
 	// Build a schema 12 archive with customer and budget data and no proposal table.
 	if err := db.Migrator().DropTable(&budget.Proposal{}); err != nil {
 		t.Fatal(err)

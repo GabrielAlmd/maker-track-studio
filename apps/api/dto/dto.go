@@ -66,9 +66,12 @@ type FilamentReferenceDTO struct {
 }
 
 type PrintJobCostStateDTO struct {
-	State  string   `json:"state"` // calculated, not_calculated
-	Reason string   `json:"reason,omitempty"`
-	Total  *float64 `json:"total,omitempty"`
+	Basis             string   `json:"basis,omitempty"`
+	CalculatorVersion int      `json:"calculator_version,omitempty"`
+	TotalCents        *int64   `json:"total_cents,omitempty"`
+	State             string   `json:"state"` // calculated, not_calculated
+	Reason            string   `json:"reason,omitempty"`
+	Total             *float64 `json:"total,omitempty"`
 }
 
 type PrintJobDTO struct {
@@ -117,14 +120,17 @@ type AppConfigDTO struct {
 }
 
 type PrintJobCostDTO struct {
-	PrintJobID      uuid.UUID `json:"print_job_id"`
-	State           string    `json:"state"`
-	Reason          string    `json:"reason,omitempty"`
-	FilamentCost    *float64  `json:"filament_cost,omitempty"`
-	ElectricityCost *float64  `json:"electricity_cost,omitempty"`
-	WearCost        *float64  `json:"wear_cost,omitempty"`
-	LaborCost       *float64  `json:"labor_cost,omitempty"`
-	TotalCost       *float64  `json:"total_cost,omitempty"`
+	Basis             string    `json:"basis,omitempty"`
+	CalculatorVersion int       `json:"calculator_version,omitempty"`
+	TotalCents        *int64    `json:"total_cents,omitempty"`
+	PrintJobID        uuid.UUID `json:"print_job_id"`
+	State             string    `json:"state"`
+	Reason            string    `json:"reason,omitempty"`
+	FilamentCost      *float64  `json:"filament_cost,omitempty"`
+	ElectricityCost   *float64  `json:"electricity_cost,omitempty"`
+	WearCost          *float64  `json:"wear_cost,omitempty"`
+	LaborCost         *float64  `json:"labor_cost,omitempty"`
+	TotalCost         *float64  `json:"total_cost,omitempty"`
 }
 
 type PrintJobStatsDTO struct {

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"os"
 	"sort"
@@ -18,6 +17,8 @@ import (
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -379,6 +380,10 @@ func exportField(value any, column string) (string, error) {
 	return "", errors.New("invalid timestamp")
 }
 
+func formatReportCents(cents int64) string {
+	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
+}
+
 func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output io.Writer, request reportRequest, eventCount int) error {
 	csvWriter := csv.NewWriter(output)
 	if err := csvWriter.Write([]string{"category", "metric", "value", "unit", "kind"}); err != nil {
@@ -435,36 +440,36 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 					return err
 				}
 			}
-			cfg, err := loadCostConfig(gormDB)
+			cfg, err := productioncost.LoadConfig(gormDB)
 			if err != nil {
 				return err
 			}
-			var estimated float64
+			var estimated int64
 			var calculated, unavailable int64
 			var batch []models.PrintJob
 			err = gormDB.Where("print_date >= ? AND print_date < ?", start, end).Preload("Model").Preload("Filaments.Filament").Order("id").FindInBatches(&batch, 200, func(_ *gorm.DB, _ int) error {
 				for _, job := range batch {
-					state := calculatePrintJobCostState(job, cfg)
-					if state.State != "calculated" || state.Total == nil {
+					cost, err := productioncost.Job(job, cfg)
+					if err != nil {
 						unavailable++
 						continue
 					}
 					calculated++
-					estimated += *state.Total
+					if cost.Total > costing.MaxCents-estimated {
+						return costing.ErrRange
+					}
+					estimated += cost.Total
 				}
 				return nil
 			}).Error
 			if err != nil {
 				return err
 			}
-			if math.IsNaN(estimated) || math.IsInf(estimated, 0) {
-				return errors.New("invalid estimated cost")
-			}
 			for _, item := range []struct {
 				metric     string
 				value      any
 				unit, kind string
-			}{{"calculated_jobs", calculated, "jobs", "estimated"}, {"uncalculable_jobs", unavailable, "jobs", "recorded"}, {"estimated_production_cost", strconv.FormatFloat(estimated, 'f', 2, 64), "EUR", "estimated"}} {
+			}{{"calculated_jobs", calculated, "jobs", "estimated"}, {"uncalculable_jobs", unavailable, "jobs", "recorded"}, {"estimated_production_cost", formatReportCents(estimated), "EUR", "estimated"}} {
 				if err := add("print_jobs", item.metric, item.value, item.unit, item.kind); err != nil {
 					return err
 				}
@@ -472,7 +477,7 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 		}
 	}
 	if request.categories["materials"] {
-		rows, err := db.QueryContext(ctx, "SELECT f.type, COALESCE(SUM(pjf.weight_used),0) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? GROUP BY f.type ORDER BY f.type", start, end)
+		rows, err := db.QueryContext(ctx, "SELECT f.type, COALESCE(SUM(pjf.weight_used),0) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? AND pjf.measurement_state <> 'estimated' GROUP BY f.type ORDER BY f.type", start, end)
 		if err != nil {
 			return err
 		}
@@ -493,12 +498,42 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			return err
 		}
 		rows.Close()
-		var materialCost float64
-		if err := db.QueryRowContext(ctx, "SELECT COALESCE(SUM(pjf.weight_used*f.avg_price/1000),0) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ?", start, end).Scan(&materialCost); err != nil {
+		rows, err = db.QueryContext(ctx, "SELECT pjf.weight_used, f.avg_price FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id LEFT JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? AND pjf.measurement_state <> 'estimated'", start, end)
+		if err != nil {
 			return err
 		}
-		if err := add("materials", "estimated_consumed_material_cost_current_avg_price", strconv.FormatFloat(materialCost, 'f', 2, 64), "EUR", "estimated"); err != nil {
+		var valuation costing.MaterialValuation
+		var known, unavailable int
+		for rows.Next() {
+			var grams float64
+			var rate sql.NullFloat64
+			if err := rows.Scan(&grams, &rate); err != nil {
+				rows.Close()
+				return err
+			}
+			if !rate.Valid || !valuation.Add(grams, rate.Float64) {
+				unavailable++
+				continue
+			}
+			known++
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return err
+		}
+		if known > 0 || unavailable == 0 {
+			cents, ok := valuation.Cents()
+			if !ok {
+				return costing.ErrRange
+			}
+			if err := add("materials", "estimated_consumed_material_cost_current_avg_price", formatReportCents(cents), "EUR", "estimated"); err != nil {
+				return err
+			}
+		}
+		if unavailable > 0 {
+			if err := add("materials", "unvalued_material_rows", unavailable, "rows", "recorded"); err != nil {
+				return err
+			}
 		}
 	}
 	if request.categories["purchases"] {

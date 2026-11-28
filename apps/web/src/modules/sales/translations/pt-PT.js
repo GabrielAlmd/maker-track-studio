@@ -54,6 +54,7 @@ export default {
     quickPreview: 'Calcular estimativa',
     quickApplyPrice: 'Aplicar o preço sugerido',
     quickCostSummary: 'Custo de {{unit}} por unidade · {{total}} no total',
+    quickRoundedCostSummary: 'Custo estimado de {{unit}} por unidade (arredondado) · {{total}} no total',
     quickSuggestion: 'Preço sugerido de {{unit}} por unidade · {{total}} no total',
     quickFinalProfit: 'Lucro estimado ao preço final de {{profit}} · margem de {{margin}}',
     quickSuggestedProfit: 'Lucro estimado ao preço sugerido de {{profit}} · margem de {{margin}}',

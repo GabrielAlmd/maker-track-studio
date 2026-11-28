@@ -3,12 +3,12 @@ package saleshandlers
 import (
 	"errors"
 	"fmt"
-	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"math"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
-	"math"
-	"math/big"
-
 	"github.com/google/uuid"
 )
 
@@ -64,25 +64,11 @@ func resolveLiveSalesOrderProfitability(
 
 			jobCostCents, exists := jobCosts[job.ID]
 			if !exists {
-				costState := corehandlers.CalculateProductionPrintJobCostState(job, cfg)
-				if costState.State != "calculated" || costState.Total == nil {
-					reason := costState.Reason
-					if reason == "" {
-						reason = "Production cost is unavailable"
-					}
-					return unavailableSalesProfitability(
-						result,
-						fmt.Sprintf("Print Job %s: %s", job.ID, reason),
-					), nil, nil
+				cost, err := productioncost.Job(job, cfg)
+				if err != nil {
+					return unavailableSalesProfitability(result, fmt.Sprintf("Print Job %s: %s", job.ID, err)), nil, nil
 				}
-				var ok bool
-				jobCostCents, ok = eurosToCents(*costState.Total)
-				if !ok || jobCostCents < 0 {
-					return unavailableSalesProfitability(
-						result,
-						fmt.Sprintf("Print Job %s: Production cost is unavailable", job.ID),
-					), nil, nil
-				}
+				jobCostCents = cost.Total
 				jobCosts[job.ID] = jobCostCents
 			}
 
@@ -114,7 +100,7 @@ func resolveLiveSalesOrderProfitability(
 	result.TotalCostCents = int64Pointer(total)
 	result.NetProfitCents = int64Pointer(netProfit)
 	if revenue > 0 {
-		basisPoints, ok := salesMarginBasisPoints(netProfit, revenue)
+		basisPoints, ok := costing.Percent(netProfit, revenue)
 		if !ok {
 			return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
 		}
@@ -153,30 +139,6 @@ func calculateFrozenSalesOrderProfitability(order salesmodels.SalesOrder) (sales
 		result.Margin = salesdto.SalesMarginDTO{State: "calculated", Percent: &margin}
 	}
 	return result, nil
-}
-
-func salesMarginBasisPoints(netProfitCents, revenueCents int64) (int64, bool) {
-	if revenueCents <= 0 {
-		return 0, false
-	}
-	numerator := new(big.Int).Mul(big.NewInt(netProfitCents), big.NewInt(10000))
-	denominator := big.NewInt(revenueCents)
-	quotient := new(big.Int)
-	remainder := new(big.Int)
-	quotient.QuoRem(numerator, denominator, remainder)
-
-	twiceRemainder := new(big.Int).Lsh(new(big.Int).Abs(remainder), 1)
-	if twiceRemainder.Cmp(denominator) >= 0 {
-		if numerator.Sign() < 0 {
-			quotient.Sub(quotient, big.NewInt(1))
-		} else {
-			quotient.Add(quotient, big.NewInt(1))
-		}
-	}
-	if !quotient.IsInt64() {
-		return 0, false
-	}
-	return quotient.Int64(), true
 }
 
 func unavailableSalesProfitability(
@@ -224,29 +186,9 @@ func salesOrderAdditionalCostsCents(order salesmodels.SalesOrder) (int64, error)
 	return total, nil
 }
 
-func eurosToCents(value float64) (int64, bool) {
-	if math.IsNaN(value) || math.IsInf(value, 0) ||
-		value >= float64(math.MaxInt64)/100 ||
-		value < float64(math.MinInt64)/100 {
-		return 0, false
-	}
-	return int64(math.Round(value * 100)), true
-}
-
-// proportionalCostCents rounds half-up to the nearest cent without converting
-// persisted Sales money through floating point or overflowing intermediate
-// multiplication.
+// Legacy Sales rounds each allocation independently for compatibility.
 func proportionalCostCents(totalCostCents, allocatedUnits, unitsPrinted int64) (int64, bool) {
-	if totalCostCents < 0 || allocatedUnits < 0 || unitsPrinted <= 0 {
-		return 0, false
-	}
-	numerator := new(big.Int).Mul(big.NewInt(totalCostCents), big.NewInt(allocatedUnits))
-	numerator.Add(numerator, new(big.Int).Quo(big.NewInt(unitsPrinted), big.NewInt(2)))
-	numerator.Quo(numerator, big.NewInt(unitsPrinted))
-	if !numerator.IsInt64() {
-		return 0, false
-	}
-	return numerator.Int64(), true
+	return costing.RoundPortion(totalCostCents, allocatedUnits, unitsPrinted)
 }
 
 func checkedMultiplyNonnegative(left, right int64) (int64, bool) {

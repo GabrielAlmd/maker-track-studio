@@ -2,10 +2,11 @@ package saleshandlers
 
 import (
 	"errors"
-	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
-	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"net/http"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -85,7 +86,7 @@ func buildSalesSummary(db *gorm.DB) (salesdto.SalesSummaryDTO, error) {
 		}
 	}
 	if summary.RevenueCents > 0 {
-		basisPoints, ok := salesMarginBasisPoints(summary.NetProfitCents, summary.RevenueCents)
+		basisPoints, ok := costing.Percent(summary.NetProfitCents, summary.RevenueCents)
 		if !ok {
 			return salesdto.SalesSummaryDTO{}, errSalesMoneyOverflow
 		}

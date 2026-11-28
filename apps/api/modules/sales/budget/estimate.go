@@ -2,18 +2,18 @@ package budget
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
-	core "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 const (
-	maxSafeInteger = 1<<53 - 1
+	maxSafeInteger = costing.MaxCents
 	maxItems       = 100
 	maxMaterials   = 20
 	maxInput       = 1_000_000
@@ -45,16 +45,16 @@ func validItem(input ItemInput) bool {
 
 func validID(id *uuid.UUID) bool { return id == nil || *id != uuid.Nil }
 
-func validMoney(cents int64) bool { return cents >= 0 && cents <= maxSafeInteger }
+func validMoney(cents int64) bool { return costing.ValidCents(cents) }
 
 func captureSources(tx *gorm.DB, a Assumptions) (Sources, error) {
 	source := Sources{
-		CalculatorVersion: 1,
+		CalculatorVersion: costing.EstimateVersion,
 		CapturedAt:        time.Now().UTC(),
 		Materials:         make([]MaterialSource, 0, len(a.Materials)),
 	}
 	if a.PrinterID == nil {
-		config, err := core.LoadProductionCostConfig(tx)
+		config, err := productioncost.LoadConfig(tx)
 		if err != nil {
 			return source, err
 		}
@@ -83,54 +83,62 @@ func captureSources(tx *gorm.DB, a Assumptions) (Sources, error) {
 	return source, nil
 }
 
-func calculate(input ItemInput, source Sources) (Estimate, error) {
+func costInputs(input ItemInput, source Sources) (costing.Inputs, error) {
 	a := input.Assumptions
-	if source.CalculatorVersion != 1 || source.CapturedAt.IsZero() || len(source.Materials) != len(a.Materials) {
-		return Estimate{}, invalid("items", "Invalid calculator provenance")
+	if source.CapturedAt.IsZero() || len(source.Materials) != len(a.Materials) {
+		return costing.Inputs{}, invalid("items", "Invalid calculator provenance")
 	}
-	job := models.PrintJob{PrintTimeMinutes: &a.PrintTimeMinutes, LaborHours: a.LaborHours}
+	config := source.Config
 	if a.PrinterID != nil {
-		job.PrinterCost = &models.PrinterCostSnapshot{
-			Version: source.CalculatorVersion, PrinterName: source.PrinterName,
-			CapturedAt: source.CapturedAt, Config: source.Config,
+		profile := &models.PrinterCostSnapshot{
+			Version: 1, PrinterName: source.PrinterName, CapturedAt: source.CapturedAt, Config: config,
 		}
-		if err := models.ValidatePrinterCostSnapshot(job.PrinterCost); err != nil {
-			return Estimate{}, invalid("printer_id", "Printer cost settings are invalid")
+		if err := models.ValidatePrinterCostSnapshot(profile); err != nil {
+			return costing.Inputs{}, invalid("printer_id", "Printer cost settings are invalid")
 		}
-	} else {
-		for _, key := range []string{"electricity_cost_kwh", "printer_wear_cost_hour", "labor_cost_hour", "filament_waste_factor"} {
-			if rate, exists := source.Config[key]; !exists || !within(rate, math.MaxFloat64) {
-				return Estimate{}, invalid("items", "App cost settings are invalid")
-			}
+		if source.CalculatorVersion == costing.LegacyVersion {
+			config = costing.LegacyHourlyConfig(config)
 		}
+	} else if source.CalculatorVersion == costing.EstimateVersion && models.ValidatePrinterCostConfig(config) != nil {
+		return costing.Inputs{}, invalid("items", "App cost settings are invalid")
+	}
+	result := costing.Inputs{
+		Minutes: a.PrintTimeMinutes, LaborHours: a.LaborHours, Config: config,
+		PostProcessCents: a.PostProcessCents, OtherCents: a.OtherCents,
+		Materials: make([]costing.Material, 0, len(a.Materials)),
 	}
 	for i, material := range a.Materials {
-		price := source.Materials[i].PricePerKg
-		if !within(price, math.MaxFloat64) {
-			return Estimate{}, invalid("materials", "Filament price is invalid")
-		}
-		job.Filaments = append(job.Filaments, models.PrintJobFilament{
-			FilamentID: material.FilamentID, WeightUsed: material.WeightG, WasteWeightG: material.WasteG,
-			Filament: models.Filament{ID: material.FilamentID, AvgPrice: price},
+		result.Materials = append(result.Materials, costing.Material{
+			Grams: material.WeightG, WasteGrams: material.WasteG, EurosPerKg: source.Materials[i].PricePerKg,
 		})
 	}
+	return result, nil
+}
 
-	material, energy, wear, labor := core.ProductionCostParts(job, source.Config)
-	parts := [4]int64{}
-	for i, euros := range []float64{material, energy, wear, labor} {
-		cents := math.Round(euros * 100)
-		if !within(cents, maxSafeInteger) {
-			return Estimate{}, invalid("items", "Calculated cost exceeds the supported range")
-		}
-		parts[i] = int64(cents)
+func calculate(input ItemInput, source Sources) (Estimate, error) {
+	parts, err := costInputs(input, source)
+	if err != nil {
+		return Estimate{}, err
 	}
-	unit := parts[0] + parts[1] + parts[2] + parts[3] + a.PostProcessCents + a.OtherCents
-	if unit > maxSafeInteger/input.Quantity {
-		return Estimate{}, invalid("items", "Line cost exceeds the supported range")
+	var unit costing.Breakdown
+	var total int64
+	var line *costing.Breakdown
+	switch source.CalculatorVersion {
+	case costing.LegacyVersion:
+		unit, total, err = costing.LegacyEstimate(parts, input.Quantity)
+	case costing.EstimateVersion:
+		var newEstimate costing.EstimateResult
+		newEstimate, err = costing.Estimate(parts, input.Quantity)
+		unit, total, line = newEstimate.Unit, newEstimate.Line.Total, &newEstimate.Line
+	default:
+		return Estimate{}, invalid("items", "Invalid calculator provenance")
+	}
+	if err != nil {
+		return Estimate{}, invalid("items", err.Error())
 	}
 	return Estimate{
-		MaterialCents: parts[0], EnergyCents: parts[1], WearCents: parts[2], LaborCents: parts[3],
-		PostProcessCents: a.PostProcessCents, OtherCents: a.OtherCents,
-		UnitCents: unit, TotalCents: unit * input.Quantity,
+		MaterialCents: unit.Material, EnergyCents: unit.Energy, WearCents: unit.Machine, LaborCents: unit.Labor,
+		PostProcessCents: unit.PostProcess, OtherCents: unit.Other, UnitCents: unit.Total, TotalCents: total,
+		LineComponents: line,
 	}, nil
 }

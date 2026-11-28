@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const businessBudgets = "/v2/business/budgets"
@@ -68,9 +71,10 @@ func TestBusinessBudgetCostAndRevisionHistory(t *testing.T) {
 		},
 	})
 	record := businessRequest[budget.Record](t, router, "POST", businessBudgets, payload, 201)
-	want := budget.Estimate{MaterialCents: 270, EnergyCents: 20, WearCents: 8, LaborCents: 1500, UnitCents: 1798, TotalCents: 5394}
+	want := budget.Estimate{LineComponents: &costing.Breakdown{Material: 810, Energy: 60, Machine: 24, Labor: 4500, Total: 5394},
+		MaterialCents: 270, EnergyCents: 20, WearCents: 8, LaborCents: 1500, UnitCents: 1798, TotalCents: 5394}
 	if record.ID == uuid.Nil || record.Revision != 1 || record.EstimatedCostCents != 5694 ||
-		record.Items[0].ModelID != nil || record.Items[1].Name != "FlowModel" || record.Items[1].Estimate != want {
+		record.Items[0].ModelID != nil || record.Items[1].Name != "FlowModel" || !reflect.DeepEqual(record.Items[1].Estimate, want) {
 		t.Fatalf("unexpected estimate: %+v", record)
 	}
 
@@ -250,5 +254,30 @@ func TestBusinessBudgetBackupRoundTripAndValidation(t *testing.T) {
 	order := performRequest(t, target, "GET", "/sales-orders/"+legacyFixture.order.ID.String(), nil)
 	if order.Code != 200 {
 		t.Fatal("schema 11 restore lost legacy Sales history")
+	}
+}
+
+// These before-upgrade fixtures contain only explicit extras. Their cents are
+// identical in both versions, so preserve the values and remove the v2 metadata
+// before exporting them under an older schema.
+func seedLegacyExtraOnlyBudgetCosts(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	var records []budget.Record
+	if err := db.Find(&records).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range records {
+		for i := range record.Items {
+			item := &record.Items[i]
+			a := item.Assumptions
+			if a.PrintTimeMinutes != 0 || a.LaborHours != 0 || len(a.Materials) != 0 {
+				t.Fatal("version 1 fixture requires extras-only assumptions")
+			}
+			item.Sources.CalculatorVersion = costing.LegacyVersion
+			item.Estimate.LineComponents = nil
+		}
+		if err := db.Model(&record).Select("Items").Updates(&record).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

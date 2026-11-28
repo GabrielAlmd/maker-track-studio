@@ -231,3 +231,69 @@ func TestPDFReportUsesPeriodValidationAndReturnsDocument(t *testing.T) {
 		}
 	}
 }
+
+func TestProductionCostProjectionsSumRoundedJobsAndReportCoverage(t *testing.T) {
+	r, db := setupDesktopTestRouter(t)
+	// One hour costs 0.4¢ energy + 0.4¢ machine and rounds to 1¢.
+	// Two such jobs must total 2¢. A separate reported-grams valuation uses
+	// 0.5¢ of recorded material once, ignoring an estimated usage row.
+	for _, key := range []string{"electricity_cost_kwh", "printer_wear_cost_hour"} {
+		if err := db.Create(&models.AppConfig{Key: key, Value: "0.004", Type: "number"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	date := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	for range 2 {
+		job := models.PrintJob{PrintDate: date, PrintTimeMinutes: new(60), UnitsPrinted: 1}
+		if err := db.Create(&job).Error; err != nil {
+			t.Fatal(err)
+		}
+		response := performRequest(t, r, http.MethodGet, "/print-jobs/"+job.ID.String()+"/cost", nil)
+		var cost apiResponse
+		decodeBody(t, response, &cost)
+		if cost["basis"] != "estimate" || cost["calculator_version"] != float64(1) {
+			t.Fatal(cost)
+		}
+		assertFloat(t, cost["total_cents"], 1)
+		assertFloat(t, cost["electricity_cost"], .01)
+		assertFloat(t, cost["wear_cost"], 0)
+	}
+	unknown := models.PrintJob{PrintDate: date, UnitsPrinted: 1}
+	if err := db.Create(&unknown).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		rate, grams float64
+		state       string
+	}{{5, 1, "verified"}, {30, 10, "estimated"}, {0, 1, "verified"}} {
+		filament := models.Filament{Brand: row.state, Type: "PLA", AvgPrice: row.rate}
+		if err := db.Create(&filament).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&models.PrintJobFilament{
+			PrintJobID: unknown.ID, FilamentID: filament.ID, WeightUsed: row.grams, MeasurementState: row.state,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var dashboard struct {
+		CostStats apiResponse `json:"cost_stats"`
+	}
+	decodeBody(t, performRequest(t, r, http.MethodGet, "/print-jobs/dashboard-summary", nil), &dashboard)
+	assertFloat(t, dashboard.CostStats["total_cost"], .02)
+	assertFloat(t, dashboard.CostStats["total_electricity_cost"], .02)
+	assertFloat(t, dashboard.CostStats["calculated_jobs"], 2)
+	res := performRequest(t, r, http.MethodGet, "/reports/export?mode=report&period=month&date=2026-09-01&categories=print_jobs,materials", nil)
+	if res.Code != 200 {
+		t.Fatalf("%d %s", res.Code, res.Body.String())
+	}
+	summary := string(reportEntries(t, res.Body.Bytes())["summary.csv"])
+	for _, expected := range []string{
+		"calculated_jobs,2,jobs", "uncalculable_jobs,1,jobs", "estimated_production_cost,0.02,EUR",
+		"estimated_consumed_material_cost_current_avg_price,0.01,EUR", "unvalued_material_rows,1,rows",
+	} {
+		if !strings.Contains(summary, expected) {
+			t.Fatalf("missing %s in %s", expected, summary)
+		}
+	}
+}

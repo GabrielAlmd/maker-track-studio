@@ -3,8 +3,10 @@ package budget
 import (
 	"encoding/hex"
 	"errors"
+	"reflect"
 	"strings"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -123,7 +125,8 @@ func (data Backup) validate(schemaVersion int) error {
 				return errInvalidBackup
 			}
 			estimate, err := calculate(item.ItemInput, item.Sources)
-			if err != nil || estimate != item.Estimate || estimate.TotalCents > maxSafeInteger-total {
+			if err != nil || !reflect.DeepEqual(estimate, item.Estimate) || estimate.TotalCents > maxSafeInteger-total ||
+				(schemaVersion < EstimateBackupSchema && item.Sources.CalculatorVersion >= costing.EstimateVersion) {
 				return errInvalidBackup
 			}
 			seen[item.ID], lineOwners[item.ID] = true, budget.ID
