@@ -3,6 +3,9 @@
 This directory contains the curated screenshots intended for customer-facing
 documentation, including the future project README.
 
+For component and interaction standards, see the
+[shared UI catalogue](../architecture/SHARED_UI_CATALOGUE.md).
+
 The images are generated from deterministic fixture data, not from a developer's
 local database. File names follow `<page-or-state>-<theme>.png`, so documentation
 can use stable links such as `dashboard-light.png` or `models-add-dark.png`.
@@ -56,10 +59,11 @@ When adding a page or a meaningful interaction, add its scenario to
 
 Run `npm run screenshots:check` to verify the catalogue without updating it (the
 same command runs in CI). Playwright waits for consecutive stable captures and
-compares pixels with a small colour tolerance for rendering noise and
-antialiasing, with no differing pixels allowed beyond that tolerance. Missing
-images and visual changes fail the check. CI uploads expected, actual and diff
-images in the `desktop-visual-differences` artifact on failure. The separate
+compares pixels with a bounded tolerance for rendering noise and antialiasing
+as defined in the [Playwright configuration](../../apps/web/playwright.screenshots.config.js).
+Missing images and differences outside the tolerance fail the check. CI uploads
+expected, actual and diff images in the `desktop-visual-differences` artifact
+on failure. The separate
 `npm run screenshots` command explicitly updates the tracked PNGs for review.
 The fixture applies its theme before React mounts and waits for bundled fonts,
 avoiding an initial dark-theme paint in light-theme captures.
