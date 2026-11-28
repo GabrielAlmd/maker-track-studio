@@ -1,6 +1,7 @@
 package budget
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -54,7 +55,10 @@ func captureSources(tx *gorm.DB, a Assumptions) (Sources, error) {
 		Materials:         make([]MaterialSource, 0, len(a.Materials)),
 	}
 	if a.PrinterID == nil {
-		config, err := productioncost.LoadConfig(tx)
+		config, err := productioncost.LoadEstimateConfig(tx)
+		if errors.Is(err, costing.ErrRates) {
+			return source, conflict("cost_settings_unavailable", err.Error())
+		}
 		if err != nil {
 			return source, err
 		}
@@ -99,8 +103,6 @@ func costInputs(input ItemInput, source Sources) (costing.Inputs, error) {
 		if source.CalculatorVersion == costing.LegacyVersion {
 			config = costing.LegacyHourlyConfig(config)
 		}
-	} else if source.CalculatorVersion == costing.EstimateVersion && models.ValidatePrinterCostConfig(config) != nil {
-		return costing.Inputs{}, invalid("items", "App cost settings are invalid")
 	}
 	result := costing.Inputs{
 		Minutes: a.PrintTimeMinutes, LaborHours: a.LaborHours, Config: config,
@@ -132,6 +134,9 @@ func calculate(input ItemInput, source Sources) (Estimate, error) {
 		unit, total, line = newEstimate.Unit, newEstimate.Line.Total, &newEstimate.Line
 	default:
 		return Estimate{}, invalid("items", "Invalid calculator provenance")
+	}
+	if errors.Is(err, costing.ErrRates) {
+		return Estimate{}, conflict("cost_settings_unavailable", err.Error())
 	}
 	if err != nil {
 		return Estimate{}, invalid("items", err.Error())

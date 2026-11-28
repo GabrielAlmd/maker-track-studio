@@ -34,6 +34,11 @@ func LegacyHourlyConfig(raw map[string]float64) map[string]float64 {
 	return cfg
 }
 
+func validLegacyInputs(input Inputs) bool {
+	return validInputs(input) && validRates(input.Config,
+		"electricity_cost_kwh", "printer_wear_cost_hour", "labor_cost_hour", "filament_waste_factor")
+}
+
 func legacyParts(input Inputs) [4]float64 {
 	var material float64
 	waste := input.Config["filament_waste_factor"]
@@ -51,7 +56,7 @@ func legacyParts(input Inputs) [4]float64 {
 
 // LegacyEstimate reproduces persisted version 1 Budget and Quick Sale inputs.
 func LegacyEstimate(input Inputs, quantity int64) (Breakdown, int64, error) {
-	if quantity < 1 || !validInputs(input, false) {
+	if quantity < 1 || !validLegacyInputs(input) {
 		return Breakdown{}, 0, ErrInputs
 	}
 	var cents [4]int64
@@ -75,7 +80,7 @@ func LegacyEstimate(input Inputs, quantity int64) (Breakdown, int64, error) {
 // floating-point operations used before versioned estimates. Its displayed
 // components reconcile to that total.
 func LegacyJob(input Inputs) (Breakdown, error) {
-	if !validInputs(input, false) {
+	if !validLegacyInputs(input) {
 		return Breakdown{}, ErrInputs
 	}
 	parts := legacyParts(input)
@@ -90,7 +95,7 @@ func LegacyJob(input Inputs) (Breakdown, error) {
 	for i, euros := range parts {
 		exact[i].SetFloat64(euros * 100)
 	}
-	return reconcile(exact, total)
+	return reconcile(exact, total, true)
 }
 
 func legacyCents(euros float64) (int64, bool) {

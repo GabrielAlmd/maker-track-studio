@@ -153,8 +153,10 @@ func TestPeriodReportIncludesBoundariesAndRejectsInvalidRanges(t *testing.T) {
 	if len(reportRows(t, entries["print_jobs.csv"])) != 2 || strings.Contains(string(entries["summary.csv"]), "job_count,2") {
 		t.Fatalf("wrong report rows: %s", entries["summary.csv"])
 	}
-	if !strings.Contains(string(entries["summary.csv"]), "job_count,1,jobs") {
-		t.Fatalf("wrong job count: %s", entries["summary.csv"])
+	summary := string(entries["summary.csv"])
+	if !strings.Contains(summary, "job_count,1,jobs") || !strings.Contains(summary, "uncalculable_jobs,1,jobs") ||
+		strings.Contains(summary, "estimated_production_cost") {
+		t.Fatalf("unavailable production cost reported as an estimate: %s", summary)
 	}
 	for _, query := range []string{"period=custom&date=2026-10-02&end=2026-10-01", "period=quarter&date=2026-02-01", "period=month&date=2026-09-01&categories=unknown"} {
 		bad := performRequest(t, r, http.MethodGet, "/reports/export?mode=report&"+query, nil)
@@ -287,13 +289,96 @@ func TestProductionCostProjectionsSumRoundedJobsAndReportCoverage(t *testing.T) 
 	if res.Code != 200 {
 		t.Fatalf("%d %s", res.Code, res.Body.String())
 	}
-	summary := string(reportEntries(t, res.Body.Bytes())["summary.csv"])
+	entries := reportEntries(t, res.Body.Bytes())
+	summary := string(entries["summary.csv"])
+	if !bytes.Contains(entries["trends.csv"], []byte("2026-09,materials,consumed:PLA,2,g,recorded")) {
+		t.Fatalf("material trend contained estimated grams: %s", entries["trends.csv"])
+	}
 	for _, expected := range []string{
-		"calculated_jobs,2,jobs", "uncalculable_jobs,1,jobs", "estimated_production_cost,0.02,EUR",
+		"consumed:PLA,2,g,recorded", "calculated_jobs,2,jobs", "uncalculable_jobs,1,jobs", "estimated_production_cost,0.02,EUR",
 		"estimated_consumed_material_cost_current_avg_price,0.01,EUR", "unvalued_material_rows,1,rows",
 	} {
 		if !strings.Contains(summary, expected) {
 			t.Fatalf("missing %s in %s", expected, summary)
 		}
+	}
+}
+
+func TestReportAndSalesSummaryRoundNegativeMarginHalfTies(t *testing.T) {
+	r, db := setupDesktopTestRouter(t)
+	order := salesmodels.SalesOrder{
+		Reference: "Margin fixture", OrderDate: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC),
+		FulfilmentStatus: salesmodels.SalesOrderFulfilmentCompleted, PaymentStatus: salesmodels.SalesOrderPaymentPaid,
+		ProductionCostCents: new(int64(33)), TotalCostCents: new(int64(33)), NetProfitCents: new(int64(-1)),
+		MarginBasisPoints: new(int64(-313)),
+	}
+	if err := db.Create(&order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&salesmodels.SalesOrderItem{
+		SalesOrderID: order.ID, ModelNameSnapshot: "Fixture", Quantity: 1, UnitPriceCents: 32,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// -1/32 = -3.125%. Both surfaces round the signed tie away from zero.
+	var sales struct {
+		Margin struct {
+			Percent float64 `json:"percent"`
+		} `json:"margin"`
+	}
+	response := performRequest(t, r, http.MethodGet, "/sales/summary", nil)
+	if response.Code != 200 {
+		t.Fatal(response.Body.String())
+	}
+	decodeBody(t, response, &sales)
+	if sales.Margin.Percent != -3.13 {
+		t.Fatalf("unexpected Sales margin %+v", sales)
+	}
+	response = performRequest(t, r, http.MethodGet, "/reports/export?mode=report&period=month&date=2026-09-01&categories=sales", nil)
+	if response.Code != 200 {
+		t.Fatal(response.Body.String())
+	}
+	summary := reportEntries(t, response.Body.Bytes())["summary.csv"]
+	if !bytes.Contains(summary, []byte("completed_order_margin,-3.13,percent")) {
+		t.Fatalf("unexpected report data %s", summary)
+	}
+}
+
+func TestLargeJobTotalsKeepExactCentsInDashboardAndReport(t *testing.T) {
+	r, db := setupDesktopTestRouter(t)
+	for key, value := range map[string]string{
+		"electricity_cost_kwh": "0.01", "labor_cost_hour": "100000000",
+	} {
+		if err := db.Create(&models.AppConfig{Key: key, Value: value, Type: "number"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	date := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	for _, job := range []models.PrintJob{
+		{PrintDate: date, PrintTimeMinutes: new(0), UnitsPrinted: 1, LaborHours: 900000},
+		{PrintDate: date, PrintTimeMinutes: new(60), UnitsPrinted: 1},
+	} {
+		if err := db.Create(&job).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var dashboard struct {
+		CostStats struct {
+			Components struct {
+				Total int64 `json:"total_cents"`
+			} `json:"components_cents"`
+		} `json:"cost_stats"`
+	}
+	decodeBody(t, performRequest(t, r, http.MethodGet, "/print-jobs/dashboard-summary", nil), &dashboard)
+	if dashboard.CostStats.Components.Total != 9_000_000_000_000_001 {
+		t.Fatalf("Dashboard lost a cent: %+v", dashboard)
+	}
+	res := performRequest(t, r, http.MethodGet, "/reports/export?mode=report&period=month&date=2026-09-01&categories=print_jobs", nil)
+	if res.Code != 200 {
+		t.Fatalf("%d %s", res.Code, res.Body.String())
+	}
+	summary := reportEntries(t, res.Body.Bytes())["summary.csv"]
+	if !bytes.Contains(summary, []byte("estimated_production_cost,90000000000000.01,EUR")) {
+		t.Fatalf("Report lost a cent: %s", summary)
 	}
 }

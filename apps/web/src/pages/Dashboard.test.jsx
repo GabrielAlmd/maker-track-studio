@@ -88,6 +88,21 @@ function renderDashboard(salesOrders = false) {
 }
 
 describe('Dashboard page', () => {
+  it('keeps the exact last cent in a large production total', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        total_cost: 90_000_000_000_000.02,
+        components_cents: { total_cents: 9_000_000_000_000_001 },
+      },
+    });
+    renderDashboard();
+    expect(await screen.findByText('€90,000,000,000,000.01')).toBeInTheDocument();
+    expect(screen.queryByText('€90,000,000,000,000.02')).not.toBeInTheDocument();
+  });
+
+
   beforeEach(() => {
     vi.clearAllMocks();
     getSalesSummary.mockResolvedValue(businessSummary);

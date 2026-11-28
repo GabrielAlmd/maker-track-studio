@@ -3,6 +3,7 @@ package dto
 import (
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 )
@@ -120,30 +121,32 @@ type AppConfigDTO struct {
 }
 
 type PrintJobCostDTO struct {
-	Basis             string    `json:"basis,omitempty"`
-	CalculatorVersion int       `json:"calculator_version,omitempty"`
-	TotalCents        *int64    `json:"total_cents,omitempty"`
-	PrintJobID        uuid.UUID `json:"print_job_id"`
-	State             string    `json:"state"`
-	Reason            string    `json:"reason,omitempty"`
-	FilamentCost      *float64  `json:"filament_cost,omitempty"`
-	ElectricityCost   *float64  `json:"electricity_cost,omitempty"`
-	WearCost          *float64  `json:"wear_cost,omitempty"`
-	LaborCost         *float64  `json:"labor_cost,omitempty"`
-	TotalCost         *float64  `json:"total_cost,omitempty"`
+	ComponentsCents   *costing.Breakdown `json:"components_cents,omitempty"`
+	Basis             string             `json:"basis,omitempty"`
+	CalculatorVersion int                `json:"calculator_version,omitempty"`
+	TotalCents        *int64             `json:"total_cents,omitempty"`
+	PrintJobID        uuid.UUID          `json:"print_job_id"`
+	State             string             `json:"state"`
+	Reason            string             `json:"reason,omitempty"`
+	FilamentCost      *float64           `json:"filament_cost,omitempty"`
+	ElectricityCost   *float64           `json:"electricity_cost,omitempty"`
+	WearCost          *float64           `json:"wear_cost,omitempty"`
+	LaborCost         *float64           `json:"labor_cost,omitempty"`
+	TotalCost         *float64           `json:"total_cost,omitempty"`
 }
 
 type PrintJobStatsDTO struct {
-	TotalJobs            int     `json:"total_jobs"`
-	CalculatedJobs       int     `json:"calculated_jobs"`
-	TotalUnitsPrinted    int     `json:"total_units_printed"`
-	TotalLaborHours      float64 `json:"total_labor_hours"`
-	TotalFilamentWeightG float64 `json:"total_filament_weight_g"`
-	TotalFilamentCost    float64 `json:"total_filament_cost"`
-	TotalElectricityCost float64 `json:"total_electricity_cost"`
-	TotalWearCost        float64 `json:"total_wear_cost"`
-	TotalLaborCost       float64 `json:"total_labor_cost"`
-	TotalCost            float64 `json:"total_cost"`
+	ComponentsCents      *costing.Breakdown `json:"components_cents,omitempty"`
+	TotalJobs            int                `json:"total_jobs"`
+	CalculatedJobs       int                `json:"calculated_jobs"`
+	TotalUnitsPrinted    int                `json:"total_units_printed"`
+	TotalLaborHours      float64            `json:"total_labor_hours"`
+	TotalFilamentWeightG float64            `json:"total_filament_weight_g"`
+	TotalFilamentCost    float64            `json:"total_filament_cost"`
+	TotalElectricityCost float64            `json:"total_electricity_cost"`
+	TotalWearCost        float64            `json:"total_wear_cost"`
+	TotalLaborCost       float64            `json:"total_labor_cost"`
+	TotalCost            float64            `json:"total_cost"`
 }
 
 type DashboardRecentPrintJobDTO struct {

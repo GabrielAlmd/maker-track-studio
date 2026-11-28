@@ -67,3 +67,14 @@ func roundedCents(value *big.Rat) (int64, bool) {
 	cents := rounded(value)
 	return cents.Int64(), cents.IsInt64() && ValidCents(cents.Int64())
 }
+
+// ParseEuroCents parses decimal euros and rounds to a signed cent, with ties
+// away from zero. It also preserves exact cent amounts in report formatting.
+func ParseEuroCents(value string) (int64, bool) {
+	amount, valid := new(big.Rat).SetString(value)
+	if !valid {
+		return 0, false
+	}
+	cents := rounded(amount.Mul(amount, new(big.Rat).SetInt64(100)))
+	return cents.Int64(), cents.IsInt64()
+}

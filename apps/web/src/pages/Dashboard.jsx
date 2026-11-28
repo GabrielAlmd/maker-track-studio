@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Boxes, ChevronRight, Euro, FileSpreadsheet, Layers, Package, Printer, ShoppingCart, WalletCards, Weight } from 'lucide-react';
 import { getDashboardSummary } from '../services/printJobService';
-import { VALUE_FALLBACKS, formatCurrency, formatDate, formatNumber, formatPercentage, formatWeight, isFiniteNumber } from '../utils/formatters';
+import { VALUE_FALLBACKS, formatCurrency, formatDate, formatNumber, formatPercentage, formatProductionCost, formatWeight, isFiniteNumber } from '../utils/formatters';
 import { EmptyState, InlineError, TableSkeleton, StatusBadge } from '../components/ui/PageState';
 import { useTranslation } from 'react-i18next';
 import { useFeatures } from '../contexts/featureState';
@@ -27,8 +27,8 @@ function costPresentation(stats, t) {
   const calculatedJobs = isFiniteNumber(stats?.calculated_jobs) ? Number(stats.calculated_jobs) : null;
   const hasCalculatedCosts = calculatedJobs !== null && calculatedJobs > 0;
   return {
-    value: (amount) => hasCalculatedCosts
-      ? formatCurrency(amount, { fallback: VALUE_FALLBACKS.notCalculated })
+    value: (cents, euros) => hasCalculatedCosts
+      ? formatProductionCost(cents, euros)
       : VALUE_FALLBACKS.notCalculated,
     note: hasCalculatedCosts
       ? t('dashboard.basedOn', { count: calculatedJobs })
@@ -39,10 +39,10 @@ function costPresentation(stats, t) {
 function CostBreakdown({ stats, formatCost }) {
   const { t } = useTranslation();
   const rows = [
-    [t('dashboard.filament'), stats?.total_filament_cost],
-    [t('dashboard.electricity'), stats?.total_electricity_cost],
-    [t('dashboard.machineWear'), stats?.total_wear_cost],
-    [t('dashboard.labor'), stats?.total_labor_cost],
+    [t('dashboard.filament'), stats?.components_cents?.material_cents, stats?.total_filament_cost],
+    [t('dashboard.electricity'), stats?.components_cents?.energy_cents, stats?.total_electricity_cost],
+    [t('dashboard.machineWear'), stats?.components_cents?.wear_cents, stats?.total_wear_cost],
+    [t('dashboard.labor'), stats?.components_cents?.labor_cents, stats?.total_labor_cost],
   ];
   return <section className="dashboard-secondary-panel" aria-labelledby="cost-breakdown-title">
     <div className="dashboard-panel-header">
@@ -50,9 +50,9 @@ function CostBreakdown({ stats, formatCost }) {
       <Euro className="dashboard-panel-icon dashboard-panel-icon-success" aria-hidden="true" />
     </div>
     <dl className="dashboard-breakdown-list">
-      {rows.map(([label, amount]) => <div key={label} className="dashboard-breakdown-row">
+      {rows.map(([label, cents, euros]) => <div key={label} className="dashboard-breakdown-row">
         <dt>{label}</dt>
-        <dd>{formatCost(amount)}</dd>
+        <dd>{formatCost(cents, euros)}</dd>
       </div>)}
     </dl>
   </section>;
@@ -147,7 +147,7 @@ function Dashboard() {
         <KpiCard label={t('dashboard.printJobs')} value={formatNumber(summary?.total_print_jobs, { fallback: VALUE_FALLBACKS.unknown })} tone="blue" icon={Printer} to="/print-jobs" />
         <KpiCard label={t('dashboard.unitsPrinted')} value={formatNumber(costStats?.total_units_printed, { fallback: VALUE_FALLBACKS.unknown })} tone="blue" icon={Layers} to="/print-jobs" />
         <KpiCard label={t('dashboard.filamentUsed')} value={formatWeight(costStats?.total_filament_weight_g, { fallback: VALUE_FALLBACKS.unknown })} tone="cyan" icon={Weight} to="/print-jobs" />
-        <KpiCard label={t('dashboard.estimatedCost')} value={costs.value(costStats?.total_cost)} tone="green" icon={Euro} to="/print-jobs" note={costs.note} />
+        <KpiCard label={t('dashboard.estimatedCost')} value={costs.value(costStats?.components_cents?.total_cents, costStats?.total_cost)} tone="green" icon={Euro} to="/print-jobs" note={costs.note} />
       </section>
 
       {dashboardContributions(features).map((contribution) => <contribution.Component key={contribution.id} DashboardSectionHeading={DashboardSectionHeading} />)}
@@ -180,7 +180,7 @@ function Dashboard() {
                 <td data-label={t('dashboard.date')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{formatDate(job.print_date)}</td>
                 <td data-label={t('dashboard.unitsPrinted')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatNumber(job.units_printed, { fallback: VALUE_FALLBACKS.dataUnavailable })}</td>
                 <td data-label={t('dashboard.laborHeading')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatLaborHours(job.labor_hours)}</td>
-                <td data-label={t('dashboard.estimatedCostHeading')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatCurrency(job.cost?.total ?? job.estimated_cost, { fallback: VALUE_FALLBACKS.notCalculated })}</td>
+                <td data-label={t('dashboard.estimatedCostHeading')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatProductionCost(job.cost?.total_cents, job.cost?.total ?? job.estimated_cost)}</td>
                 <td data-label={t('common.status')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary"><StatusBadge>{jobStatus(job.cost, t)}</StatusBadge></td>
               </tr>)}
             </tbody>

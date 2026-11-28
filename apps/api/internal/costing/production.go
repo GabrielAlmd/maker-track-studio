@@ -16,6 +16,7 @@ const (
 var (
 	ErrInputs       = errors.New("Production cost inputs are missing or invalid")
 	ErrMaterialRate = errors.New("A material price is unavailable")
+	ErrRates        = errors.New("Set the applicable cost rates in workspace settings or select a configured printer")
 	ErrRange        = errors.New("Calculated cost exceeds the supported range")
 )
 
@@ -57,13 +58,21 @@ func (result EstimateResult) Price(numerator, denominator int64) (int64, bool) {
 }
 
 func Estimate(input Inputs, quantity int64) (EstimateResult, error) {
-	if quantity < 1 || !validInputs(input, true) {
+	if quantity < 1 || !validInputs(input) {
 		return EstimateResult{}, ErrInputs
 	}
+	hasMaterial := false
 	for _, row := range input.Materials {
-		if row.Grams > 0 && row.EurosPerKg == 0 {
+		if row.Grams == 0 {
+			continue
+		}
+		if row.EurosPerKg == 0 {
 			return EstimateResult{}, ErrMaterialRate
 		}
+		hasMaterial = true
+	}
+	if !validEstimateRates(input, hasMaterial) {
+		return EstimateResult{}, ErrRates
 	}
 	energy, machine, labor, waste := exactRates(input.Config)
 	hours := ratio(int64(input.Minutes), 60)
@@ -97,11 +106,11 @@ func Estimate(input Inputs, quantity int64) (EstimateResult, error) {
 	if !ok {
 		return EstimateResult{}, ErrRange
 	}
-	unitParts, err := reconcile(unit, unitCents)
+	unitParts, err := reconcile(unit, unitCents, false)
 	if err != nil {
 		return EstimateResult{}, err
 	}
-	lineParts, err := reconcile(line, lineCents)
+	lineParts, err := reconcile(line, lineCents, false)
 	return EstimateResult{Unit: unitParts, Line: lineParts, unitCost: unitCost}, err
 }
 
@@ -122,27 +131,10 @@ func exactRates(cfg map[string]float64) (energy, machine, labor, waste *big.Rat)
 	return
 }
 
-func validInputs(input Inputs, raw bool) bool {
+func validInputs(input Inputs) bool {
 	if input.Minutes < 0 || !nonnegative(float64(input.LaborHours)) ||
 		!ValidCents(input.PostProcessCents) || !ValidCents(input.OtherCents) {
 		return false
-	}
-	keys := []string{"electricity_cost_kwh", "printer_wear_cost_hour", "labor_cost_hour", "filament_waste_factor"}
-	if raw && input.Config["machine_cost_mode"] == 1 {
-		keys = append(keys, "printer_lifetime_years", "printer_uptime_percent", "printer_buffer_factor",
-			"printer_purchase_cost", "printer_upfront_cost", "printer_annual_maintenance", "printer_power_watts")
-		if input.Config["printer_lifetime_years"] < .001 || input.Config["printer_uptime_percent"] < .001 ||
-			input.Config["printer_uptime_percent"] > 100 || input.Config["printer_buffer_factor"] < 1 {
-			return false
-		}
-	} else if raw && input.Config["machine_cost_mode"] != 0 {
-		return false
-	}
-	for _, key := range keys {
-		value, exists := input.Config[key]
-		if !exists || !nonnegative(value) {
-			return false
-		}
 	}
 	for _, row := range input.Materials {
 		if !nonnegative(row.Grams) || !nonnegative(row.EurosPerKg) ||
@@ -151,6 +143,43 @@ func validInputs(input Inputs, raw bool) bool {
 		}
 	}
 	return true
+}
+
+func validRates(config map[string]float64, keys ...string) bool {
+	for _, key := range keys {
+		value, exists := config[key]
+		if !exists || !nonnegative(value) {
+			return false
+		}
+	}
+	return true
+}
+
+func validEstimateRates(input Inputs, hasMaterial bool) bool {
+	cfg := input.Config
+	for _, value := range cfg {
+		if !nonnegative(value) || value > 1e9 {
+			return false
+		}
+	}
+	if (input.LaborHours > 0 && !validRates(cfg, "labor_cost_hour")) ||
+		(hasMaterial && !validRates(cfg, "filament_waste_factor")) {
+		return false
+	}
+	switch cfg["machine_cost_mode"] {
+	case 0:
+		return input.Minutes == 0 || validRates(cfg, "electricity_cost_kwh", "printer_wear_cost_hour")
+	case 1:
+		// Advanced settings are always needed to normalize the rates, even
+		// when a line has no duration.
+		return (input.Minutes == 0 || validRates(cfg, "electricity_cost_kwh")) &&
+			validRates(cfg, "printer_lifetime_years", "printer_uptime_percent", "printer_buffer_factor",
+				"printer_purchase_cost", "printer_upfront_cost", "printer_annual_maintenance", "printer_power_watts") &&
+			cfg["printer_lifetime_years"] >= .001 && cfg["printer_uptime_percent"] >= .001 &&
+			cfg["printer_uptime_percent"] <= 100 && cfg["printer_buffer_factor"] >= 1
+	default:
+		return false
+	}
 }
 
 // MaterialValuation accumulates recorded grams at current catalogue prices.
@@ -189,26 +218,42 @@ func ratio(numerator, denominator int64) *big.Rat {
 func add(a, b *big.Rat) *big.Rat { return new(big.Rat).Add(a, b) }
 func mul(a, b *big.Rat) *big.Rat { return new(big.Rat).Mul(a, b) }
 
-func reconcile(parts [6]*big.Rat, total int64) (Breakdown, error) {
+func reconcile(parts [6]*big.Rat, total int64, legacy bool) (Breakdown, error) {
 	var cents [6]int64
 	var residual [6]*big.Rat
 	order := []int{0, 1, 2, 3, 4, 5}
 	left := total
 	for i, value := range parts {
 		floor := new(big.Int).Quo(value.Num(), value.Denom())
-		if !floor.IsInt64() || floor.Int64() > left {
+		if !floor.IsInt64() || !ValidCents(floor.Int64()) {
 			return Breakdown{}, ErrRange
 		}
 		cents[i] = floor.Int64()
 		left -= cents[i]
 		residual[i] = new(big.Rat).Sub(value, ratio(cents[i], 1))
 	}
-	if left > int64(len(parts)) {
+	if left > int64(len(parts)) || left < -int64(len(parts)) || (left < 0 && !legacy) {
 		return Breakdown{}, ErrRange
 	}
 	sort.SliceStable(order, func(i, j int) bool { return residual[order[i]].Cmp(residual[order[j]]) > 0 })
-	for _, i := range order[:left] {
-		cents[i]++
+	if left >= 0 {
+		for _, i := range order[:left] {
+			cents[i]++
+		}
+	} else {
+		// A legacy floating sum can round below the component floors at
+		// large magnitudes. Preserve its total and deduct from the smallest
+		// remaining fractions first, reversing the tie order.
+		for position := len(order) - 1; position >= 0 && left < 0; position-- {
+			i := order[position]
+			if cents[i] > 0 {
+				cents[i]--
+				left++
+			}
+		}
+		if left != 0 {
+			return Breakdown{}, ErrRange
+		}
 	}
 	return Breakdown{cents[0], cents[1], cents[2], cents[3], cents[4], cents[5], total}, nil
 }

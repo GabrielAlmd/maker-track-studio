@@ -58,6 +58,7 @@ export default {
     quickSuggestion: 'Preço sugerido de {{unit}} por unidade · {{total}} no total',
     quickFinalProfit: 'Lucro estimado ao preço final de {{profit}} · margem de {{margin}}',
     quickSuggestedProfit: 'Lucro estimado ao preço sugerido de {{profit}} · margem de {{margin}}',
+    quickMissingCostSettings: 'Defina as tarifas aplicáveis nas definições, selecione uma impressora configurada ou indique um custo manual.',
     quickMissingCost: 'Não foi possível obter o custo dos filamentos selecionados. Verifique as escolhas e os preços no catálogo ou indique um custo manual.',
     quickMissingBreakdown: 'Adicione os requisitos de materiais ao modelo ou indique um custo manual.',
     quickLegacyFilament: 'Filamento para o peso total',

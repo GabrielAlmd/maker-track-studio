@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"gorm.io/gorm"
 	"reflect"
 	"testing"
 
@@ -257,6 +258,7 @@ func TestQuickSaleUpgradeImportsSchemaSeventeen(t *testing.T) {
 
 func TestQuickSaleModelEstimateRechecksAndFreezesPricing(t *testing.T) {
 	router, db := setupDesktopTestRouter(t)
+	seedKnownGlobalMachineAndWasteRates(t, db)
 	filament := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Blue", AvgPrice: 50}
 	if err := db.Create(&filament).Error; err != nil {
 		t.Fatal(err)
@@ -386,6 +388,7 @@ func TestQuickSaleRestoresSchema21WithoutPricing(t *testing.T) {
 
 func TestQuickSalePricesExplicitFilamentChoices(t *testing.T) {
 	router, db := setupDesktopTestRouter(t)
+	seedKnownGlobalMachineAndWasteRates(t, db)
 	legacyOrderRequest[map[string]bool](t, router, "PUT", "/features", map[string]bool{"sales_orders": true}, 200)
 	red := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Red", AvgPrice: 50}
 	badType := models.Filament{Brand: "Synthetic", Type: "PETG", Color: "Blue", AvgPrice: 50}
@@ -463,6 +466,7 @@ func TestQuickSalePricesExplicitFilamentChoices(t *testing.T) {
 
 func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T) {
 	router, db := setupDesktopTestRouter(t)
+	seedKnownGlobalMachineAndWasteRates(t, db)
 	legacyOrderRequest[map[string]bool](t, router, "PUT", "/features", map[string]bool{"sales_orders": true}, 200)
 	filament := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Blue", AvgPrice: 14}
 	if err := db.Create(&filament).Error; err != nil {
@@ -482,6 +486,15 @@ func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T)
 			PrintTimeMinutes: 1, Materials: []budget.MaterialInput{{FilamentID: filament.ID, WeightG: 1}},
 		},
 	}}
+	input.Items[0].Assumptions.LaborHours = 1
+	failed := businessRequest[apiResponse](t, router, "POST", businessBudgets, input, 409)
+	if failed["error"].(map[string]any)["code"] != "cost_settings_unavailable" {
+		t.Fatal(failed)
+	}
+	// A configured zero is a reproducible rate, unlike an absent row.
+	if err := db.Create(&models.AppConfig{Key: "labor_cost_hour", Type: "number", Value: "0"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	saved := businessRequest[budget.Record](t, router, "POST", businessBudgets, input, 201)
 	target := budget.PriceSelection{Mode: "markup", Value: new(int64(10_000))}
 	proposal := businessRequest[budget.ProposalView](t, router, "POST", businessProposals, budget.ProposalCommand{
@@ -490,9 +503,19 @@ func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T)
 		Lines: []budget.ProposalLineInput{{BudgetLineID: saved.Items[0].ID, Description: model.Name, Price: target}},
 	}, 201)
 	request := budget.QuickSaleEstimateRequest{ModelID: model.ID, Quantity: 3, Cost: budget.QuickSaleEstimateInput{
-		Source: "model", MinutesPerUnit: 1, Target: &target,
+		Source: "model", MinutesPerUnit: 1, LaborPerUnit: 1, Target: &target,
 		FilamentMapping: map[uuid.UUID]uuid.UUID{model.MaterialRequirements[0].ID: filament.ID},
 	}}
+	if response := performRequest(t, router, "DELETE", "/app-config/labor_cost_hour", nil); response.Code != 204 {
+		t.Fatal(response.Body.String())
+	}
+	missing := businessRequest[apiResponse](t, router, "POST", quickSales+"/estimate", request, 409)
+	if missing["error"].(map[string]any)["code"] != "cost_settings_unavailable" {
+		t.Fatal(missing)
+	}
+	if err := db.Create(&models.AppConfig{Key: "labor_cost_hour", Type: "number", Value: "0"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	quote := businessRequest[budget.QuickSaleEstimateResult](t, router, "POST", quickSales+"/estimate", request, 200)
 	// €14/kg × 1g yields 1.4¢ per unit, so 3 units cost 4¢ and
 	// 100% markup gives a 3¢ suggested price (2.8¢ before rounding).
@@ -522,5 +545,16 @@ func TestFractionalModelCostsAgreeAcrossBudgetProposalAndQuickSale(t *testing.T)
 	if replayed.ID != sale.ID || !reflect.DeepEqual(replayed.QuickSalePricing, sale.QuickSalePricing) ||
 		getSalesOrderDTO(t, restored, sale.ID).Profitability.RevenueCents != 15 {
 		t.Fatalf("restore changed original pricing or agreed revenue: %+v", replayed)
+	}
+}
+
+func seedKnownGlobalMachineAndWasteRates(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	for key, value := range map[string]string{
+		"electricity_cost_kwh": "0", "printer_wear_cost_hour": "0", "filament_waste_factor": "1",
+	} {
+		if err := db.Create(&models.AppConfig{Key: key, Type: "number", Value: value}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

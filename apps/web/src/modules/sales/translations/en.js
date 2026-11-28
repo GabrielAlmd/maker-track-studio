@@ -58,6 +58,7 @@ export default {
     quickSuggestion: 'Suggested price {{unit}} per unit · {{total}} total',
     quickFinalProfit: 'Estimated profit at final price {{profit}} · {{margin}} margin',
     quickSuggestedProfit: 'Estimated profit at suggested price {{profit}} · {{margin}} margin',
+    quickMissingCostSettings: 'Set the applicable rates in workspace settings, select a configured printer, or enter a manual cost.',
     quickMissingCost: 'The selected filaments could not be priced. Check the choices and catalogue prices, or enter a manual cost.',
     quickMissingBreakdown: 'Add material requirements to this model or enter a manual cost.',
     quickLegacyFilament: 'Filament for the full weight',

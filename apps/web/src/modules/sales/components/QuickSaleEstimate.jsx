@@ -146,7 +146,12 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     } catch (failure) {
       if (request === attempt.current) {
         const code = failure?.response?.data?.error?.code;
-        setError(code === 'cost_unavailable' ? 'quickMissingCost' : code === 'stock_unavailable' ? 'quickStockChanged' : 'quickEstimateError');
+        const errorsByCode = {
+          cost_unavailable: 'quickMissingCost',
+          cost_settings_unavailable: 'quickMissingCostSettings',
+          stock_unavailable: 'quickStockChanged',
+        };
+        setError(errorsByCode[code] ?? 'quickEstimateError');
       }
     } finally {
       if (request === attempt.current) setBusy(false);

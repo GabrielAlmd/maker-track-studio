@@ -68,6 +68,7 @@ func TestEstimateRejectsInvalidAndOverflowButRetainsKnownZero(t *testing.T) {
 		t.Fatal("non-finite rate accepted")
 	}
 	delete(config, "labor_cost_hour")
+	input.LaborHours = 1
 	if _, err := Estimate(input, 1); err == nil {
 		t.Fatal("missing labor rate accepted")
 	}
@@ -83,5 +84,18 @@ func TestLegacyEstimateReplaysUnitRounding(t *testing.T) {
 	// Each 0.4¢ component rounded to zero before line scaling.
 	if err != nil || unit.Total != 1 || total != 3 {
 		t.Fatalf("legacy unit %+v, total %d, err %v", unit, total, err)
+	}
+}
+
+func TestLegacyJobRetainsHistoricalTotalNearSafeCentLimit(t *testing.T) {
+	job, err := LegacyJob(Inputs{
+		Minutes: 60, LaborHours: 1,
+		Config:    map[string]float64{"electricity_cost_kwh": .02, "printer_wear_cost_hour": .02, "labor_cost_hour": .02, "filament_waste_factor": 1},
+		Materials: []Material{{Grams: 1000, EurosPerKg: 89_999_999_999_990}},
+	})
+	// The historical binary sum rounded below the component floors by 1¢.
+	if err != nil || job.Total != 8_999_999_999_999_005 ||
+		job.Material+job.Energy+job.Machine+job.Labor != job.Total {
+		t.Fatalf("legacy job %+v, err %v", job, err)
 	}
 }

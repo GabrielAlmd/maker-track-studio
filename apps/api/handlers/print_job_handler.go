@@ -496,7 +496,7 @@ func GetPrintJobCost(db *gorm.DB) gin.HandlerFunc {
 		machine, labor := float64(cost.Machine)/100, float64(cost.Labor)/100
 		total := float64(cost.Total) / 100
 		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", Basis: "estimate", CalculatorVersion: costing.LegacyVersion,
-			FilamentCost: &filament, ElectricityCost: &energy, WearCost: &machine, LaborCost: &labor, TotalCost: &total, TotalCents: &cost.Total})
+			FilamentCost: &filament, ElectricityCost: &energy, WearCost: &machine, LaborCost: &labor, TotalCost: &total, TotalCents: &cost.Total, ComponentsCents: &cost})
 	}
 }
 
@@ -749,6 +749,9 @@ func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) (dt
 	stats.TotalWearCost = float64(machine) / 100
 	stats.TotalLaborCost = float64(labor) / 100
 	stats.TotalCost = float64(total) / 100
+	if stats.CalculatedJobs > 0 {
+		stats.ComponentsCents = &costing.Breakdown{Material: material, Energy: energy, Machine: machine, Labor: labor, Total: total}
+	}
 	return stats, nil
 }
 

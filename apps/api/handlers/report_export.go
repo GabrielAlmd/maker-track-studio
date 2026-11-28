@@ -380,9 +380,18 @@ func exportField(value any, column string) (string, error) {
 	return "", errors.New("invalid timestamp")
 }
 
-func formatReportCents(cents int64) string {
-	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
+func formatReportHundredths(value int64) string {
+	whole, fraction := value/100, value%100
+	if fraction < 0 {
+		fraction = -fraction
+	}
+	if whole == 0 && value < 0 {
+		return fmt.Sprintf("-0.%02d", fraction)
+	}
+	return fmt.Sprintf("%d.%02d", whole, fraction)
 }
+
+const recordedMaterialRows = " AND pjf.measurement_state <> 'estimated'"
 
 func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output io.Writer, request reportRequest, eventCount int) error {
 	csvWriter := csv.NewWriter(output)
@@ -469,15 +478,20 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 				metric     string
 				value      any
 				unit, kind string
-			}{{"calculated_jobs", calculated, "jobs", "estimated"}, {"uncalculable_jobs", unavailable, "jobs", "recorded"}, {"estimated_production_cost", formatReportCents(estimated), "EUR", "estimated"}} {
+			}{{"calculated_jobs", calculated, "jobs", "estimated"}, {"uncalculable_jobs", unavailable, "jobs", "recorded"}} {
 				if err := add("print_jobs", item.metric, item.value, item.unit, item.kind); err != nil {
+					return err
+				}
+			}
+			if calculated > 0 || unavailable == 0 {
+				if err := add("print_jobs", "estimated_production_cost", formatReportHundredths(estimated), "EUR", "estimated"); err != nil {
 					return err
 				}
 			}
 		}
 	}
 	if request.categories["materials"] {
-		rows, err := db.QueryContext(ctx, "SELECT f.type, COALESCE(SUM(pjf.weight_used),0) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? AND pjf.measurement_state <> 'estimated' GROUP BY f.type ORDER BY f.type", start, end)
+		rows, err := db.QueryContext(ctx, "SELECT f.type, COALESCE(SUM(pjf.weight_used),0) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ?"+recordedMaterialRows+" GROUP BY f.type ORDER BY f.type", start, end)
 		if err != nil {
 			return err
 		}
@@ -498,7 +512,7 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			return err
 		}
 		rows.Close()
-		rows, err = db.QueryContext(ctx, "SELECT pjf.weight_used, f.avg_price FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id LEFT JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? AND pjf.measurement_state <> 'estimated'", start, end)
+		rows, err = db.QueryContext(ctx, "SELECT pjf.weight_used, f.avg_price FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id LEFT JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ?"+recordedMaterialRows, start, end)
 		if err != nil {
 			return err
 		}
@@ -526,7 +540,7 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			if !ok {
 				return costing.ErrRange
 			}
-			if err := add("materials", "estimated_consumed_material_cost_current_avg_price", formatReportCents(cents), "EUR", "estimated"); err != nil {
+			if err := add("materials", "estimated_consumed_material_cost_current_avg_price", formatReportHundredths(cents), "EUR", "estimated"); err != nil {
 				return err
 			}
 		}
@@ -587,7 +601,11 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			}
 		}
 		if revenue > 0 {
-			if err := add("sales", "completed_order_margin", strconv.FormatFloat(float64(profit)*100/float64(revenue), 'f', 2, 64), "percent", "snapshot"); err != nil {
+			margin, ok := costing.Percent(profit, revenue)
+			if !ok {
+				return costing.ErrRange
+			}
+			if err := add("sales", "completed_order_margin", formatReportHundredths(margin), "percent", "snapshot"); err != nil {
 				return err
 			}
 		}
@@ -640,7 +658,7 @@ func writeReportTrends(ctx context.Context, db *sql.DB, output io.Writer, reques
 	}
 	queries := []struct{ category, query, unit, kind string }{
 		{"print_jobs", "SELECT strftime('%Y-%m',print_date), 'job_count', COUNT(*) FROM print_jobs WHERE print_date >= ? AND print_date < ? GROUP BY 1 ORDER BY 1", "jobs", "recorded"},
-		{"materials", "SELECT strftime('%Y-%m',pj.print_date), 'consumed:'||f.type, SUM(pjf.weight_used) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ? GROUP BY 1,2 ORDER BY 1,2", "g", "recorded"},
+		{"materials", "SELECT strftime('%Y-%m',pj.print_date), 'consumed:'||f.type, SUM(pjf.weight_used) FROM print_job_filaments pjf JOIN print_jobs pj ON pj.id=pjf.print_job_id JOIN filaments f ON f.id=pjf.filament_id WHERE pj.print_date >= ? AND pj.print_date < ?" + recordedMaterialRows + " GROUP BY 1,2 ORDER BY 1,2", "g", "recorded"},
 		{"purchases", "SELECT strftime('%Y-%m',purchase_date), 'filament_expenditure', SUM(price) FROM filament_purchases WHERE purchase_date >= ? AND purchase_date < ? GROUP BY 1 ORDER BY 1", "EUR", "recorded"},
 		{"sales", "SELECT strftime('%Y-%m',o.order_date), 'completed_order_revenue', SUM((SELECT COALESCE(SUM(i.quantity*i.unit_price_cents-i.discount_cents),0) FROM sales_order_items i WHERE i.sales_order_id=o.id)) FROM sales_orders o WHERE o.order_date >= ? AND o.order_date < ? AND o.fulfilment_status='completed' GROUP BY 1 ORDER BY 1", "EUR_cents", "recorded"},
 		{"sales", "SELECT strftime('%Y-%m',order_date), 'completed_order_cost', SUM(total_cost_cents) FROM sales_orders WHERE order_date >= ? AND order_date < ? AND fulfilment_status='completed' GROUP BY 1 ORDER BY 1", "EUR_cents", "snapshot"},

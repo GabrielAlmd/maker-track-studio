@@ -3,6 +3,9 @@ package productioncost
 
 import (
 	"errors"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
@@ -11,11 +14,42 @@ import (
 )
 
 func LoadConfig(db *gorm.DB) (map[string]float64, error) {
-	var rows []models.AppConfig
-	if err := db.Find(&rows).Error; err != nil {
+	rows, err := loadConfigRows(db)
+	if err != nil {
 		return nil, err
 	}
 	return models.PrinterCostConfigFromAppConfig(rows), nil
+}
+
+func loadConfigRows(db *gorm.DB) ([]models.AppConfig, error) {
+	var rows []models.AppConfig
+	err := db.Find(&rows).Error
+	return rows, err
+}
+
+// LoadEstimateConfig preserves configured zero and missing base rates. The
+// Advanced fields have workspace defaults exposed by the settings API.
+func LoadEstimateConfig(db *gorm.DB) (map[string]float64, error) {
+	rows, err := loadConfigRows(db)
+	if err != nil {
+		return nil, err
+	}
+	template := models.PrinterCostConfigFromAppConfig(nil)
+	config := make(map[string]float64, len(template))
+	for key := range models.AdvancedConfigDefaults {
+		config[key] = template[key]
+	}
+	for _, row := range rows {
+		if _, known := template[row.Key]; !known {
+			continue
+		}
+		value, err := strconv.ParseFloat(strings.TrimSpace(row.Value), 64)
+		if err != nil || math.IsNaN(value) || value < 0 || value > 1e9 {
+			return nil, costing.ErrRates
+		}
+		config[row.Key] = value
+	}
+	return config, nil
 }
 
 // Job estimates the historical job-level projection. Printer inputs may be

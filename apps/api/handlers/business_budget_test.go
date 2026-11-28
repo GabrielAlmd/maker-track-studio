@@ -274,6 +274,7 @@ func seedLegacyExtraOnlyBudgetCosts(t *testing.T, db *gorm.DB) {
 				t.Fatal("version 1 fixture requires extras-only assumptions")
 			}
 			item.Sources.CalculatorVersion = costing.LegacyVersion
+			item.Sources.Config = models.PrinterCostConfigFromAppConfig(nil)
 			item.Estimate.LineComponents = nil
 		}
 		if err := db.Model(&record).Select("Items").Updates(&record).Error; err != nil {

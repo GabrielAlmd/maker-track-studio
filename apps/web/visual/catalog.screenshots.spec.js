@@ -417,6 +417,7 @@ const scenarios = [
       await page.route('**/api/filaments', route => route.fulfill({
         json: [filaments[0], { ...filaments[1], color: 'Midnight Blue' }],
       }));
+      let estimates = 0;
       await page.route('**/api/v2/business/quick-sales/estimate', async route => {
         expect(route.request().postDataJSON()).toMatchObject({
           model_id: 'm1', quantity: 3, cost: {
@@ -424,6 +425,10 @@ const scenarios = [
             target: { mode: 'markup', value: 4000 },
           },
         });
+        if (estimates++ === 0) {
+          await route.fulfill({ status: 409, json: { error: { code: 'cost_settings_unavailable' } } });
+          return;
+        }
         await route.fulfill({ json: { token: 'sample-model-estimate', source: 'model', unit_cost_cents: 294,
           total_cost_cents: 883, suggested_unit_price_cents: 412,
           production: { sources: { calculator_version: 2 } } } });
@@ -442,6 +447,8 @@ const scenarios = [
       await expect(page.getByText('Uses the price of the selected color for this estimate.')).toBeVisible();
       await page.getByLabel('Pricing method').selectOption('markup');
       await page.getByLabel('Target (%)').fill('40');
+      await calculate.click();
+      await expect(page.getByRole('alert')).toContainText('Set the applicable rates in workspace settings');
       await calculate.click();
       await page.getByRole('button', { name: 'Apply suggested price' }).click();
       await expect(page.getByText('Sale total €12.36', { exact: true })).toBeVisible();
