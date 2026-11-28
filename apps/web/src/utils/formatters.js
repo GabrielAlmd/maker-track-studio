@@ -60,6 +60,11 @@ export function formatCurrencyFromCents(value, { fractionDigits = 2, fallback = 
   return formatCurrency(cents / 100, { fractionDigits, fallback });
 }
 
+export function formatProductionCost(cents, euros) {
+  const options = { fallback: VALUE_FALLBACKS.notCalculated };
+  return cents == null ? formatCurrency(euros, options) : formatCurrencyFromCents(cents, options);
+}
+
 export function formatWeight(value, { fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
   const grams = toFiniteNumber(value);
   if (grams === null) return fallback;

@@ -87,6 +87,7 @@ func TestBusinessAttachmentsRoundTripRejectCorruptionAndRollback(t *testing.T) {
 	name := "Ordem de produção.pdf"
 	op := uuid.New()
 	uploadOrderFile(t, router, base, name, op, data, 409)
+	seedLegacyExtraOnlyBudgetCosts(t, db)
 	legacyBackup := performRequest(t, router, "GET", "/desktop-data/export", nil)
 	if legacyBackup.Code != 200 {
 		t.Fatal(legacyBackup.Body.String())

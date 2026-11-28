@@ -10,6 +10,7 @@ import { getModel } from '../../../services/modelService';
 import { getPrinters } from '../../../services/printerService';
 import { formatCurrencyFromCents, formatPercentage } from '../../../utils/formatters';
 import { saveRecord } from '../services/businessService';
+import { percentFromCents } from '../utils/salesPricing';
 import { parseHundredths } from '../utils/moneyInput';
 import { numberField } from '../utils/businessValidation';
 import { EntityField, Field } from './BusinessFields';
@@ -145,7 +146,12 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     } catch (failure) {
       if (request === attempt.current) {
         const code = failure?.response?.data?.error?.code;
-        setError(code === 'cost_unavailable' ? 'quickMissingCost' : code === 'stock_unavailable' ? 'quickStockChanged' : 'quickEstimateError');
+        const errorsByCode = {
+          cost_unavailable: 'quickMissingCost',
+          cost_settings_unavailable: 'quickMissingCostSettings',
+          stock_unavailable: 'quickStockChanged',
+        };
+        setError(errorsByCode[code] ?? 'quickEstimateError');
       }
     } finally {
       if (request === attempt.current) setBusy(false);
@@ -178,7 +184,7 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     {error && <p role="alert" className="page-form-error">{t(`business.${error}`)}</p>}
     {busy && <p role="status" className="text-sm">{t('business.quickLoadingCost')}</p>}
     {pricing && <div className="space-y-2 text-sm" aria-live="polite">
-      <p>{t('business.quickCostSummary', {
+      <p>{t(pricing.production?.sources?.calculator_version === 2 ? 'business.quickRoundedCostSummary' : 'business.quickCostSummary', {
         unit: formatCurrencyFromCents(pricing.unit_cost_cents), total: formatCurrencyFromCents(pricing.total_cost_cents),
       })}</p>
       {suggested != null && <div className="flex flex-wrap items-center gap-2">
@@ -190,7 +196,7 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
         </button>
       </div>}
       {profit != null && <p>{t(finalTotal ? 'business.quickFinalProfit' : 'business.quickSuggestedProfit', {
-        profit: formatCurrencyFromCents(profit), margin: formatPercentage(100 * profit / revenue, { fractionDigits: 2 }),
+        profit: formatCurrencyFromCents(profit), margin: formatPercentage(percentFromCents(profit, revenue), { fractionDigits: 2 }),
       })}</p>}
     </div>}
   </fieldset>;

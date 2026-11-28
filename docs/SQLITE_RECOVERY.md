@@ -135,8 +135,15 @@ plan and test restores before a workspace exceeds those limits.
 
 ## Compatibility and upgrade procedure
 
-Current desktop and self-hosted builds share backup schema version 23 and ZIP
-format version 1. Schema 23 adds four optional filament and purchase fields.
+Current desktop and self-hosted builds share backup schema version 24 and ZIP
+format version 1. Schema 24 (Sales module version 10) adds calculator version 2
+and line breakdowns within existing Budget and model-based Quick Sale JSON.
+Restore replays each estimate using its recorded version and rejects version 2
+estimates declared as an earlier archive. Upgrade leaves existing revisions
+and completed Sales snapshots as written. No SQLite column changes are needed
+for version 2. Older binaries require the pre-upgrade ZIP for rollback.
+
+Schema 23 adds four optional filament and purchase fields.
 Startup adds empty columns to existing databases and keeps record IDs, prices,
 quantities and inventory movements. Version 22 and earlier archives restore
 without requiring these columns. Use a pre-upgrade ZIP with its compatible build

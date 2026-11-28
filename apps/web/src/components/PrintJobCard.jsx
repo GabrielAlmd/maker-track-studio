@@ -5,7 +5,7 @@ import { getPrintJobCost } from '../services/printJobService';
 import { printJobCardContributions } from '../modules';
 import { useFeatures } from '../contexts/featureState';
 import { filamentName, modelName } from './printJobDisplay';
-import { VALUE_FALLBACKS, formatCurrency, formatDate, formatDuration, formatNumber, formatWeight, toFiniteNumber } from '../utils/formatters';
+import { VALUE_FALLBACKS, formatProductionCost, formatDate, formatDuration, formatNumber, formatWeight, toFiniteNumber } from '../utils/formatters';
 import { useTranslation } from 'react-i18next';
 
 function CostBreakdown({ jobId }) {
@@ -20,11 +20,11 @@ function CostBreakdown({ jobId }) {
       <h3 className="text-sm font-semibold ui-text-primary mb-3">{t('dashboard.costBreakdown')}</h3>
       <dl className="space-y-2 text-sm">
         {[
-          [t('dashboard.filament'), cost.filament_cost], [t('dashboard.electricity'), cost.electricity_cost],
-          [t('dashboard.machineWear'), cost.wear_cost], [t('dashboard.labor'), cost.labor_cost], [t('printJobCard.total'), cost.total_cost],
-        ].map(([label, value]) => (
+          [t('dashboard.filament'), cost.components_cents?.material_cents, cost.filament_cost], [t('dashboard.electricity'), cost.components_cents?.energy_cents, cost.electricity_cost],
+          [t('dashboard.machineWear'), cost.components_cents?.wear_cents, cost.wear_cost], [t('dashboard.labor'), cost.components_cents?.labor_cents, cost.labor_cost], [t('printJobCard.total'), cost.components_cents?.total_cents, cost.total_cost],
+        ].map(([label, cents, euros]) => (
           <div key={label} className={`flex justify-between gap-4 ${label === t('printJobCard.total') ? 'border-t ui-border-subtle pt-2 font-semibold' : 'ui-text-secondary'}`}>
-            <dt>{label}</dt><dd className="tabular-nums">{formatCurrency(value, { fallback: VALUE_FALLBACKS.notCalculated })}</dd>
+            <dt>{label}</dt><dd className="tabular-nums">{formatProductionCost(cents, euros)}</dd>
           </div>
         ))}
       </dl>
@@ -65,7 +65,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
             [t('models.printTime'), formatDuration(job.print_time_minutes)],
             [t('printJobCard.materialUsed'), materials.length ? formatWeight(weight) : VALUE_FALLBACKS.notRecorded],
             [t('dashboard.labor'), `${formatNumber(job.labor_hours, { minimumFractionDigits: 1, maximumFractionDigits: 1, fallback: VALUE_FALLBACKS.notRecorded })} h`],
-            [t('dashboard.estimatedCostHeading'), formatCurrency(job.estimated_cost, { fallback: VALUE_FALLBACKS.notCalculated })],
+            [t('dashboard.estimatedCostHeading'), formatProductionCost(job.cost?.total_cents, job.estimated_cost)],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium ui-text-muted">{label}</dt>

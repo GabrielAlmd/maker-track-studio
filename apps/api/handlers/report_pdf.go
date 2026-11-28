@@ -13,13 +13,13 @@ import (
 	"image/draw"
 	"image/png"
 	"io"
-	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/pdfassets"
 	"github.com/signintech/gopdf"
 	"gorm.io/driver/sqlite"
@@ -433,6 +433,7 @@ func pdfMetric(lang, metric string, printerNames map[string]string) string {
 		"completed_orders": {"Completed orders", "Encomendas concluídas"}, "completed_order_revenue": {"Revenue from completed orders", "Receita de encomendas concluídas"},
 		"completed_order_cost": {"Cost of completed orders", "Custo das encomendas concluídas"}, "completed_order_profit": {"Profit from completed orders", "Lucro das encomendas concluídas"},
 		"completed_order_margin": {"Margin on completed orders", "Margem das encomendas concluídas"}, "recent_event_count": {"Recent application events", "Eventos recentes da aplicação"},
+		"unvalued_material_rows":                             {"Material rows without valuation", "Registos de material sem valorização"},
 		"estimated_consumed_material_cost_current_avg_price": {"Estimated consumed material cost (current average price)", "Custo estimado do material consumido (preço médio atual)"},
 	}
 	if strings.HasPrefix(metric, "consumed:") {
@@ -488,11 +489,11 @@ func pdfValue(value, unit, lang string) string {
 	switch unit {
 	case "EUR_cents":
 		if cents, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return formatPDFMoney(float64(cents)/100, lang)
+			return formatPDFMoney(formatReportHundredths(cents), lang)
 		}
 	case "EUR":
-		if amount, err := strconv.ParseFloat(value, 64); err == nil {
-			return formatPDFMoney(amount, lang)
+		if cents, valid := costing.ParseEuroCents(value); valid {
+			return formatPDFMoney(formatReportHundredths(cents), lang)
 		}
 	case "percent":
 		if lang == "pt-PT" {
@@ -517,21 +518,12 @@ func absInt64(v int64) int64 {
 	return v
 }
 
-func formatPDFMoney(value float64, lang string) string {
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return "—"
-	}
-	value = math.Round(value*100) / 100
-	formatted := fmt.Sprintf("%.2f", math.Abs(value))
+func formatPDFMoney(formatted, lang string) string {
 	if lang == "pt-PT" {
-		formatted = strings.ReplaceAll(formatted, ".", ",")
-		if value < 0 {
-			return "-" + formatted + " €"
-		}
-		return formatted + " €"
+		return localizedDecimal(formatted, lang) + " €"
 	}
-	if value < 0 {
-		return "-€" + formatted
+	if amount, negative := strings.CutPrefix(formatted, "-"); negative {
+		return "-€" + amount
 	}
 	return "€" + formatted
 }

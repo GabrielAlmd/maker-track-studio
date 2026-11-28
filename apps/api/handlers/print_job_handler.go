@@ -2,17 +2,18 @@ package handlers
 
 import (
 	"errors"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"math"
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 )
 
 type PrintJobInput struct {
@@ -207,7 +208,7 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
@@ -248,7 +249,7 @@ func GetPrintJob(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
@@ -481,131 +482,31 @@ func GetPrintJobCost(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
 		}
-		costState := calculatePrintJobCostState(pj, cfg)
-		if costState.State != "calculated" {
-			c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: costState.State, Reason: costState.Reason})
+		cost, err := productioncost.Job(pj, cfg)
+		if err != nil {
+			c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "not_calculated", Reason: err.Error()})
 			return
 		}
-
-		cfg = printJobEffectiveConfig(pj, cfg)
-		// Defaults if not found
-		electricityCostKwh := cfg["electricity_cost_kwh"]
-		printerWearCostHour := cfg["printer_wear_cost_hour"]
-		laborCostHour := cfg["labor_cost_hour"]
-		filamentWasteFactor := cfg["filament_waste_factor"]
-		if filamentWasteFactor == 0 {
-			filamentWasteFactor = 1.0
-		}
-		filamentCost, electricityCost, wearCost, laborCost, totalCost := calculatePrintJobCostParts(
-			pj,
-			electricityCostKwh,
-			printerWearCostHour,
-			laborCostHour,
-			filamentWasteFactor,
-		)
-
-		filamentCost, electricityCost, wearCost, laborCost, totalCost = round2(filamentCost), round2(electricityCost), round2(wearCost), round2(laborCost), round2(totalCost)
-		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", FilamentCost: &filamentCost, ElectricityCost: &electricityCost, WearCost: &wearCost, LaborCost: &laborCost, TotalCost: &totalCost})
+		filament, energy := float64(cost.Material)/100, float64(cost.Energy)/100
+		machine, labor := float64(cost.Machine)/100, float64(cost.Labor)/100
+		total := float64(cost.Total) / 100
+		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", Basis: "estimate", CalculatorVersion: costing.LegacyVersion,
+			FilamentCost: &filament, ElectricityCost: &energy, WearCost: &machine, LaborCost: &labor, TotalCost: &total, TotalCents: &cost.Total, ComponentsCents: &cost})
 	}
-}
-
-func loadCostConfig(db *gorm.DB) (map[string]float64, error) {
-	cfg, err := loadRawCostConfig(db)
-	if err != nil {
-		return nil, err
-	}
-	return normalizeCostConfig(cfg), nil
-}
-
-// LoadProductionCostConfig exposes the production cost inputs to installed modules.
-func LoadProductionCostConfig(db *gorm.DB) (map[string]float64, error) {
-	return loadCostConfig(db)
-}
-
-func loadRawCostConfig(db *gorm.DB) (map[string]float64, error) {
-	var configRows []models.AppConfig
-	if err := db.Find(&configRows).Error; err != nil {
-		return nil, err
-	}
-	return models.PrinterCostConfigFromAppConfig(configRows), nil
-}
-
-// Work on a copy; neither persisted tariff nor captured inputs are mutated.
-func normalizeCostConfig(raw map[string]float64) map[string]float64 {
-	cfg := make(map[string]float64, len(raw))
-	for key, value := range raw {
-		cfg[key] = value
-	}
-	if cfg["filament_waste_factor"] == 0 {
-		cfg["filament_waste_factor"] = 1
-	}
-	// Normalize to effective hourly rates once for every cost consumer.
-	// The persisted kWh tariff and manual wear rate are never changed here.
-	if cfg["machine_cost_mode"] == 1 {
-		years, uptime := cfg["printer_lifetime_years"], cfg["printer_uptime_percent"]
-		if years < 0.001 {
-			years = 3
-		}
-		if uptime < 0.001 || uptime > 100 {
-			uptime = 50
-		}
-		buffer := cfg["printer_buffer_factor"]
-		if buffer < 1 {
-			buffer = 1.3
-		}
-		lifetime := cfg["printer_purchase_cost"] + cfg["printer_upfront_cost"] + cfg["printer_annual_maintenance"]*years
-		cfg["printer_wear_cost_hour"] = lifetime / (8760 * uptime / 100 * years) * buffer
-		cfg["electricity_cost_kwh"] *= cfg["printer_power_watts"] / 1000 * buffer
-	}
-	return cfg
-}
-
-func calculatePrintJobTotalCost(pj models.PrintJob, cfg map[string]float64) float64 {
-	_, _, _, _, total := calculatePrintJobCostParts(
-		pj,
-		cfg["electricity_cost_kwh"],
-		cfg["printer_wear_cost_hour"],
-		cfg["labor_cost_hour"],
-		cfg["filament_waste_factor"],
-	)
-	rounded := round2(total)
-	return rounded
 }
 
 func calculatePrintJobCostState(pj models.PrintJob, cfg map[string]float64) dto.PrintJobCostStateDTO {
-	// A nil snapshot identifies a legacy job. Those rows remain calculable
-	// from AppConfig; modern jobs must keep using their captured snapshot.
-	if pj.PrinterCost != nil && models.ValidatePrinterCostSnapshot(pj.PrinterCost) != nil {
-		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "Printer cost snapshot is unavailable or invalid"}
+	cost, err := productioncost.Job(pj, cfg)
+	if err != nil {
+		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: err.Error()}
 	}
-	if pj.PrintTimeMinutes == nil && (pj.Model == nil || pj.Model.ID == uuid.Nil || pj.Model.PrintTime <= 0) {
-		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "Print time is not available"}
-	}
-	for _, usage := range pj.Filaments {
-		if usage.Filament.ID == uuid.Nil {
-			return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "A referenced filament is unavailable"}
-		}
-	}
-	total := calculatePrintJobTotalCost(pj, cfg)
-	return dto.PrintJobCostStateDTO{State: "calculated", Total: &total}
-}
-
-// CalculateProductionPrintJobCostState uses the same cost rules as the core API.
-func CalculateProductionPrintJobCostState(pj models.PrintJob, cfg map[string]float64) dto.PrintJobCostStateDTO {
-	return calculatePrintJobCostState(pj, cfg)
-}
-
-// ProductionCostParts returns the unrounded components used by the core
-// calculator. Callers supply a validated snapshot or the loaded app config.
-func ProductionCostParts(pj models.PrintJob, cfg map[string]float64) (material, energy, wear, labor float64) {
-	material, energy, wear, labor, _ = calculatePrintJobCostParts(pj, cfg["electricity_cost_kwh"],
-		cfg["printer_wear_cost_hour"], cfg["labor_cost_hour"], cfg["filament_waste_factor"])
-	return
+	total := float64(cost.Total) / 100
+	return dto.PrintJobCostStateDTO{State: "calculated", Basis: "estimate", CalculatorVersion: costing.LegacyVersion, Total: &total, TotalCents: &cost.Total}
 }
 
 func modelIDExists(db *gorm.DB, id *uuid.UUID) bool {
@@ -614,45 +515,6 @@ func modelIDExists(db *gorm.DB, id *uuid.UUID) bool {
 	}
 	var count int64
 	return db.Model(&models.Model{}).Where("id = ?", *id).Count(&count).Error == nil && count == 1
-}
-
-func calculatePrintJobCostParts(
-	pj models.PrintJob,
-	electricityCostKwh float64,
-	printerWearCostHour float64,
-	laborCostHour float64,
-	filamentWasteFactor float64,
-) (float64, float64, float64, float64, float64) {
-	if pj.PrinterCost != nil {
-		cfg := normalizeCostConfig(pj.PrinterCost.Config)
-		electricityCostKwh = cfg["electricity_cost_kwh"]
-		printerWearCostHour = cfg["printer_wear_cost_hour"]
-		laborCostHour = cfg["labor_cost_hour"]
-		filamentWasteFactor = cfg["filament_waste_factor"]
-	}
-	var filamentCost float64
-	for _, pjf := range pj.Filaments {
-		costGrams := pjf.WeightUsed * filamentWasteFactor
-		if pjf.WasteWeightG != nil {
-			costGrams = (pjf.WeightUsed-*pjf.WasteWeightG)*filamentWasteFactor + *pjf.WasteWeightG
-		}
-		filamentCost += (costGrams / 1000.0) * pjf.Filament.AvgPrice
-	}
-
-	var printTimeMinutes int
-	if pj.PrintTimeMinutes != nil {
-		printTimeMinutes = *pj.PrintTimeMinutes
-	} else if pj.Model != nil {
-		printTimeMinutes = pj.Model.PrintTime
-	}
-	printTimeHours := float64(printTimeMinutes) / 60.0
-
-	electricityCost := printTimeHours * electricityCostKwh
-	wearCost := printTimeHours * printerWearCostHour
-	laborCost := float64(pj.LaborHours) * laborCostHour
-	totalCost := filamentCost + electricityCost + wearCost + laborCost
-
-	return filamentCost, electricityCost, wearCost, laborCost, totalCost
 }
 
 func round2(v float64) float64 {
@@ -674,13 +536,17 @@ func GetPrintJobStats(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
 		}
 
-		stats := buildPrintJobStats(printJobs, cfg)
+		stats, err := buildPrintJobStats(printJobs, cfg)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Print Job cost totals exceed the supported range"})
+			return
+		}
 		c.JSON(200, stats)
 	}
 }
@@ -716,7 +582,7 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
@@ -728,7 +594,11 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		costStats := buildPrintJobStats(allPrintJobs, cfg)
+		costStats, err := buildPrintJobStats(allPrintJobs, cfg)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Print Job cost totals exceed the supported range"})
+			return
+		}
 		expenses, err := buildDashboardExpenses(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve dashboard expenses"})
@@ -844,17 +714,9 @@ func printJobPrinterName(job models.PrintJob) string {
 	}
 	return name
 }
-func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) dto.PrintJobStatsDTO {
-	electricityCostKwh := cfg["electricity_cost_kwh"]
-	printerWearCostHour := cfg["printer_wear_cost_hour"]
-	laborCostHour := cfg["labor_cost_hour"]
-	filamentWasteFactor := cfg["filament_waste_factor"]
-	if filamentWasteFactor == 0 {
-		filamentWasteFactor = 1.0
-	}
-
-	var stats dto.PrintJobStatsDTO
-	stats.TotalJobs = len(printJobs)
+func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) (dto.PrintJobStatsDTO, error) {
+	stats := dto.PrintJobStatsDTO{TotalJobs: len(printJobs)}
+	var material, energy, machine, labor, total int64
 
 	for _, pj := range printJobs {
 		stats.TotalUnitsPrinted += pj.UnitsPrinted
@@ -865,36 +727,32 @@ func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) dto
 			}
 		}
 
-		costState := calculatePrintJobCostState(pj, cfg)
-		if costState.State != "calculated" {
+		cost, err := productioncost.Job(pj, cfg)
+		if err != nil {
 			continue
 		}
+		if cost.Total > costing.MaxCents-total {
+			return dto.PrintJobStatsDTO{}, costing.ErrRange
+		}
 		stats.CalculatedJobs++
-		filamentCost, electricityCost, wearCost, laborCost, _ := calculatePrintJobCostParts(
-			pj,
-			electricityCostKwh,
-			printerWearCostHour,
-			laborCostHour,
-			filamentWasteFactor,
-		)
-
-		stats.TotalFilamentCost += filamentCost
-		stats.TotalElectricityCost += electricityCost
-		stats.TotalWearCost += wearCost
-		stats.TotalLaborCost += laborCost
+		material += cost.Material
+		energy += cost.Energy
+		machine += cost.Machine
+		labor += cost.Labor
+		total += cost.Total
 	}
-
-	stats.TotalCost = stats.TotalFilamentCost + stats.TotalElectricityCost + stats.TotalWearCost + stats.TotalLaborCost
 
 	stats.TotalLaborHours = round2(stats.TotalLaborHours)
 	stats.TotalFilamentWeightG = round2(stats.TotalFilamentWeightG)
-	stats.TotalFilamentCost = round2(stats.TotalFilamentCost)
-	stats.TotalElectricityCost = round2(stats.TotalElectricityCost)
-	stats.TotalWearCost = round2(stats.TotalWearCost)
-	stats.TotalLaborCost = round2(stats.TotalLaborCost)
-	stats.TotalCost = round2(stats.TotalCost)
-
-	return stats
+	stats.TotalFilamentCost = float64(material) / 100
+	stats.TotalElectricityCost = float64(energy) / 100
+	stats.TotalWearCost = float64(machine) / 100
+	stats.TotalLaborCost = float64(labor) / 100
+	stats.TotalCost = float64(total) / 100
+	if stats.CalculatedJobs > 0 {
+		stats.ComponentsCents = &costing.Breakdown{Material: material, Energy: energy, Machine: machine, Labor: labor, Total: total}
+	}
+	return stats, nil
 }
 
 func syncLegacyProductionJob(tx *gorm.DB, id uuid.UUID) error {

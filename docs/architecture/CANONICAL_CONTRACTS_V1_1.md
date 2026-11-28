@@ -285,3 +285,38 @@ qualifies packaged Desktop and Self-Hosted.
 
 These implementation choices must be resolved in their owning issues before
 enabling the relevant behavior. They need no speculative schema change here.
+
+## ARC-03 implementation and version map
+
+`apps/api/internal/costing` owns pure arithmetic, with adapters for sources
+and result states in Production and Business. Calculator versions describe
+arithmetic and its persisted inputs. The printer configuration snapshot has
+its own version independently of a commercial estimate.
+
+| Consumer | Basis and rounding |
+| --- | --- |
+| Print Job detail, lists, Dashboard, Reports and legacy live Sales | The version 1 job projection remains an estimate, including when it uses measured grams, because material valuation can use current catalogue prices. It retains its historical formula and rounds the job total to cents once. Display components reconcile by largest remainder in the contract order. At the high end of legacy floating-point amounts, a total below the component floors deducts cents from the smallest remainder first and reverses ties. Aggregates sum rounded job cents and report coverage. The UI and PDF format exact cents. Legacy Sales divides that job cost per existing allocation and rounds each share independently. |
+| Existing budgets, proposals and model-based Quick Sale snapshots | Version 1 replays historical floating arithmetic, rounds components per unit and then scales by quantity. Global version 1 sources store already-normalized hourly rates. Selected-printer sources store raw profile settings. Proposal prices and Quick Sale tokens replay from the original unit cents. Completed Sales reads its frozen cents and margin. |
+| New and recaptured budgets, proposals based on them and model-based Quick Sale | Version 2 stores raw cost configuration for both global and selected-printer estimates. The underlying JSON inputs round-trip their source precision and the calculator normalizes them to decimal before arithmetic. It rounds once at line total, reconciles line components and uses exact unit cost for suggested pricing. The independently rounded unit display is for review. |
+| Period report material valuation | Subtotal of recorded grams at current catalogue averages, excluding estimated material rows. It rounds once per period and reports unvalued rows separately. It uses no financial waste factor. |
+| Verified actual run profitability and weighted commercial references | These are unavailable through ARC-03. #75 owns the captured machine and rate evidence, eligibility, and attribution. Neither a job estimate nor a stock lot implies actual or reference cost. |
+
+The original ad-hoc Budget contract permits omitted unit assumptions to
+represent no added costs. Explicit zeros in time, labor, tariffs or extras
+remain known on the estimate basis. A nonzero duration, labor or material
+input requires its applicable rate or waste factor. Workspace settings use
+the documented Advanced defaults. Unset base rates used by a version 2
+estimate must be configured or supplied by a printer profile. Positive
+material usage requires a priced source. Missing job time or broken source
+references make the cost unavailable. Version 2 keeps the positive-cost guard for automated prices
+and requires a positive result after rounding. Manual selling prices are
+separate. Proposal discounts apply to discounted line bases and reconcile by
+stable line ID. Margin and markup use net revenue and cost, respectively,
+with signed ties rounded away from zero. Quick Sale uses backend prices and
+costs, and derives its live estimated margin from the entered final price
+using the same basis-point rounding. The legacy Sales entry widget still
+labels its local markup as a suggestion.
+
+Existing SQLite tables and IDs remain compatible with older archives.
+Version 2 snapshots are gated by archive schema 24 and Sales module version
+10. Readers replay both versions without rewriting confirmed terms.

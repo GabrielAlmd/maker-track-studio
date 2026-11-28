@@ -417,19 +417,26 @@ const scenarios = [
       await page.route('**/api/filaments', route => route.fulfill({
         json: [filaments[0], { ...filaments[1], color: 'Midnight Blue' }],
       }));
+      let estimates = 0;
       await page.route('**/api/v2/business/quick-sales/estimate', async route => {
         expect(route.request().postDataJSON()).toMatchObject({
-          model_id: 'm1', quantity: 1, cost: {
+          model_id: 'm1', quantity: 3, cost: {
             source: 'model', minutes_per_unit: 245, filament_mapping: { req1: 'f1', req2: 'f2' }, allow_color_substitution: true,
             target: { mode: 'markup', value: 4000 },
           },
         });
+        if (estimates++ === 0) {
+          await route.fulfill({ status: 409, json: { error: { code: 'cost_settings_unavailable' } } });
+          return;
+        }
         await route.fulfill({ json: { token: 'sample-model-estimate', source: 'model', unit_cost_cents: 294,
-          total_cost_cents: 294, suggested_unit_price_cents: 412 } });
+          total_cost_cents: 883, suggested_unit_price_cents: 412,
+          production: { sources: { calculator_version: 2 } } } });
       });
       await page.getByLabel('Sale reference').fill('Workshop enclosure');
       await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
       await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('3');
       await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
       await expect(page.getByText(/saved print time of 245 min per unit/)).toBeVisible();
       await expect(page.getByLabel('Print minutes per unit')).toBeHidden();
@@ -441,8 +448,12 @@ const scenarios = [
       await page.getByLabel('Pricing method').selectOption('markup');
       await page.getByLabel('Target (%)').fill('40');
       await calculate.click();
+      await expect(page.getByRole('alert')).toContainText('Set the applicable rates in workspace settings');
+      await calculate.click();
       await page.getByRole('button', { name: 'Apply suggested price' }).click();
-      await expect(page.getByText('Sale total €4.12', { exact: true })).toBeVisible();
+      await expect(page.getByText('Sale total €12.36', { exact: true })).toBeVisible();
+      await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
+      await expect(page.getByText('Error: Error 409')).toHaveCount(0);
     },
   },
   {

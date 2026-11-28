@@ -1,6 +1,9 @@
 package desktopruntime
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -8,6 +11,8 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/routes"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
@@ -319,5 +324,52 @@ func TestSalesModuleMigrationPreservesCompletedSnapshot(t *testing.T) {
 		saved.NetProfitCents == nil || *saved.NetProfitCents != netProfit ||
 		saved.MarginBasisPoints == nil || *saved.MarginBasisPoints != margin {
 		t.Fatalf("completed snapshot changed during module migration: %#v", saved)
+	}
+}
+
+func TestVersionTwoBudgetCostSurvivesWorkspaceRestart(t *testing.T) {
+	t.Setenv("SQLITE_PATH", filepath.Join(t.TempDir(), "estimate.db"))
+	db, err := initSQLiteDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	routes.RegisterRoutes(router, db)
+	payload := []byte(`{"operation_id":"8ebfb93b-a478-4434-8315-f20443ce1ede","title":"Restart fixture","items":[{"name":"Three pieces","quantity":3,"assumptions":{"print_time_minutes":1}}]}`)
+	request := httptest.NewRequest("POST", "/v2/business/budgets", bytes.NewReader(payload))
+	request.Header.Set("Content-Type", "application/json")
+	created := httptest.NewRecorder()
+	router.ServeHTTP(created, request)
+	var stored budget.Record
+	if err := json.Unmarshal(created.Body.Bytes(), &stored); err != nil || created.Code != 201 {
+		t.Fatalf("estimate %d: %s (%v)", created.Code, created.Body, err)
+	}
+	// At €0.28 per hour, three minutes cost €0.014 and round to 1¢.
+	if len(stored.Items) != 1 || stored.EstimatedCostCents != 1 || stored.Items[0].Estimate.UnitCents != 0 ||
+		stored.Items[0].Sources.CalculatorVersion != 2 {
+		t.Fatalf("unexpected estimate: %+v", stored)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := initSQLiteDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := reopened.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	router = gin.New()
+	routes.RegisterRoutes(router, reopened)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/v2/business/budgets/"+stored.ID.String(), nil))
+	if response.Code != 200 || !bytes.Equal(response.Body.Bytes(), created.Body.Bytes()) {
+		t.Fatalf("reopened estimate %d changed: %s", response.Code, response.Body)
 	}
 }

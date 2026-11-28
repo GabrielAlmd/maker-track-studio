@@ -4,6 +4,7 @@ package budget
 import (
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -63,14 +64,15 @@ type ItemInput struct {
 }
 
 type Estimate struct {
-	MaterialCents    int64 `json:"material_cents"`
-	EnergyCents      int64 `json:"energy_cents"`
-	WearCents        int64 `json:"wear_cents"`
-	LaborCents       int64 `json:"labor_cents"`
-	PostProcessCents int64 `json:"post_process_cents"`
-	OtherCents       int64 `json:"other_cents"`
-	UnitCents        int64 `json:"unit_cents"`
-	TotalCents       int64 `json:"total_cents"`
+	LineComponents   *costing.Breakdown `json:"line_components,omitempty"`
+	MaterialCents    int64              `json:"material_cents"`
+	EnergyCents      int64              `json:"energy_cents"`
+	WearCents        int64              `json:"wear_cents"`
+	LaborCents       int64              `json:"labor_cents"`
+	PostProcessCents int64              `json:"post_process_cents"`
+	OtherCents       int64              `json:"other_cents"`
+	UnitCents        int64              `json:"unit_cents"`
+	TotalCents       int64              `json:"total_cents"`
 }
 
 type MaterialSource struct {

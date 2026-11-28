@@ -40,7 +40,10 @@ is. Older models marked multicolor still need a structured material breakdown
 or manual cost. Choose **Manual cost** when no priced filament is available,
 or to account for batch economics or additional expenses.
 
-The estimate multiplies the rounded unit cost by quantity.
+New model estimates round once after applying quantity to the unrounded cost.
+The unit display is rounded separately. The total in the preview and saved
+estimate comes from the API. Manual unit costs are already in exact cents,
+so their total is unit cents multiplied by quantity.
 
 Current finished stock lots provide verified accepted quantities. The production
 records lack an immutable total cost attributed to each lot. Live filament
@@ -87,8 +90,10 @@ and a `cost` object. Provide one of:
 
 An optional `cost.target` object contains `mode` (`margin` or `markup`)
 and nonnegative basis-point `value` (4000 represents 40%). Margin must be
-less than 10000. Calculated costs and suggestions must be positive and their
-line totals must fit within the JavaScript safe integer range. A stock estimate
+less than 10000. Automatic suggestions require a positive cost and positive rounded price.
+A model estimate can round to zero and still be saved in **Cost only** mode.
+Costs and suggested-price totals must fit within the JavaScript safe integer
+range. A stock estimate
 also checks that the specified lot can still cover the sale.
 
 `POST /v2/business/quick-sales` accepts `operation_id`, an optional

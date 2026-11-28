@@ -86,10 +86,19 @@ A line optionally accepts `model_id` and its assumptions optionally accept
 whole units from 1 to 1,000,000, with at most 100 lines. Cost amounts are EUR
 cents and limited to JSON-safe integers. The shared production calculator
 computes the material, energy, wear and labor components from the captured
-inputs. The budget rounds each component to cents per unit, sums the
-components and the two manual cost categories, multiplies by the line
-quantity, and sums line totals. This makes displayed components, unit costs
-and totals reconcile exactly.
+inputs. For newly captured estimates (calculator version 2), the API scales
+exact per-unit costs by the quoted quantity and rounds each line once, with
+half cents rounded up. The optional `line_components` field distributes the
+line's residual cents by largest fractional remainder and sums to the line
+total. The pre-existing unit fields display a rounded single-unit estimate.
+Their product with quantity can differ from the authoritative line total.
+Proposals price margin or markup from the unrounded unit basis, then round
+the selling unit price once. A known zero cost permits a manual price.
+To use an automatic suggestion, the cost and rounded price must be positive.
+
+Version 1 retains rounding each component to cents per unit and multiplying
+that unit total by quantity. Unchanged assumptions retain their captured
+version and sources, including during a quantity-only edit.
 
 ## Upgrade and recovery
 

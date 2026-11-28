@@ -52,3 +52,9 @@ The full CSV archive appends `product_url` to `filaments.csv` and
 `supplier`, `supplier_reference` and `purchase_url` to
 `filament_purchases.csv`. Other columns keep their existing positions. Supplier
 text uses the same spreadsheet formula escaping as other exported text.
+
+Production estimate totals sum the official rounded job costs. Coverage is
+shown by the counts of jobs with and without a calculable estimate. The
+separate current-average material valuation includes recorded grams and
+excludes planned measurements. If some recorded materials lack a price, the
+summary reports the count of unvalued rows alongside the available subtotal.

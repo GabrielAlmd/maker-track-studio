@@ -4,8 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
-	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
-	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"io"
 	"net/http"
 	"strings"
@@ -14,6 +12,8 @@ import (
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -90,8 +90,8 @@ func TestSalesBackupSchemaAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(files["manifest.json"], &manifest); err != nil {
 		t.Fatal(err)
 	}
-	if manifest["schema_version"] != float64(23) {
-		t.Fatalf("expected backup schema 23, got %#v", manifest["schema_version"])
+	if manifest["schema_version"] != float64(24) {
+		t.Fatalf("expected backup schema 24, got %#v", manifest["schema_version"])
 	}
 
 	target, targetDB := setupDesktopTestRouter(t)

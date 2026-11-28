@@ -2,11 +2,12 @@ package budget
 
 import (
 	"bytes"
-	"math/bits"
 	"sort"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 )
 
-const basisPoints = 10_000
+const basisPoints = costing.BasisPoints
 
 type PriceSelection struct {
 	Mode  string `json:"mode"`
@@ -18,46 +19,53 @@ type Discount struct {
 	Value int64  `json:"value,omitempty"`
 }
 
-// portion returns the whole quotient and remainder without overflowing int64
-// during multiplication. A quotient above the money limit is rejected.
-func portion(amount, numerator, denominator int64) (int64, int64, bool) {
-	hi, lo := bits.Mul64(uint64(amount), uint64(numerator))
-	if hi >= uint64(denominator) {
-		return 0, 0, false
-	}
-	whole, remainder := bits.Div64(hi, lo, uint64(denominator))
-	if whole > maxSafeInteger {
-		return 0, 0, false
-	}
-	return int64(whole), int64(remainder), true
-}
-
-func roundPortion(amount, numerator, denominator int64) (int64, bool) {
-	whole, remainder, ok := portion(amount, numerator, denominator)
-	if remainder >= (denominator+1)/2 {
-		whole++
-	}
-	return whole, ok && validMoney(whole)
-}
-
-func unitPrice(cost int64, selection PriceSelection) (int64, bool) {
+func priceMultiplier(selection PriceSelection) (numerator, denominator int64, valid bool) {
 	if selection.Value == nil || !validMoney(*selection.Value) {
-		return 0, false
+		return 0, 0, false
 	}
 	value := *selection.Value
 	switch selection.Mode {
-	case "manual":
-		return value, true
 	case "markup":
-		if cost > 0 {
-			return roundPortion(cost, basisPoints+value, basisPoints)
-		}
+		return basisPoints + value, basisPoints, true
 	case "margin":
-		if cost > 0 && value < basisPoints {
-			return roundPortion(cost, basisPoints, basisPoints-value)
+		if value < basisPoints {
+			return basisPoints, basisPoints - value, true
 		}
 	}
-	return 0, false
+	return 0, 0, false
+}
+
+func unitPrice(cost int64, selection PriceSelection) (int64, bool) {
+	if selection.Mode == "manual" {
+		if selection.Value != nil && validMoney(*selection.Value) {
+			return *selection.Value, true
+		}
+		return 0, false
+	}
+	numerator, denominator, ok := priceMultiplier(selection)
+	if !ok || cost <= 0 {
+		return 0, false
+	}
+	return costing.RoundPortion(cost, numerator, denominator)
+}
+
+func estimatedUnitPrice(item Item, selection PriceSelection) (int64, bool) {
+	if selection.Mode == "manual" || item.Sources.CalculatorVersion == costing.LegacyVersion {
+		return unitPrice(item.Estimate.UnitCents, selection)
+	}
+	numerator, denominator, ok := priceMultiplier(selection)
+	if !ok {
+		return 0, false
+	}
+	input, err := costInputs(item.ItemInput, item.Sources)
+	if err != nil {
+		return 0, false
+	}
+	estimate, err := costing.Estimate(input, item.Quantity)
+	if err != nil {
+		return 0, false
+	}
+	return estimate.Price(numerator, denominator)
 }
 
 func appliedDiscount(subtotal int64, discount Discount) (int64, bool) {
@@ -68,7 +76,7 @@ func appliedDiscount(subtotal int64, discount Discount) (int64, bool) {
 		return discount.Value, discount.Value >= 0 && discount.Value <= subtotal
 	case "percent":
 		if discount.Value >= 0 && discount.Value <= basisPoints {
-			return roundPortion(subtotal, discount.Value, basisPoints)
+			return costing.RoundPortion(subtotal, discount.Value, basisPoints)
 		}
 	}
 	return 0, false
@@ -87,7 +95,7 @@ func allocateOrderDiscount(lines []ProposalLine, subtotal, discount int64) {
 	shares := make([]share, len(lines))
 	leftover := discount
 	for i, line := range lines {
-		whole, remainder, _ := portion(line.NetCents, discount, subtotal)
+		whole, remainder, _ := costing.Portion(line.NetCents, discount, subtotal)
 		lines[i].OrderDiscountCents = whole
 		leftover -= whole
 		shares[i] = share{i, remainder}
@@ -108,9 +116,10 @@ func allocateOrderDiscount(lines []ProposalLine, subtotal, discount int64) {
 }
 
 func percentOf(profit, denominator int64) *float64 {
-	if denominator == 0 {
+	points, ok := costing.Percent(profit, denominator)
+	if !ok {
 		return nil
 	}
-	value := 100 * float64(profit) / float64(denominator)
+	value := float64(points) / 100
 	return &value
 }

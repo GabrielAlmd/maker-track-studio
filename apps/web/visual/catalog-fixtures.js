@@ -21,13 +21,13 @@ export const printJobs = [
   {
     id: 'j1', printer_id: 'p1', printer_cost: { printer_name: 'A1 – Workshop' }, model_id: 'm1', model: { state: 'assigned', id: 'm1', name: 'Modular Enclosure' },
     print_date: '2026-09-17T10:00:00.000Z', units_printed: 4, labor_hours: 1.5,
-    print_time_minutes: 245, estimated_cost: 18.42,
+    print_time_minutes: 245, estimated_cost: 18.42, cost: { state: 'calculated', total: 18.42, total_cents: 1842 },
     filaments: [{ id: 'pjf1', filament_id: 'f1', weight_used: 86.4, filament: { state: 'available', id: 'f1', name: 'Bambu Lab PLA Matte Black' } }],
   },
   {
     id: 'j2', printer_id: 'p2', printer_cost: { printer_name: 'P1S – Enclosure' }, model_id: 'm3', model: { state: 'assigned', id: 'm3', name: 'Cable Clip Set' },
     print_date: '2026-09-16T14:30:00.000Z', units_printed: 12, labor_hours: 0.8,
-    print_time_minutes: 165, estimated_cost: 9.76,
+    print_time_minutes: 165, estimated_cost: 9.76, cost: { state: 'calculated', total: 9.76, total_cents: 976 },
     filaments: [{ id: 'pjf2', filament_id: 'f2', weight_used: 54.6, filament: { state: 'available', id: 'f2', name: 'Bambu Lab PETG Ocean Blue' } }],
   },
 ];
@@ -124,6 +124,7 @@ const dashboardSummary = {
     total_wear_cost: 183.75,
     total_labor_cost: 612,
     total_cost: 1320.8,
+    components_cents: { material_cents: 42865, energy_cents: 9640, wear_cents: 18375, labor_cents: 61200, total_cents: 132080 },
   },
   expenses: {
     printer_cost: 1598,
@@ -133,10 +134,7 @@ const dashboardSummary = {
     other_cost: 18,
     total_expenses: 1836.29,
   },
-  recent_print_jobs: printJobs.map((job) => ({
-    ...job,
-    cost: { state: 'calculated', total: job.estimated_cost },
-  })),
+  recent_print_jobs: printJobs,
 };
 
 const salesSummary = {
@@ -188,6 +186,7 @@ export const printers = [
 const cost = {
   state: 'calculated', filament_cost: 4.95, electricity_cost: 0.78,
   wear_cost: 1.42, labor_cost: 11.25, total_cost: 18.4,
+  components_cents: { material_cents: 495, energy_cents: 78, wear_cents: 142, labor_cents: 1125, total_cents: 1840 },
 };
 
 function page(items) {
