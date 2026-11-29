@@ -3,6 +3,7 @@ export default {
     "leave": "Leave this editor? Changes without a local draft will be lost.",
     "privacy": "Keep a draft on this device for up to 7 days? Anyone using this browser profile can access it. Keep passwords, payment details and other sensitive information out of drafts.",
     "keep": "Keep a local draft",
+    "keepHere": "Keep on this device",
     "kept": "Local draft kept on this device.",
     "found": "A local draft is available for this editor.",
     "stale": "The saved record has changed. Try merging compatible draft changes or explicitly discard the draft and use the latest record.",

@@ -89,6 +89,8 @@ it('restores only by choice after restart and clears only after a successful exp
   await user.type(screen.getByLabelText('Name'), 'first');
   expect(readDraft(key)).toBeNull();
   await user.click(await screen.findByRole('button', { name: 'Keep a local draft' }));
+  expect(readDraft(key)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Keep on this device' }));
   await screen.findByText('Local draft kept on this device.');
   expect(JSON.parse(localStorage.getItem(key))).toMatchObject({ base, values: { ...base, name: 'first' } });
   await user.type(screen.getByLabelText('Name'), ' pass');
@@ -187,6 +189,8 @@ it('checks the old commit payload before storing a newly edited draft', async ()
   await user.clear(input);
   await user.type(input, 'public-value');
   await user.click(await screen.findByRole('button', { name: 'Keep a local draft' }));
+  expect(readDraft(key)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Keep on this device' }));
   expect(await screen.findByText(/Links must be complete/)).toBeVisible();
   expect(localStorage.getItem(key)).toBeNull();
   expect(input).toHaveValue('public-value');

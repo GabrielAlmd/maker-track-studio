@@ -3,6 +3,7 @@ export default {
     "leave": "Sair deste editor? As alterações sem rascunho local serão perdidas.",
     "privacy": "Manter um rascunho neste dispositivo até 7 dias? Qualquer pessoa que use este perfil do navegador pode aceder-lhe. Evite guardar palavras-passe, dados de pagamento ou outras informações sensíveis.",
     "keep": "Manter rascunho local",
+    "keepHere": "Manter neste dispositivo",
     "kept": "Rascunho local guardado neste dispositivo.",
     "found": "Existe um rascunho local para este editor.",
     "stale": "O registo guardado foi alterado. Tente combinar as alterações compatíveis ou descarte o rascunho para usar o registo atual.",

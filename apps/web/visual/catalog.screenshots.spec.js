@@ -330,8 +330,8 @@ const scenarios = [
       const dialog = page.getByRole('dialog', { name: 'Plan production' });
       const date = dialog.locator('input[name="print_date"]');
       await date.fill('2026-09-22');
-      page.once('dialog', prompt => prompt.accept());
       await dialog.getByRole('button', { name: 'Keep a local draft' }).click();
+      await dialog.getByRole('button', { name: 'Keep on this device' }).click();
       await expect(dialog.getByText('Local draft kept on this device.')).toBeVisible();
       page.once('dialog', prompt => prompt.dismiss());
       await page.keyboard.press('Escape');

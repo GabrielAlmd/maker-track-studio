@@ -110,7 +110,6 @@ export default function useWorkflowDraft({ editor, revision = 0, base, values, r
 
   async function keep() {
     if (!persistent || !dirty || pending || busy || checking) return;
-    if (!window.confirm(t('drafts.privacy'))) return;
     setChecking(true);
     try {
       if (await context.refresh() !== context.scope) throw new Error('Draft store changed');
