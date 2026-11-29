@@ -25,7 +25,7 @@ const assumptions = {
   post_process_cents: [0, Number.MAX_SAFE_INTEGER],
   other_cents: [0, Number.MAX_SAFE_INTEGER],
 };
-const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Object.fromEntries(Object.keys(assumptions).map((key) => [key, 0])), print_time_minutes: '', printer_id: '', printer_basis: '', printer_mix: [], materials: [] } };
+const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Object.fromEntries(Object.keys(assumptions).map((key) => [key, 0])), printer_id: '', printer_basis: '', printer_mix: [], materials: [] } };
 const material = yup.object({
   filament_id: yup.string().required(),
   weight_g: numberField(0, 1_000_000, false).moreThan(0),
@@ -123,17 +123,21 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
           _sources: row._sources,
         };
       });
-    setValue(`${prefix}.print_time_minutes`, minutes ?? '', { shouldValidate: true });
+    setValue(`${prefix}.print_time_minutes`, modelId ? minutes ?? '' : 0, { shouldValidate: true });
+    setValue(`items.${index}.print_time_edited`, false);
     setValue(`${prefix}.materials`, materials, { shouldValidate: true });
     setValue(`items.${index}.needs_estimate_review`, false, { shouldValidate: true });
   }
   function selectModel(index, modelId, previousModelId) {
     if (modelId === previousModelId) return;
-    const current = getValues(`items.${index}.assumptions`);
+    const item = getValues(`items.${index}`);
+    const current = item.assumptions;
+    const hasTime = current.print_time_minutes !== '' &&
+      (Number(current.print_time_minutes) !== 0 || item.print_time_edited || item.id || previousModelId);
     current.printer_mix?.forEach((row, i) => {
       if (row.compatible) setValue(`items.${index}.assumptions.printer_mix.${i}.compatible`, false);
     });
-    if (current.materials.length || current.print_time_minutes !== '' || current.printer_basis === 'planned_mix') {
+    if (current.materials.length || hasTime || current.printer_basis === 'planned_mix') {
       setValue(`items.${index}.needs_estimate_review`, true);
     } else {
       applyModelDefaults(index, modelId);
@@ -180,7 +184,9 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
                 minutes={currentItems?.[index]?.assumptions?.print_time_minutes}
                 defaultPrinter={printers.find(p => p.is_default && !p.is_archived)} setValue={setValue}
                 retained={current && !current.assumptions.printer_id && !current.assumptions.printer_basis} allowPlate />
-              {Object.entries(assumptions).map(([key, [min, max, whole]]) => <Field key={key} label={key} type="number" min={min} max={max} step={whole === false ? 'any' : 1} {...register(`items.${index}.assumptions.${key}`)} error={errors.items?.[index]?.assumptions?.[key]} />)}
+              {Object.entries(assumptions).map(([key, [min, max, whole]]) => <Field key={key} label={key} type="number" min={min} max={max} step={whole === false ? 'any' : 1} {...register(`items.${index}.assumptions.${key}`, key === 'print_time_minutes' ? {
+                onChange: () => setValue(`items.${index}.print_time_edited`, true),
+              } : undefined)} error={errors.items?.[index]?.assumptions?.[key]} />)}
             </div>
             {line?.model_id && <p className="mt-3 text-sm ui-text-secondary">{t('business.budgetPerUnit')}</p>}
             {line?.model_id && !line.assumptions.materials.length && <p className="text-sm ui-text-secondary">{t('business.budgetMissingMaterials')}</p>}

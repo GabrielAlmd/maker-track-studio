@@ -104,3 +104,28 @@ it('passes full per-unit precision and known included waste to the canonical est
   await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
   expect(onSave.mock.calls[0][0].items[0].assumptions.materials).toEqual([{ filament_id: 'f1', weight_g: 16.2344, waste_g: 5 }]);
 });
+
+it('preserves zero minutes for an ad hoc line and leaves missing model time blank', async () => {
+  getModels.mockResolvedValue([{ id: 'm1', name: 'Untimed housing', print_time: 0 }]);
+  getPrinters.mockResolvedValue([]);
+  getFilaments.mockResolvedValue([]);
+  const onSave = vi.fn();
+  const user = userEvent.setup();
+  render(<EstimateEditor kind="budgets" customers={[]} command={{ busy: false }} onSave={onSave} />);
+  await user.type(await screen.findByLabelText('Title'), 'Workshop quote');
+  await user.type(screen.getByLabelText('Name'), 'Housing');
+  await user.selectOptions(screen.getByLabelText('Printer cost basis'), 'global');
+  await user.type(screen.getByLabelText('Post-processing per unit (EUR cents)'), '25');
+  const minutes = screen.getByLabelText('Print minutes per unit');
+  expect(minutes).toHaveValue(0);
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+  expect(onSave.mock.calls[0][0].items[0].assumptions.print_time_minutes).toBe(0);
+
+  await user.type(screen.getByRole('combobox', { name: 'Model', exact: true }), 'Untimed');
+  await user.click(screen.getByRole('option', { name: 'Untimed housing' }));
+  expect(minutes).toHaveValue(null);
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Enter a valid value.')).toBeVisible();
+  expect(onSave).toHaveBeenCalledOnce();
+});
