@@ -81,7 +81,7 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
   </>;
 }
 
-export default function OrderFulfilment({ id, onCancelled }) {
+export default function OrderFulfilment({ id, allocationRevision, onCancelled }) {
   const { t } = useTranslation();
   const path = `orders/${id}/fulfilment`;
   const [doc, setDoc] = useState(null);
@@ -93,7 +93,7 @@ export default function OrderFulfilment({ id, onCancelled }) {
     getRecord(path).then((result) => { if (current) setDoc(result); })
       .catch(() => { if (current) setError(true); });
     return () => { current = false; };
-  }, [path, request]);
+  }, [path, request, allocationRevision]);
   return <section className="page-panel p-5 sm:p-6">
     <h2 className="text-lg font-semibold">{t('shipping.title')}</h2>
     {error ? <InlineError title={t('shipping.loadError')} onRetry={refresh} />

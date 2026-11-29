@@ -119,7 +119,7 @@ export default function QuickSaleEstimate({ context, ready, fromStock, quote, on
   const { control, register, watch, getValues, setValue, setError: setFieldError, handleSubmit, formState: { errors } } = useForm({
     resolver: yupResolver(schema),
     context: { fromStock },
-    defaultValues: { source: fromStock ? 'manual' : 'model', manual: '', target: 'margin', rate: '', minutes: '', labor: 0, printerSettings: { printer_basis: '', printer_id: '', printer_mix: [] } },
+    defaultValues: { source: 'model', manual: '', target: 'margin', rate: '', minutes: '', labor: 0, printerSettings: { printer_basis: '', printer_id: '', printer_mix: [] } },
   });
   const [preferredSource, target, timeOverride, basis, labor] = watch(['source', 'target', 'minutes', 'printerSettings.printer_basis', 'labor']);
   const source = fromStock ? 'manual' : preferredSource;
@@ -136,7 +136,7 @@ export default function QuickSaleEstimate({ context, ready, fromStock, quote, on
     setBusy(false);
     setError(null);
     return invalidateAttempt;
-  }, [model, lot, quantity, fromStock, invalidateAttempt]);
+  }, [model, lot, quantity, fromStock, ready, invalidateAttempt]);
 
   function invalidate() {
     attempt.current++;

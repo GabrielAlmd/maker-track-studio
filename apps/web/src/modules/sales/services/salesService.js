@@ -93,3 +93,15 @@ export const saveOrderProduction = async (id, revision, links) => {
   });
   return data;
 };
+
+export const getOrderProductionPlan = async (orderId, lineId) => {
+  const { data } = await api.get(`/v2/business/orders/${orderId}/production/lines/${lineId}/plan`);
+  return data;
+};
+
+export const createOrderProductionJob = async (plan, production) => {
+  const { data } = await api.post(`/v2/business/orders/${plan.order_id}/production/lines/${plan.line_id}/jobs`, {
+    expected_revision: plan.revision, production,
+  });
+  return data;
+};

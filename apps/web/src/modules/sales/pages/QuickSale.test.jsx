@@ -179,7 +179,12 @@ it('explains when an older model has no priced filament choices', async () => {
   expect(screen.getByLabelText('Cost per unit (EUR)')).toBeVisible();
 });
 
-it('uses a manual fallback for stock and requires a new lot and estimate after a quantity change', async () => {
+it('retains a compatible stock lot and manual assumptions while requiring a fresh quote or explicit price', async () => {
+  const otherLot = '99999999-9999-4999-8999-999999999999';
+  listQuickSaleStock.mockResolvedValue({ items: [
+    { print_run_item_id: lot, print_date: '2026-01-02', units_available: 5 },
+    { print_run_item_id: otherLot, print_date: '2026-01-03', units_available: 3 },
+  ] });
   const user = await start();
   await user.selectOptions(screen.getByLabelText('Fulfilment'), 'stock');
   async function chooseLot() {
@@ -199,12 +204,22 @@ it('uses a manual fallback for stock and requires a new lot and estimate after a
   const quantity = screen.getByLabelText('Quantity', { exact: true });
   await user.clear(quantity);
   await user.type(quantity, '2');
-  await chooseLot();
+  expect((await screen.findByRole('combobox', { name: 'Finished stock lot' })).value).toContain('22222222');
+  expect(screen.getByLabelText('Cost per unit (EUR)')).toHaveValue('5.00');
+  expect(screen.getByLabelText('Pricing method')).toHaveValue('markup');
+  expect(screen.getByLabelText('Target (%)')).toHaveValue('40');
   expect(confirm).toBeDisabled();
+  expect(screen.getByText(/applied price came from an earlier estimate/)).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: 'Finished stock lot' }));
+  await user.click(screen.getByRole('option', { name: /3 available/ }));
+  expect(screen.getByLabelText('Cost per unit (EUR)')).toHaveValue('5.00');
+  expect(screen.getByLabelText('Target (%)')).toHaveValue('40');
   await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  expect(confirm).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Keep current price' }));
   await user.click(confirm);
   await waitFor(() => expect(saveRecord).toHaveBeenLastCalledWith('quick-sales', expect.objectContaining({
-    quantity: 2, stock_run_item_id: lot, unit_price_cents: 700, cost: undefined, estimate_token: undefined,
+    quantity: 2, stock_run_item_id: otherLot, unit_price_cents: 700, cost: undefined, estimate_token: undefined,
   }), undefined));
 });
 
@@ -214,6 +229,9 @@ it('keeps assumptions and entered price after quantity changes and requires a ne
   await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
   await user.click(screen.getByText('Adjust cost assumptions', { exact: true }));
   await user.type(screen.getByLabelText('Print minutes per unit'), '22');
+  const labor = screen.getByLabelText('Labor hours per unit');
+  await user.clear(labor);
+  await user.type(labor, '0.25');
   await user.type(screen.getByLabelText('Target (%)'), '40');
   await user.type(screen.getByLabelText('Unit price (EUR)'), '9.10');
   const preview = await screen.findByRole('button', { name: 'Calculate estimate' });
@@ -228,6 +246,6 @@ it('keeps assumptions and entered price after quantity changes and requires a ne
   await user.click(screen.getByRole('button', { name: 'Calculate estimate' }));
   await screen.findByRole('button', { name: 'Apply suggested price' });
   expect(saveRecord).toHaveBeenLastCalledWith('quick-sales/estimate', expect.objectContaining({
-    quantity: 4, cost: expect.objectContaining({ minutes_per_unit: 22, printer_basis: 'global' }),
+    quantity: 4, cost: expect.objectContaining({ minutes_per_unit: 22, labor_hours_per_unit: 0.25, printer_basis: 'global' }),
   }));
 });

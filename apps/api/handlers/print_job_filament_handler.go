@@ -117,7 +117,7 @@ func CreatePrintJobFilament(db *gorm.DB) gin.HandlerFunc {
 			return syncLegacyProductionJob(tx, input.PrintJobID)
 		})
 		if errors.Is(err, errProductionConflict) {
-			productionError(c, err)
+			ProductionError(c, err)
 			return
 		}
 		if errors.Is(err, errDuplicatePrintJobFilament) {
@@ -198,7 +198,7 @@ func UpdatePrintJobFilament(db *gorm.DB) gin.HandlerFunc {
 			return syncLegacyProductionJob(tx, input.PrintJobID)
 		})
 		if errors.Is(err, errProductionConflict) {
-			productionError(c, err)
+			ProductionError(c, err)
 			return
 		}
 		if errors.Is(err, errDuplicatePrintJobFilament) {
@@ -279,7 +279,7 @@ func DeletePrintJobFilament(db *gorm.DB) gin.HandlerFunc {
 			return tx.Delete(&row).Error
 		}); err != nil {
 			if errors.Is(err, errProductionConflict) {
-				productionError(c, err)
+				ProductionError(c, err)
 				return
 			}
 			c.JSON(404, gin.H{"error": "Print job filament not found"})

@@ -45,6 +45,7 @@ type OrderProductionLine struct {
 	UnitsPlanned     int64                 `json:"units_planned"`
 	UnitsAccepted    int64                 `json:"units_accepted"`
 	UnitsAllocated   int64                 `json:"units_allocated"`
+	UnitsToPlan      int64                 `json:"units_to_plan"`
 	UnitsOutstanding int64                 `json:"units_outstanding"`
 	Links            []OrderProductionLink `json:"links"`
 }

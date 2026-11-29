@@ -162,6 +162,9 @@ func (state orderProductionState) document() salesdto.OrderProduction {
 			line.UnitsAllocated += link.UnitsAllocated
 		}
 		line.UnitsOutstanding = max(0, line.UnitsRequired-line.UnitsAccepted)
+		if result.Editable && line.CanLink {
+			line.UnitsToPlan = state.unitsToPlan(item.ID, line.UnitsRequired)
+		}
 		switch {
 		case cancelled:
 			line.Status = productionCancelled
@@ -246,12 +249,7 @@ func replaceOrderProduction(db *gorm.DB, id uuid.UUID, expected int64, links map
 		if err := saveProductionLinks(tx, state, links, sources); err != nil {
 			return err
 		}
-		// The preloaded items still contain the allocations that were just released.
-		if err := tx.Model(&state.order).Omit(clause.Associations).Update("production_revision", expected+1).Error; err != nil {
-			return err
-		}
-		event := storage.OrderEvent{SalesOrderID: id, Kind: storage.OrderProductionRevised, Revision: expected + 1}
-		if err := tx.Create(&event).Error; err != nil {
+		if err := reviseProductionLinks(tx, &state.order, expected+1); err != nil {
 			return err
 		}
 		state, err = loadOrderProduction(tx, id)
@@ -261,6 +259,14 @@ func replaceOrderProduction(db *gorm.DB, id uuid.UUID, expected int64, links map
 		return err
 	})
 	return result, err
+}
+
+func reviseProductionLinks(tx *gorm.DB, order *storage.SalesOrder, revision int64) error {
+	// The order can still have preloaded associations that were just changed.
+	if err := tx.Model(order).Omit(clause.Associations).Update("production_revision", revision).Error; err != nil {
+		return err
+	}
+	return tx.Create(&storage.OrderEvent{SalesOrderID: order.ID, Kind: storage.OrderProductionRevised, Revision: revision}).Error
 }
 
 func validateProductionLinks(tx *gorm.DB, state orderProductionState, links map[productionLinkKey]salesdto.OrderProductionLinkInput, sources map[uuid.UUID]salesdto.ProductionSource) error {

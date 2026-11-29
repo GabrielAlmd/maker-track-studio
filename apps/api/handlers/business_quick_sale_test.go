@@ -1,9 +1,11 @@
 package handlers_test
 
 import (
-	"gorm.io/gorm"
 	"reflect"
 	"testing"
+
+	core "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"gorm.io/gorm"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
@@ -174,6 +176,9 @@ func TestQuickSaleStockDispatchRollbackAndConcurrentSales(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := businessOrders + "/" + sale.ID.String()
+	stockOrder := getSalesOrderDTO(t, router, sale.ID)
+	stockPlan := root + "/production/lines/" + stockOrder.Items[0].ID.String()
+	businessRequest[apiResponse](t, router, "GET", stockPlan+"/plan", nil, 409)
 	var replays int
 	for _, candidate := range []budget.QuickSaleCommand{command, otherSale} {
 		if response := performRequest(t, router, "POST", quickSales, candidate); response.Code == 201 {
@@ -257,7 +262,7 @@ func TestQuickSaleUpgradeImportsSchemaSeventeen(t *testing.T) {
 }
 
 func TestQuickSaleModelEstimateRechecksAndFreezesPricing(t *testing.T) {
-	router, db := setupDesktopTestRouter(t)
+	router, db, printer := setupTestRouterWithDefaultPrinter(t)
 	seedKnownGlobalMachineAndWasteRates(t, db)
 	filament := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Blue", AvgPrice: 50}
 	if err := db.Create(&filament).Error; err != nil {
@@ -317,6 +322,35 @@ func TestQuickSaleModelEstimateRechecksAndFreezesPricing(t *testing.T) {
 		t.Fatal("retry repriced a confirmed sale")
 	}
 	root := businessOrders + "/" + sale.ID.String()
+	detail := getSalesOrderDTO(t, router, sale.ID)
+	planPath := root + "/production/lines/" + detail.Items[0].ID.String()
+	context := businessRequest[productionHandoff](t, router, "GET", planPath+"/plan", nil, 200)
+	if context.UnitsToPlan != 2 || !reflect.DeepEqual(context.Assumptions, &sale.QuickSalePricing.Production.Assumptions) {
+		t.Fatalf("made-to-order plan must reuse frozen pricing assumptions: %+v", context)
+	}
+	production := handoffRequest{Production: core.ProductionInput{
+		OperationID: uuid.New(), PrinterID: &printer.ID, PrintDate: sale.ConfirmedAt,
+		Runs: []core.ProductionRunInput{{Status: "planned", Items: []models.PrintRunItem{{ModelID: &product.ID, Planned: 2}}}},
+	}}
+	competing := production
+	competing.Production.OperationID = uuid.New()
+	start, results := make(chan struct{}), make(chan int, 2)
+	for _, request := range []handoffRequest{production, competing} {
+		go func() {
+			<-start
+			results <- performRequest(t, router, "POST", planPath+"/jobs", request).Code
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if !(first == 201 && second == 409 || first == 409 && second == 201) {
+		t.Fatalf("concurrent handoffs returned %d and %d", first, second)
+	}
+	document := businessRequest[salesdto.OrderProduction](t, router, "GET", root+"/production", nil, 200)
+	if line := productionLine(t, document, detail.Items[0].ID); document.Revision != 1 ||
+		len(line.Links) != 1 || line.UnitsToPlan != 0 || line.UnitsOutstanding != 2 {
+		t.Fatal(document)
+	}
 	finance := businessRequest[budget.FinanceSummary](t, router, "GET", root+"/finance", nil, 200)
 	if finance.Payable != 1600 || finance.EstimatedProfit == nil || *finance.EstimatedProfit != 1600-quote.TotalCostCents {
 		t.Fatal(finance)

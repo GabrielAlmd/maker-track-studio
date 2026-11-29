@@ -61,6 +61,8 @@ func (Module) RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 	business.GET("/orders/:id/production", bind(saleshandlers.GetOrderProduction))
 	business.PUT("/orders/:id/production", bind(saleshandlers.ReplaceOrderProduction))
 	business.GET("/orders/:id/production/sources", bind(saleshandlers.GetOrderProductionSources))
+	business.GET("/orders/:id/production/lines/:lineID/plan", bind(saleshandlers.GetOrderProductionPlan))
+	business.POST("/orders/:id/production/lines/:lineID/jobs", bind(saleshandlers.CreateOrderProductionJob))
 	router.DELETE("/sales-orders/:id", bind(saleshandlers.DeleteSalesOrder))
 	router.GET("/print-jobs/:id/allocations", bind(saleshandlers.GetPrintJobAllocations))
 }

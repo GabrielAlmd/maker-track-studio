@@ -96,6 +96,8 @@ function SalesOrder() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [order, setOrder] = useState(null);
+  const [allocationRevision, setAllocationRevision] = useState(0);
+  const [cancelRevision, setCancelRevision] = useState(0);
   const [acceptance, setAcceptance] = useState(null);
   const [channels, setChannels] = useState([]);
   const [models, setModels] = useState([]);
@@ -445,8 +447,12 @@ function SalesOrder() {
         <div className="space-y-6">
           <section hidden={!visible('summary')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.orderDetails')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><div><dt className="text-xs ui-text-muted">{t('sales.orderDate')}</dt><dd>{formatDate(order.order_date)}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.channel')}</dt><dd>{order.sales_channel?.name ?? t('sales.noChannel')}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.notes')}</dt><dd>{order.notes || t('common.notRecorded')}</dd></div></dl></section>
           <section hidden={!visible('summary') && (businessOrder || !visible('production'))} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.items')}</h2><div className="mt-4 divide-y ui-divide-subtle">{watchedItems.map((item, index) => <article key={item.client_id} className="py-5 first:pt-0 last:pb-0"><div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-semibold ui-text-primary">{item.model_name_snapshot}</h3><p className="text-sm ui-text-muted">{t('sales.itemQuantityAndPrice', { quantity: formatNumber(item.quantity), price: formatCurrencyFromCents(order.items[index].unit_price_cents) })}</p></div><div className="text-right"><span className="block text-xs ui-text-muted">{t('sales.lineTotal')}</span><span className="font-semibold tabular-nums ui-text-primary">{formatCurrencyFromCents(order.items[index].net_cents ?? order.items[index].unit_price_cents * item.quantity)}</span></div></div>{!businessOrder && <div hidden={!visible('production')}><SalesAllocationEditor item={item} entry={jobCache[item.model_id]} allocations={allocations[item.client_id]} editable={editableAllocations} error={allocationErrors[item.client_id]} onChange={(jobId, value) => changeAllocation(item.client_id, jobId, value)} onRetry={() => loadJobs(item.model_id, true)} defaultOpen /></div>}</article>)}</div>{allocationErrors.general && <p className="mt-4 page-form-error" role="alert">{allocationErrors.general}</p>}{editableAllocations && visible('production') && <div className="mt-4 flex justify-end"><button type="button" onClick={saveAllocations} disabled={actionLoading} className="page-action">{t('sales.saveAllocations')}</button></div>}</section>
-          {businessOrder && visible('production') && <OrderFulfilment key={id} id={id} onCancelled={load} />}
-          {businessOrder && <div hidden={!visible('production')}><OrderProduction key={id} orderId={id} /></div>}
+          {businessOrder && visible('production') && <OrderFulfilment key={id} id={id} allocationRevision={allocationRevision} onCancelled={() => {
+            load();
+            setCancelRevision(previous => previous + 1);
+          }} />}
+          {businessOrder && <div hidden={!visible('production')}><OrderProduction key={`${id}:${cancelRevision}`} orderId={id}
+            onLinksSaved={() => setAllocationRevision(previous => previous + 1)} /></div>}
           <section hidden={!visible('financials')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.additionalCosts')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['packaging_cost_cents', 'packaging'], ['shipping_cost_cents', 'shipping'], ['platform_fee_cents', 'platformFee'], ['other_cost_cents', 'other']].map(([name, key]) => <div key={name}><dt className="text-xs ui-text-muted">{t(`sales.${key}`)}</dt><dd>{formatCurrencyFromCents(order[name])}</dd></div>)}</dl></section>
           {visible('financials') && <SalesFinancialSummary profitability={order.profitability} fulfilmentStatus={order.fulfilment_status} />}
         </div>

@@ -31,8 +31,8 @@ The catalogue covers:
 - the Portuguese (Portugal) new Order workflow, including the optional Sales Channel state;
 - the narrow Portuguese (Portugal) Purchase form with keyboard filament selection and a focused price validation error;
 - Budget model defaults and a confirmed default printer, Production model and slicer estimates, and Quick Sale model-based markup that retains a chosen filament across quantity changes;
-- Quick Sale stock dispatch with a manual cost, margin suggestion and applied unit price;
-- a confirmed proposal order with accepted terms, a customer PO and discounted revenue;
+- Quick Sale stock dispatch with a manual cost and a stale applied price after a quantity change;
+- a confirmed proposal order with accepted terms, a customer PO and discounted revenue, plus the order-linked editor seeded from the accepted estimate;
 - backup file selection;
 - the Reports & Data Export page with period, category, and PDF format controls;
 - the spreadsheet migration wizard with automatic mapping and validated preview;

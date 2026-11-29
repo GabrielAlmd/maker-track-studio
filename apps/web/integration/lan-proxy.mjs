@@ -223,6 +223,92 @@ async function exerciseQuickSale(page) {
   return saleId;
 }
 
+async function exerciseCommercialProduction(page, saleId) {
+  const path = `/api/v2/business/orders/${saleId}`;
+  const jobs = `**${path}/production/lines/*/jobs`;
+  const readProduction = async () => page.evaluate(async path => (await fetch(path + '/production')).json(), path);
+  await page.getByRole('link', { name: 'Production', exact: true }).click();
+  const create = page.getByRole('button', { name: 'Create production', exact: true });
+  await create.click();
+  const editor = page.getByRole('dialog', { name: 'Create production' });
+  const planned = editor.locator('[name="runs.0.items.0.planned"]');
+  const time = editor.locator('[name="runs.0.estimated_time_minutes"]');
+  const printer = editor.getByRole('combobox', { name: 'Printer', exact: true });
+  const save = editor.getByRole('button', { name: 'Save production', exact: true });
+  await expect(planned).toHaveValue('2');
+  await expect(time).toHaveValue('60');
+  await expect(editor.getByLabel('Total grams')).toHaveValue('200');
+  await expect(printer).toHaveValue('Proxy fixture');
+  await planned.fill('1');
+  await expect(time).toHaveValue('30');
+  await expect(editor.getByLabel('Total grams')).toHaveValue('100');
+
+  let committed;
+  let request;
+  await page.route(jobs, async route => {
+    request = route.request().postDataJSON();
+    // Send the same command in Chromium so this request uses the same
+    // certificate pin and authenticated origin as the operator's request.
+    const saved = await page.evaluate(async ({ url, body }) => {
+      const response = await fetch(url + '?fixture=commit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      return { status: response.status, result: await response.json() };
+    }, { url: route.request().url(), body: request });
+    expect(saved.status).toBe(201);
+    committed = saved.result;
+    await route.abort();
+  }, { times: 1 });
+  await save.click();
+  await expect(editor.getByText(/Could not save the production job/)).toBeVisible();
+  await expect(planned).toHaveValue('1');
+  const retry = page.waitForResponse(response => response.url().endsWith('/jobs') && response.request().method() === 'POST');
+  await save.click();
+  const replay = await retry;
+  expect(replay.status()).toBe(201);
+  expect(replay.request().postDataJSON()).toEqual(request);
+  expect(await replay.json()).toEqual(committed);
+  await expect(editor).toHaveCount(0);
+
+  await page.reload();
+  const reopened = page.getByRole('button', { name: 'Open production job', exact: true });
+  await expect(reopened).toHaveCount(1);
+  await reopened.click();
+  const runEditor = page.getByRole('dialog', { name: 'Production runs' });
+  await expect(runEditor.locator('[name="runs.0.estimated_time_minutes"]')).toHaveValue('30');
+  await runEditor.getByRole('button', { name: 'Close', exact: true }).click();
+  await create.click();
+  await expect(planned).toHaveValue('1');
+  await printer.fill('Browser fixture');
+  await editor.getByRole('option', { name: 'Browser fixture', exact: true }).click();
+  await expect(time).toHaveValue('60');
+  await page.route(jobs, route => route.continue({
+    postData: { ...route.request().postDataJSON(), expected_revision: 0 },
+  }), { times: 1 });
+  await save.click();
+  await expect(editor.getByText(/Review current demand and check your inputs/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await editor.getByRole('button', { name: 'Review current demand' }).click();
+  await expect(editor.getByText(/Demand was refreshed and your inputs were kept/)).toBeVisible();
+  await expect(printer).toHaveValue('Browser fixture');
+  await expect(time).toHaveValue('60');
+  const secondSave = page.waitForResponse(response => response.url().endsWith('/jobs') && response.request().method() === 'POST');
+  await save.click();
+  const second = await secondSave;
+  expect(second.status()).toBe(201);
+  expect((await second.json()).printer_id).not.toEqual(committed.printer_id);
+  await expect(editor).toHaveCount(0);
+  await expect(reopened).toHaveCount(2);
+  await expect(create).toHaveCount(0);
+
+  const production = await readProduction();
+  expect(production.items[0]).toMatchObject({
+    units_to_plan: 0, units_planned: 2, units_accepted: 0, units_allocated: 0, units_outstanding: 2,
+  });
+  const fulfilment = await page.evaluate(async path => (await fetch(path + '/fulfilment')).json(), path);
+  expect(fulfilment.lines).toEqual([]);
+}
+
 async function exerciseBusinessOperations(page) {
   await page.goto(`${origin}/#/settings?section=features`);
   const feature = page.getByRole('checkbox', { name: 'Business Operations' });
@@ -301,6 +387,7 @@ async function exerciseBusinessOperations(page) {
   await page.goto(`${origin}/#/business/orders`);
   await expect(page.getByRole('link', { name: 'Synthetic housing' })).toHaveCount(1);
   const saleId = await exerciseQuickSale(page);
+  await exerciseCommercialProduction(page, saleId);
 
   await page.goto(`${origin}/#/settings?section=features`);
   await feature.click();
@@ -356,7 +443,7 @@ try {
   await exerciseBusinessOperations(page);
   expect(errors).toEqual([]);
   await context.close();
-  console.log('PASS: Chromium authenticated UI, readiness, API writes, Inventory reconciliation, purchase suppliers, Model materials, production estimates and Business Operations');
+  console.log('PASS: Chromium authenticated UI, readiness, API writes, Inventory reconciliation, purchase suppliers, Model materials, production estimates, commercial handoff and Business Operations');
 } finally {
   await browser.close();
 }

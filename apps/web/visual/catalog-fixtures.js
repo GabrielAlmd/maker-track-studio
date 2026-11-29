@@ -286,6 +286,7 @@ export async function installApiFixtures(pageContext) {
       const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
       body = url.search ? page(models.filter(model => model.name.toLowerCase().includes(search))) : models;
     }
+    if (apiPath.startsWith('/models/')) body = models.find(model => apiPath === `/models/${model.id}`);
     if (apiPath === '/filaments') {
       // Physical opening counts: unknown stock is excluded even with high use counters.
       const stock = { f1: { verified: false, onHand: 0 }, f2: { verified: true, onHand: 0 }, f3: { verified: true, onHand: 250000 } };
@@ -351,7 +352,7 @@ export async function installApiFixtures(pageContext) {
       items: [{
         status: 'in_progress',
         sales_order_item_id: 'soi1', model_name: salesOrders[0].items[0].model_name_snapshot, can_link: true,
-        units_required: 2, units_planned: 2, units_accepted: 1, units_allocated: 1, units_outstanding: 1,
+        units_required: 2, units_planned: 2, units_accepted: 1, units_allocated: 1, units_outstanding: 1, units_to_plan: 0,
         links: [
           {
             sales_order_item_id: 'soi1', print_run_item_id: 'dfea6aa9', units_planned: 1, units_allocated: 1,

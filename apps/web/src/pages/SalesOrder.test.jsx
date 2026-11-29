@@ -86,6 +86,9 @@ describe('Sales Order workflow', () => {
     await user.click(panel.getByRole('button', { name: 'Add run item' }));
     expect(panel.getByRole('button', { name: 'Refresh production' })).toBeDisabled();
     expect(panel.getByLabelText('Planned')).toHaveAttribute('readonly');
+    await user.click(panel.getByRole('button', { name: 'Save production plan' }));
+    expect(await panel.findByText(/Each link needs planned or allocated units/)).toBeInTheDocument();
+    expect(salesService.saveOrderProduction).not.toHaveBeenCalled();
     fireEvent.change(panel.getByLabelText('Allocated'), { target: { value: '-1' } });
     await user.click(panel.getByRole('button', { name: 'Save production plan' }));
     expect(await panel.findByText(/Enter whole units/)).toBeInTheDocument();
