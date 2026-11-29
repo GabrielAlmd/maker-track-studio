@@ -36,6 +36,7 @@ import { getPrinters } from '../services/printerService';
 import { useTranslation } from 'react-i18next';
 import FilamentSelect from '../components/FilamentSelect';
 import ModelSelect from '../components/ModelSelect';
+import { nullableNumber } from '../utils/numberValidation';
 
 const printJobSchema = (t) => yup.object({
   printer_id: yup.string().required(t('validation.printerRequired')),
@@ -53,13 +54,10 @@ const printJobSchema = (t) => yup.object({
     .test('finite', t('validation.laborNumber'), (value) => value == null || Number.isFinite(value))
     .min(0, t('validation.nonNegative'))
     .required(t('validation.laborRequired')),
-  print_time_minutes: yup
-    .number()
+  print_time_minutes: nullableNumber()
     .typeError(t('validation.printTimeNumber'))
     .integer(t('validation.wholeNumber'))
-    .positive(t('validation.positive'))
-    .nullable()
-    .transform((v, orig) => (orig === '' ? null : v)),
+    .positive(t('validation.positive')),
 });
 
 function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers, onClose, onSaved, onModelCreated }) {
@@ -187,8 +185,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         weight_used: yup.number().typeError(t('validation.filamentWeightNumber'))
           .positive(t('validation.filamentWeightPositive')).required(t('validation.filamentWeightRequired'))
           .test('finite', t('validation.filamentWeightFinite'), Number.isFinite),
-        waste_weight_g: yup.number().transform((value, original) => original === '' ? null : value)
-          .nullable().min(0, t('validation.nonNegative'))
+        waste_weight_g: nullableNumber().min(0, t('validation.nonNegative'))
           .test('within-total', t('validation.wasteWithinTotal'), function (value) { return value == null || value <= Number(this.parent.weight_used); }),
       })).max(100).validate(filamentRows);
       const materialRows = combineMappedEstimates(filamentRows, 2);
