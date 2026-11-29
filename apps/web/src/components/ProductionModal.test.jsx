@@ -247,3 +247,32 @@ it('uses single-model defaults when the confirmed estimate covers a whole mixed 
       materials: [expect.objectContaining({ weight_used: 10, waste_weight_g: null, measurement_state: 'estimated' })] })],
   })));
 });
+
+it('asks for review before carrying a quoted printer estimate to a different printer', async () => {
+  const savePlan = vi.fn().mockResolvedValue({});
+  const user = userEvent.setup();
+  const otherPrinter = { id: 'printer-2', name: 'Second workshop printer' };
+  render(<ProductionModal models={models} printers={[...printers, otherPrinter]}
+    filaments={[{ id: 'f1', brand: 'Workshop', type: 'PLA', color: 'Black' }]}
+    onClose={vi.fn()} onSaved={vi.fn()} savePlan={savePlan} plan={{
+      modelName: 'Bracket', model_id: 'm1', units_to_plan: 2, revision: 0,
+      assumptions: {
+        printer_id: 'printer-1', print_time_minutes: 20, materials: [{ filament_id: 'f1', weight_g: 6, waste_g: 0 }],
+      },
+    }} />);
+  const printer = screen.getByRole('combobox', { name: 'Printer' });
+  await user.click(printer);
+  await user.click(screen.getByRole('option', { name: 'Second workshop printer' }));
+  expect(screen.getByText(/planned printer changed/)).toBeVisible();
+  expect(screen.getByLabelText('Estimated time (minutes)')).toHaveValue(40);
+  const save = screen.getByRole('button', { name: 'Save production' });
+  expect(save).toBeDisabled();
+  expect(savePlan).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Keep current estimates' }));
+  await user.click(save);
+  await waitFor(() => expect(savePlan).toHaveBeenCalledWith(expect.objectContaining({
+    printer_id: 'printer-2',
+    runs: [expect.objectContaining({ estimated_time_minutes: 40,
+      materials: [expect.objectContaining({ weight_used: 12, waste_weight_g: 0 })] })],
+  })));
+});

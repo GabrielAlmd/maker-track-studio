@@ -391,9 +391,15 @@ The planner subtracts active planned links and assigned accepted output
 from demand. Fulfilment counts only allocations of verified accepted output.
 Creating, editing or retrying a plan does not reserve stock or change accepted
 commercial terms. Actual printer assignment and cost capture use the existing
-Production lifecycle when the operator begins execution.
+Production lifecycle when the operator begins execution. A printer selection
+uses a matching per-piece quote when available. Reassignment with other
+estimate bases keeps the entered values and requires the operator to review
+them. A fulfilment draft keeps its selected action on allocation refresh. If
+the action becomes unavailable, the operator chooses a new action explicitly.
 
 Quick Sale retains compatible cost assumptions and the selling price when
 quantity or stock lot changes. A stale estimate requires fresh calculation.
 An applied price from a stale quote requires a fresh suggestion or explicit
-confirmation of the entered price.
+confirmation of the entered price. A selected stock lot is checked for the
+current quantity even when it is outside the current stock results page. The
+confirmation transaction independently checks current availability.

@@ -249,3 +249,29 @@ it('keeps assumptions and entered price after quantity changes and requires a ne
     quantity: 4, cost: expect.objectContaining({ minutes_per_unit: 22, labor_hours_per_unit: 0.25, printer_basis: 'global' }),
   }));
 });
+
+it('rechecks a retained stock lot beyond the current page and clears it after depletion', async () => {
+  const alternative = '99999999-9999-4999-8999-999999999999';
+  listQuickSaleStock.mockImplementation(async (_model, quantity, _page, lotId) => ({
+    items: lotId ? [] : [{
+      print_run_item_id: quantity === 1 ? lot : alternative, print_date: '2026-01-02', units_available: 4,
+    }],
+    has_more: !lotId && quantity === 2,
+  }));
+  const user = await start();
+  await user.selectOptions(screen.getByLabelText('Fulfilment'), 'stock');
+  await user.click(await screen.findByRole('combobox', { name: 'Finished stock lot' }));
+  await user.click(await screen.findByRole('option', { name: /22222222/ }));
+  await user.type(screen.getByLabelText('Unit price (EUR)'), '9.10');
+  const confirm = screen.getByRole('button', { name: 'Confirm and dispatch' });
+  expect(confirm).toBeEnabled();
+  const quantity = screen.getByLabelText('Quantity', { exact: true });
+  await user.clear(quantity);
+  await user.type(quantity, '2');
+  expect(await screen.findByText(/That lot no longer has enough available stock/)).toBeVisible();
+  expect(listQuickSaleStock).toHaveBeenCalledWith(model, 2, 1, lot);
+  expect(confirm).toBeDisabled();
+  expect(screen.getByLabelText('Unit price (EUR)')).toHaveValue('9.10');
+  expect((await screen.findByRole('combobox', { name: 'Finished stock lot' })).value).toBe('');
+  expect(saveRecord).not.toHaveBeenCalled();
+});

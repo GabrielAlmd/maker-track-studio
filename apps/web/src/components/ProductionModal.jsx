@@ -264,6 +264,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const [conflict, setConflict] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [reviewed, setReviewed] = useState(false);
+  const [printerNeedsReview, setPrinterNeedsReview] = useState(false);
   const [initial, setInitial] = useState([]);
   const retry = useRef(null);
   const { stock: loadedStock } = useEstimateStock(!estimateStock);
@@ -310,6 +311,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
     finally { setImporting(false); }
   };
   const submit = async values => {
+    if (printerNeedsReview) return;
     const body = {
       ...values,
       actual_printer_id: startsFirst ? values.actual_printer_id || values.printer_id : undefined,
@@ -367,15 +369,21 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
     }
   }
 
-  function selectPlanPrinter(printer) {
-    if (!mix.length || plan.mixedPlate) return;
-    const minutes = plannedMinutes(plan, planModel, printer);
-    getValues('runs').forEach((run, index) => {
-      if (run.estimated_time_basis !== 'model') return;
-      const item = { ...run.items[0], model_minutes_per_unit: minutes || null };
-      setValue(`runs.${index}.items.0.model_minutes_per_unit`, item.model_minutes_per_unit);
-      setValue(`runs.${index}.estimated_time_minutes`, estimateRunMinutes([item]));
-    });
+  function selectPrinter(printer) {
+    if (!printer || printer === plannedPrinter) return;
+    const current = getValues('runs');
+    const quotedPrinter = mix.find(member => member.printer_id === printer);
+    if (quotedPrinter && !plan.mixedPlate) {
+      current.forEach((run, index) => {
+        if (run.estimated_time_basis !== 'model') return;
+        const item = { ...run.items[0], model_minutes_per_unit: quotedPrinter.minutes_per_attempt };
+        setValue(`runs.${index}.items.0.model_minutes_per_unit`, item.model_minutes_per_unit);
+        setValue(`runs.${index}.estimated_time_minutes`, estimateRunMinutes([item]));
+      });
+      setPrinterNeedsReview(current.some(run => run.estimated_time_basis !== 'model' && run.estimated_time_minutes != null));
+    } else if (job || preferredPrinter || mix.length) {
+      setPrinterNeedsReview(current.some(run => run.estimated_time_minutes != null || run.materials?.length > 0));
+    }
   }
 
   function close() {
@@ -386,6 +394,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
 
   const started = initial.some(run => run.cost_snapshot || ['in_progress', 'completed', 'failed'].includes(run.status));
   const currentRuns = watch('runs') ?? [];
+  const plannedPrinter = watch('printer_id');
   const unitsLeft = plan && plan.units_to_plan - currentRuns.reduce((sum, run) => sum + Number(run.items?.[0]?.planned || 0), 0);
   const startsFirst = !started && currentRuns.some((run, index) => initial[index]?.status === 'planned' && run.status === 'in_progress');
   return <Modal title={t(plan ? 'sales.production.create' : job ? 'production.runs' : 'production.plan')} onClose={close} size="wide">
@@ -406,9 +415,12 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
         {imported && <p role="status" className="text-sm ui-text-muted">{t('slicer.review')}</p>}
       </section>}
       {plan?.mixedPlate && <p className="text-sm ui-text-secondary">{t('sales.production.planMixedPlate')}</p>}
+      {!job && printers.length === 0 && <p role="status" className="text-sm ui-text-secondary">{t('printJobs.needPrinter')}</p>}
       {preferredUnavailable && <p className="text-sm ui-text-secondary">{t('sales.production.planPrinterUnavailable')}</p>}
       <div className="block"><FormSelect label={t('production.printer')} control={control} name={'printer_id'}
-        options={printers} onSelect={plan ? selectPlanPrinter : undefined} disabled={started || isSubmitting} clearLabel={t('production.selectPrinter')} required /></div>
+        options={printers} onSelect={selectPrinter} disabled={started || isSubmitting} clearLabel={t('production.selectPrinter')} required /></div>
+      {printerNeedsReview && <MaterialEstimateConflict className="text-sm ui-text-secondary"
+        message={t('production.reviewPrinterEstimates')} onKeep={() => setPrinterNeedsReview(false)} />}
       {startsFirst && <FormSelect label={t('production.actualPrinter')} control={control} name="actual_printer_id"
         options={printers.filter(printer => !printer.is_archived)} clearLabel={t('production.usePlannedPrinter')} />}
       {startsFirst && <label className="flex gap-2 text-sm">
@@ -423,7 +435,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
       </button>
       <FieldError>{errors.runs?.root?.message ?? errors.runs?.message}</FieldError>
       {Object.keys(errors).length > 0 && <p role="alert" className="text-red-600">{t('production.validation')}</p>}
-      <div className="flex justify-end gap-3"><button type="button" className="page-action page-action-secondary" onClick={close} disabled={isSubmitting}>{t('common.cancel')}</button><button className="page-action" disabled={isSubmitting || importing || conflict}>{t(isSubmitting ? 'common.saving' : 'production.save')}</button></div>
+      <div className="flex justify-end gap-3"><button type="button" className="page-action page-action-secondary" onClick={close} disabled={isSubmitting}>{t('common.cancel')}</button><button className="page-action" disabled={isSubmitting || importing || conflict || printerNeedsReview}>{t(isSubmitting ? 'common.saving' : 'production.save')}</button></div>
       </fieldset>
     </form>}
   </Modal>;

@@ -282,6 +282,12 @@ export async function installApiFixtures(pageContext) {
     ]);
 
     let body = responses.get(apiPath);
+    if (apiPath === '/v2/business/quick-sales/stock/m2') {
+      const quantity = Number(url.searchParams.get('quantity') ?? 1);
+      const lot = url.searchParams.get('lot_id');
+      body = { ...body, items: body.items.filter(item =>
+        item.units_available >= quantity && (!lot || item.print_run_item_id === lot)) };
+    }
     if (apiPath === '/models') {
       const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
       body = url.search ? page(models.filter(model => model.name.toLowerCase().includes(search))) : models;

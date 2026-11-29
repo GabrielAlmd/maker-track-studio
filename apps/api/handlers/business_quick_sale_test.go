@@ -123,6 +123,11 @@ func TestQuickSaleStockDispatchRollbackAndConcurrentSales(t *testing.T) {
 		t.Fatal(stock)
 	}
 
+	if stock := businessRequest[lots](t, router, "GET", stockPath+"?quantity=4&lot_id="+source.String(), nil, 200); len(stock.Items) != 1 || stock.Items[0].PrintRunItemID != source {
+		t.Fatal("targeted lot eligibility did not use the stock projection", stock)
+	}
+	businessRequest[apiResponse](t, router, "GET", stockPath+"?lot_id=invalid", nil, 400)
+
 	command := budget.QuickSaleCommand{
 		Command: budget.Command{OperationID: uuid.New()}, Reference: "Counter sale",
 		ModelID: product.ID, Quantity: 3, UnitPriceCents: 250, StockRunItemID: source,
@@ -169,6 +174,10 @@ func TestQuickSaleStockDispatchRollbackAndConcurrentSales(t *testing.T) {
 	assertSalesOrderCounts(t, db, 1, 1)
 	if balance, err := inventory.OutputAvailability(db, product.ID, source); err != nil || balance.OnHand != 1 || balance.Reserved != 0 {
 		t.Fatal(balance, err)
+	}
+
+	if stock := businessRequest[lots](t, router, "GET", stockPath+"?quantity=2&lot_id="+source.String(), nil, 200); len(stock.Items) != 0 {
+		t.Fatal("depleted stock still eligible", stock)
 	}
 
 	var sale budget.OrderRevision

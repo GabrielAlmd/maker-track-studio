@@ -21,8 +21,8 @@ export async function allCustomers() {
   return customers;
 }
 
-export async function listQuickSaleStock(modelId, quantity, page) {
-  const { data } = await api.get(`${root}/quick-sales/stock/${modelId}`, { params: { quantity, page } });
+export async function listQuickSaleStock(modelId, quantity, page, lotId) {
+  const { data } = await api.get(`${root}/quick-sales/stock/${modelId}`, { params: { quantity, page, lot_id: lotId } });
   return data;
 }
 

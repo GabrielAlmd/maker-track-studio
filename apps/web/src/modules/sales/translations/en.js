@@ -1,5 +1,7 @@
 export default {
   shipping: {
+    selectAction: 'Choose a fulfilment action',
+    actionUnavailable: 'The selected action is no longer available. Choose an action to use these inputs.',
     title: 'Order fulfilment',
     unfulfilled: 'Unfulfilled',
     partially_shipped: 'Partially shipped',

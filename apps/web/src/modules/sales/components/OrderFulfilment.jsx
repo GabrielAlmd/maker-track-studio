@@ -33,9 +33,9 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
   const { t } = useTranslation();
   const command = useBusinessCommand();
   const actions = actionsFor(doc);
-  const [key, setKey] = useState('');
-  const selected = actions.find(action => actionKey(action) === key) ?? actions[0];
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const [key, setKey] = useState(() => actions[0] ? actionKey(actions[0]) : '');
+  const selected = actions.find(action => actionKey(action) === key);
+  const { register, handleSubmit, formState: { errors, isDirty } } = useForm({
     resolver: yupResolver(yup.object({
       units: yup.number().integer().min(1).max(selected?.max ?? 0).required(),
       reason: yup.string().trim().required().max(512),
@@ -43,6 +43,7 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
   });
 
   async function save(values) {
+    if (!selected) return;
     const result = await command.run(path, {
       ...values, allocation_id: selected.line.allocation_id, reference: selected.reference,
       expected_revision: selected.line.revision, kind: selected.kind,
@@ -64,13 +65,15 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
         <ul>{line.events.map((event) => <li key={event.operation_id}>{t(`shipping.${event.kind}`)} · {event.units} · {event.reason}</li>)}</ul>
       </details>}
     </div>)}
-    {selected ? <form onSubmit={handleSubmit(save)} className="mt-4 flex flex-wrap items-end gap-3">
+    {actions.length > 0 || isDirty ? <form onSubmit={handleSubmit(save)} className="mt-4 flex flex-wrap items-end gap-3">
       <div><SearchableSelect label={t('shipping.action')}
-        options={actions} value={actionKey(selected)} getKey={actionKey} onChange={setKey} clearable={false}
+        options={actions} value={selected ? key : ''} getKey={actionKey} onChange={setKey}
+        placeholder={t('shipping.selectAction')} clearable={false} disabled={actions.length === 0}
         getLabel={action => `${t(`shipping.${action.kind}`)} · ${action.line.name} · ${action.reference.slice(0, 8)} (${action.max})`} /></div>
-      <label>{t('shipping.units')}<input type="number" className="block w-24" min="1" max={selected.max} step="1" required {...register('units')} /></label>
+      <label>{t('shipping.units')}<input type="number" className="block w-24" min="1" max={selected?.max} step="1" required {...register('units')} /></label>
       <label>{t('shipping.reason')}<input className="block" required maxLength={512} {...register('reason')} /></label>
-      <button className="page-action" disabled={command.busy}>{t('shipping.record')}</button>
+      <button className="page-action" disabled={command.busy || !selected}>{t('shipping.record')}</button>
+      {key && !selected && <p role="alert" className="w-full text-sm ui-text-secondary">{t('shipping.actionUnavailable')}</p>}
       {Object.keys(errors).length > 0 && <p role="alert">{t('business.invalid')}</p>}
     </form> : <p className="mt-3 text-sm ui-text-muted">{t('shipping.noActions')}</p>}
     <div className="mt-4 flex flex-wrap gap-2">

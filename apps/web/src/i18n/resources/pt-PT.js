@@ -106,6 +106,7 @@ export default {
     weightLimit: "O peso total por filamento não pode exceder 1 000 000 000 g.",
   },
   production: {
+    reviewPrinterEstimates: 'A impressora planeada mudou. Reveja os tempos e as estimativas de materiais para esta impressora.',
     modelMinutes: 'Estimado a partir dos minutos guardados por unidade e das quantidades planeadas.',
     missingModelMaterials: 'Alguns modelos selecionados não têm estimativas de material. Adicione as quantidades em falta antes de usar a estimativa.',
     missingModelMinutes: 'Tempo indisponível. Selecione modelos com tempos guardados para todos os itens ou introduza a estimativa da execução.',

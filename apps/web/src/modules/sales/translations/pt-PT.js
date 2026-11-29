@@ -1,5 +1,7 @@
 export default {
   shipping: {
+    selectAction: 'Escolher uma ação de expedição',
+    actionUnavailable: 'A ação selecionada deixou de estar disponível. Escolha uma ação para usar os dados introduzidos.',
     title: 'Expedição da encomenda',
     unfulfilled: 'Por expedir',
     partially_shipped: 'Parcialmente expedida',

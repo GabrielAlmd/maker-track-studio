@@ -106,6 +106,7 @@ export default {
     weightLimit: "Total weight for a filament cannot exceed 1,000,000,000 g.",
   },
   production: {
+    reviewPrinterEstimates: 'The planned printer changed. Review the plate times and material estimates for this printer.',
     modelMinutes: 'Estimated from saved minutes per unit and the planned quantities.',
     missingModelMaterials: 'Some selected models have no material estimates. Add the missing amounts before relying on the run estimate.',
     missingModelMinutes: 'Run time is unavailable. Select models with saved times for all items or enter the run estimate.',

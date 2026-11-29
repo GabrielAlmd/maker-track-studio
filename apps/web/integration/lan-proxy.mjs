@@ -276,12 +276,30 @@ async function exerciseCommercialProduction(page, saleId) {
   await reopened.click();
   const runEditor = page.getByRole('dialog', { name: 'Production runs' });
   await expect(runEditor.locator('[name="runs.0.estimated_time_minutes"]')).toHaveValue('30');
-  await runEditor.getByRole('button', { name: 'Close', exact: true }).click();
+  await runEditor.getByRole('combobox', { name: 'Printer', exact: true }).fill('Browser fixture');
+  await runEditor.getByRole('option', { name: 'Browser fixture', exact: true }).click();
+  const saveChanges = runEditor.getByRole('button', { name: 'Save production', exact: true });
+  await expect(runEditor.getByText(/planned printer changed/)).toBeVisible();
+  await expect(saveChanges).toBeDisabled();
+  await runEditor.locator('[name="runs.0.estimated_time_minutes"]').fill('60');
+  await runEditor.getByRole('button', { name: 'Keep current estimates' }).click();
+  const reassigned = page.waitForResponse(response => response.url().endsWith('/jobs/' + committed.id)
+    && response.request().method() === 'PUT');
+  await saveChanges.click();
+  const reassignment = await reassigned;
+  expect(reassignment.status()).toBe(200);
+  const updatedFirst = await reassignment.json();
+  expect(updatedFirst.printer_id).not.toEqual(committed.printer_id);
+  expect(updatedFirst.runs[0].estimated_time_minutes).toBe(60);
+  await expect(runEditor).toHaveCount(0);
   await create.click();
   await expect(planned).toHaveValue('1');
   await printer.fill('Browser fixture');
   await editor.getByRole('option', { name: 'Browser fixture', exact: true }).click();
   await expect(time).toHaveValue('60');
+  await printer.fill('Proxy fixture');
+  await editor.getByRole('option', { name: 'Proxy fixture', exact: true }).click();
+  await expect(time).toHaveValue('30');
   await page.route(jobs, route => route.continue({
     postData: { ...route.request().postDataJSON(), expected_revision: 0 },
   }), { times: 1 });
@@ -290,13 +308,13 @@ async function exerciseCommercialProduction(page, saleId) {
   await expect(save).toBeDisabled();
   await editor.getByRole('button', { name: 'Review current demand' }).click();
   await expect(editor.getByText(/Demand was refreshed and your inputs were kept/)).toBeVisible();
-  await expect(printer).toHaveValue('Browser fixture');
-  await expect(time).toHaveValue('60');
+  await expect(printer).toHaveValue('Proxy fixture');
+  await expect(time).toHaveValue('30');
   const secondSave = page.waitForResponse(response => response.url().endsWith('/jobs') && response.request().method() === 'POST');
   await save.click();
   const second = await secondSave;
   expect(second.status()).toBe(201);
-  expect((await second.json()).printer_id).not.toEqual(committed.printer_id);
+  expect((await second.json()).printer_id).not.toEqual(updatedFirst.printer_id);
   await expect(editor).toHaveCount(0);
   await expect(reopened).toHaveCount(2);
   await expect(create).toHaveCount(0);
@@ -307,6 +325,8 @@ async function exerciseCommercialProduction(page, saleId) {
   });
   const fulfilment = await page.evaluate(async path => (await fetch(path + '/fulfilment')).json(), path);
   expect(fulfilment.lines).toEqual([]);
+  const finance = await page.evaluate(async path => (await fetch(path + '/finance')).json(), path);
+  expect(finance.payable_cents).toBe(2598);
 }
 
 async function exerciseBusinessOperations(page) {
