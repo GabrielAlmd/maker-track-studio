@@ -177,7 +177,7 @@ export default {
   },
   nav: {
     primary: 'Primary navigation', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
-    models: 'Models', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
+    models: 'Models', inventory: 'Inventory', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
   },
   reports: {
     title: 'Reports & Data Export', description: 'Save portable records and period reports from your local workspace.', exportType: 'What would you like to export?',

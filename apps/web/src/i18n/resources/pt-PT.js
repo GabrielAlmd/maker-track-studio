@@ -177,7 +177,7 @@ export default {
   },
   nav: {
     primary: 'Navegação principal', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
-    models: 'Modelos', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
+    models: 'Modelos', inventory: 'Inventário', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
   },
   reports: {
     title: 'Relatórios e exportação de dados', description: 'Guarde registos portáteis e relatórios por período do seu espaço local.', exportType: 'O que pretende exportar?',

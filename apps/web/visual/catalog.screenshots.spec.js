@@ -941,6 +941,9 @@ for (const theme of ['light', 'dark']) {
       if (scenario.setup) await scenario.setup(page);
       await page.goto(`/#/${scenario.route}`);
       await scenario.prepare(page);
+      if (scenario.locale === 'pt-PT') {
+        await expect(page.locator('nav a[href="#/inventory"]')).toHaveText('Inventário');
+      }
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       if (scenario.fullPage) await expandScrollableAppForScreenshot(page);
       await waitForBundledFonts(page);
