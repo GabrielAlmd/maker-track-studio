@@ -118,8 +118,9 @@ authoritative backend monetary results with their stated basis and version.
 The workflow draft controls use the shared Modal, existing editor validation,
 and the application's Hash Router. They cover standalone and order-linked
 Production, batch purchases, budgets, proposals, Quick Sale, and standalone
-allocation editors. Older order forms that combine details and allocations
-warn on navigation and keep edits available in the current window. Desktop
+allocation editors. Legacy Print Job forms and order forms that combine
+details and allocations keep unsaved edits in the current window and warn
+before losing them. Desktop
 also guards the native window close action.
 
 Choose **Keep a local draft** to opt in for one editor. A profile keeps one

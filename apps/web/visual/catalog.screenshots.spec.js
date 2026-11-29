@@ -299,6 +299,10 @@ const scenarios = [
       await expect(modal.getByLabel('Filament 1')).toHaveValue('Bambu Lab PLA — Matte Black');
       await expect(modal.getByLabel('Filament 2')).toHaveValue('Bambu Lab PETG — Ocean Blue');
       await expect(modal.getByText(/Total material: .* g/)).toBeVisible();
+      const denied = page.waitForEvent('dialog').then(prompt => prompt.dismiss());
+      await page.keyboard.press('Escape');
+      await denied;
+      await expect(modal.locator('input[name="labor_hours"]')).toHaveValue('0.25');
       await expect(modal).toBeVisible();
     },
   },
