@@ -413,11 +413,11 @@ const scenarios = [
       const confirm = page.getByRole('button', { name: 'Confirm and dispatch' });
       await expect(confirm).toBeEnabled();
       await page.getByLabel('Quantity', { exact: true }).fill('3');
-      await expect(confirm).toBeDisabled();
       const lot = page.getByRole('combobox', { name: 'Finished stock lot' });
-      await lot.fill('55555555');
-      await lot.press('Enter');
+      await expect(lot).toHaveValue(/55555555/);
       await expect(confirm).toBeEnabled();
+      await page.getByLabel('Quantity', { exact: true }).fill('9');
+      await expect(confirm).toBeDisabled();
       const model = page.getByRole('combobox', { name: 'Model', exact: true });
       await model.fill('Modular Enclosure');
       await expect(page.getByRole('option', { name: 'Modular Enclosure' })).toBeVisible();
@@ -446,6 +446,11 @@ const scenarios = [
       await expect(page.getByText('Sale total €16.66', { exact: true })).toBeVisible();
       await expect(page.getByText(/Estimated profit at final price €6.66/)).toBeVisible();
       await expect(confirm).toBeEnabled();
+      await page.getByLabel('Quantity', { exact: true }).fill('3');
+      await expect(page.getByLabel('Cost per unit (EUR)')).toHaveValue('5.00');
+      await expect(page.getByLabel('Target (%)')).toHaveValue('40');
+      await expect(page.getByText(/applied price came from an earlier estimate/)).toBeVisible();
+      await expect(confirm).toBeDisabled();
     },
   },
   {
@@ -665,6 +670,55 @@ const scenarios = [
       await expect(page.getByRole('button', { name: 'Save production plan' })).toBeDisabled();
     },
   },
+  ...[false, true].map(portuguese => ({
+    slug: portuguese ? 'sales-order-production-conflict-pt' : 'sales-order-create-production',
+    locale: portuguese ? 'pt-PT' : 'en', route: 'sales/formal?section=production', fullPage: true,
+    setup: async page => {
+      await page.route('**/api/v2/business/orders/formal/fulfilment', route => route.fulfill({ json: {
+        status: 'unfulfilled', cancelled: false, can_cancel: true, lines: [],
+      } }));
+      await page.route('**/api/v2/business/orders/formal/production', route => route.fulfill({ json: {
+        status: 'not_started', revision: 0, editable: true, items: [{
+          status: 'not_started', sales_order_item_id: 'soi1', model_name: 'Modular Enclosure', can_link: true,
+          units_required: 2, units_planned: 0, units_accepted: 0, units_allocated: 0, units_outstanding: 2, units_to_plan: 2, links: [],
+        }],
+      } }));
+      await page.route('**/api/v2/business/orders/formal/production/lines/soi1/plan', route => route.fulfill({ json: {
+        order_id: 'formal', line_id: 'soi1', model_id: 'm1', revision: 0, units_to_plan: 2,
+        assumptions: { printer_id: 'p2', print_time_minutes: 40, materials: [{ filament_id: 'f1', weight_g: 14, waste_g: 0 }] },
+      } }));
+    },
+    prepare: async page => {
+      if (portuguese) {
+        await page.route('**/production/lines/soi1/jobs', route => route.fulfill({
+          status: 409, json: { error: 'The production plan has changed' },
+        }));
+        await page.getByRole('button', { name: 'Criar produção' }).click();
+        const editor = page.getByRole('dialog', { name: 'Criar produção' });
+        await editor.getByRole('button', { name: 'Guardar produção' }).click();
+        await expect(editor.getByRole('alert')).toContainText('A encomenda ou uma referência de produção mudou.');
+        await expect(editor.getByRole('button', { name: 'Rever quantidade por planear' })).toBeVisible();
+        await expect(page.getByText('The production plan has changed')).toHaveCount(0);
+        await expect(editor.locator('[name="runs.0.items.0.planned"]')).toHaveValue('2');
+        return;
+      }
+      await page.getByRole('button', { name: 'Create production' }).click();
+      const editor = page.getByRole('dialog', { name: 'Create production' });
+      await expect(editor.getByText(/Modular Enclosure · 2 units to plan/)).toBeVisible();
+      await expect(editor.getByRole('combobox', { name: 'Printer' })).toHaveValue('P1S – Enclosure');
+      await expect(editor.locator('[name="runs.0.items.0.planned"]')).toHaveValue('2');
+      await expect(editor.locator('[name="runs.0.estimated_time_minutes"]')).toHaveValue('80');
+      await expect(editor.getByLabel('Total grams')).toHaveValue('28');
+      await editor.locator('[name="runs.0.items.0.planned"]').fill('1');
+      await editor.getByRole('button', { name: 'Add run' }).click();
+      await expect(editor.getByLabel('Total grams').first()).toHaveValue('14');
+      await expect(editor.getByLabel('Total grams').last()).toHaveValue('14');
+      await expect(editor.getByLabel('Included waste grams').last()).toHaveValue('0');
+      await expect(editor.locator('[name="runs.1.estimated_time_minutes"]')).toHaveValue('40');
+      await editor.getByRole('heading', { name: 'Create production' }).focus();
+      await editor.getByText(/Modular Enclosure · 2 units to plan/).scrollIntoViewIfNeeded();
+    },
+  })),
   {
     slug: 'sales-order-completed', route: 'sales/so2?section=financials', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'DIRECT-031' })).toBeVisible();
@@ -887,6 +941,9 @@ for (const theme of ['light', 'dark']) {
       if (scenario.setup) await scenario.setup(page);
       await page.goto(`/#/${scenario.route}`);
       await scenario.prepare(page);
+      if (scenario.locale === 'pt-PT') {
+        await expect(page.locator('nav a[href="#/inventory"]')).toHaveText('Inventário');
+      }
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       if (scenario.fullPage) await expandScrollableAppForScreenshot(page);
       await waitForBundledFonts(page);

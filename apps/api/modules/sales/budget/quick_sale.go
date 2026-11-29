@@ -41,6 +41,14 @@ func quickSaleStock(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		sources := storage.ProductionSources(db).Where("item.model_id = ? AND run.status = ?", model, "completed")
+		if value, present := c.GetQuery("lot_id"); present {
+			lot, err := uuid.Parse(value)
+			if err != nil || lot == uuid.Nil {
+				reply(c, 0, nil, invalid("lot_id", "Provide a valid stock lot UUID"))
+				return
+			}
+			sources = sources.Where("item.id = ?", lot)
+		}
 		query := db.Table("(?) AS sources", sources).
 			Select("sources.print_run_item_id, sources.print_date, MIN(sources.units_available, lots.on_hand - lots.reserved) AS units_available").
 			Joins("JOIN (?) AS lots ON lots.source_key = 'output:' || sources.print_run_item_id", inventory.VerifiedOutputBalances(db, model)).

@@ -106,6 +106,10 @@ export default {
     weightLimit: "O peso total por filamento não pode exceder 1 000 000 000 g.",
   },
   production: {
+    loadError: 'Não foi possível carregar a produção. Feche e tente novamente.',
+    saveConflict: 'A produção mudou ou a transição está indisponível. Reabra o trabalho para carregar o estado atual.',
+    saveError: 'Não foi possível guardar a produção. As suas alterações foram mantidas.',
+    reviewPrinterEstimates: 'A impressora planeada mudou. Reveja os tempos e as estimativas de materiais para esta impressora.',
     modelMinutes: 'Estimado a partir dos minutos guardados por unidade e das quantidades planeadas.',
     missingModelMaterials: 'Alguns modelos selecionados não têm estimativas de material. Adicione as quantidades em falta antes de usar a estimativa.',
     missingModelMinutes: 'Tempo indisponível. Selecione modelos com tempos guardados para todos os itens ou introduza a estimativa da execução.',
@@ -173,7 +177,7 @@ export default {
   },
   nav: {
     primary: 'Navegação principal', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
-    models: 'Modelos', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
+    models: 'Modelos', inventory: 'Inventário', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
   },
   reports: {
     title: 'Relatórios e exportação de dados', description: 'Guarde registos portáteis e relatórios por período do seu espaço local.', exportType: 'O que pretende exportar?',

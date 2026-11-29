@@ -7,13 +7,17 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { formatDate, formatNumber } from '../../../utils/formatters';
+import OrderProductionEditor from './OrderProductionEditor';
 import { getOrderProduction, getOrderProductionSources, saveOrderProduction } from '../services/salesService';
 
 const fieldClass = 'mt-1 w-full rounded-md border ui-border-default px-3 py-2';
 const quantity = yup.number().transform((value, input) => input === '' ? 0 : value)
   .integer().min(0).max(1_000_000_000).required();
 const schema = yup.object({
-  links: yup.array().of(yup.object({ units_planned: quantity, units_allocated: quantity })).max(1000).required(),
+  links: yup.array().of(yup.object({ units_planned: quantity, units_allocated: quantity }).test(
+    'positive-link', ({ units_planned, units_allocated }, context) => units_planned > 0 || units_allocated > 0 ||
+      context.createError({ path: `${context.path}.units_planned` }),
+  )).max(1000).required(),
 });
 const metrics = ['required', 'planned', 'accepted', 'allocated', 'outstanding'];
 
@@ -68,12 +72,13 @@ function RunPicker({ orderId, lineId, linked, onAdd }) {
   );
 }
 
-export default function OrderProduction({ orderId }) {
+export default function OrderProduction({ orderId, onLinksSaved }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [request, setRequest] = useState(0);
+  const [editor, setEditor] = useState(null);
   const { control, formState: { errors, isDirty, isSubmitting }, handleSubmit, register, reset } = useForm({
     resolver: yupResolver(schema), defaultValues: { links: [] },
   });
@@ -94,17 +99,16 @@ export default function OrderProduction({ orderId }) {
   async function save({ links }) {
     setSaveError('');
     try {
-      const payload = links.filter((link) => link.units_planned || link.units_allocated)
-        .map(({ sales_order_item_id, print_run_item_id, units_planned, units_allocated }) => ({
-          sales_order_item_id, print_run_item_id, units_planned, units_allocated,
-        }));
+      const payload = links.map(({ sales_order_item_id, print_run_item_id, units_planned, units_allocated }) => ({
+        sales_order_item_id, print_run_item_id, units_planned, units_allocated,
+      }));
       const result = await saveOrderProduction(orderId, document.revision, payload);
       setDocument(result);
       reset({ links: result.items.flatMap((item) => item.links) });
       toast.success(t('sales.production.saved'));
+      onLinksSaved?.();
     } catch (error) {
-      const detail = error?.response?.data?.error;
-      setSaveError(error?.response?.status === 409 && typeof detail === 'string' ? detail : t('sales.production.saveError'));
+      setSaveError(t(error?.response?.status === 409 ? 'sales.production.linkConflict' : 'sales.production.saveError'));
     }
   }
 
@@ -118,6 +122,12 @@ export default function OrderProduction({ orderId }) {
   return (
     <section className="page-panel p-5 sm:p-6" aria-labelledby="order-production">
       <h2 id="order-production" className="text-lg font-semibold ui-text-primary">{t('sales.production.title')}</h2>
+      {editor && <OrderProductionEditor orderId={orderId} {...editor}
+        onClose={() => setEditor(null)} onSaved={() => {
+          toast.success(t('sales.production.saved'));
+          setEditor(null);
+          reload();
+        }} />}
       {loadError && <InlineError title={t('sales.production.loadError')} onRetry={reload} />}
       {!document && !loadError && <LoadingState />}
       {document && (
@@ -156,6 +166,10 @@ export default function OrderProduction({ orderId }) {
                             planned: formatNumber(source.units_planned), accepted: formatNumber(source.units_accepted),
                             available: formatNumber(source.units_available),
                           })}</p>
+                          <button type="button" className="mt-1 underline ui-text-primary" disabled={isDirty}
+                            onClick={() => setEditor({ jobId: source.print_job_id })}>
+                            {t('sales.production.openJob')}
+                          </button>
                         </div>
                         <label className="text-sm">{t('sales.production.planned')}
                           <input className={fieldClass} type="number" min="0" max="1000000000" step="1" readOnly={!plannedEditable}
@@ -169,6 +183,8 @@ export default function OrderProduction({ orderId }) {
                       </div>
                     );
                   })}
+                  {item.units_to_plan > 0 && <button type="button" className="page-action mt-3" disabled={isDirty}
+                    onClick={() => setEditor({ line: item })}>{t('sales.production.create')}</button>}
                   {document.editable && item.can_link && <RunPicker orderId={orderId} lineId={item.sales_order_item_id}
                     linked={linked.map(({ link }) => link)} onAdd={(source) => append({
                       sales_order_item_id: item.sales_order_item_id, print_run_item_id: source.print_run_item_id,

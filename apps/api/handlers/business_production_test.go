@@ -135,6 +135,9 @@ func TestBusinessProductionAllocatesVerifiedOutputAndRestoresLinks(t *testing.T)
 	planWithAllocation.UnitsAllocated = 1
 	businessRequest[apiResponse](t, router, "PUT", path, productionChange(0, planWithAllocation), 409)
 	businessRequest[apiResponse](t, router, "PUT", path, productionChange(0, plan, plan), 400)
+	emptyLink := plan
+	emptyLink.UnitsPlanned = 0
+	businessRequest[apiResponse](t, router, "PUT", path, productionChange(0, emptyLink), 400)
 	businessRequest[apiResponse](t, router, "PUT", path, map[string]any{"expected_revision": 0}, 400)
 	businessRequest[apiResponse](t, router, "PUT", path, map[string]any{
 		"expected_revision": 0, "links": []any{}, "fulfilment_status": "completed",

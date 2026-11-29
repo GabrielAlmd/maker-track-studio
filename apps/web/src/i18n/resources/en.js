@@ -106,6 +106,10 @@ export default {
     weightLimit: "Total weight for a filament cannot exceed 1,000,000,000 g.",
   },
   production: {
+    loadError: 'Could not load production. Close and try again.',
+    saveConflict: 'Production changed or the transition is unavailable. Reopen the job to load its current state.',
+    saveError: 'Could not save production. Your changes are still here.',
+    reviewPrinterEstimates: 'The planned printer changed. Review the plate times and material estimates for this printer.',
     modelMinutes: 'Estimated from saved minutes per unit and the planned quantities.',
     missingModelMaterials: 'Some selected models have no material estimates. Add the missing amounts before relying on the run estimate.',
     missingModelMinutes: 'Run time is unavailable. Select models with saved times for all items or enter the run estimate.',
@@ -173,7 +177,7 @@ export default {
   },
   nav: {
     primary: 'Primary navigation', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
-    models: 'Models', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
+    models: 'Models', inventory: 'Inventory', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
   },
   reports: {
     title: 'Reports & Data Export', description: 'Save portable records and period reports from your local workspace.', exportType: 'What would you like to export?',

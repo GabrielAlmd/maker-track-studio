@@ -369,3 +369,39 @@ them before restoring the target. Schema 25 and older backups remain readable.
 To roll back after saving schema 26 data, stop the app, retain the upgraded data
 and restore the last compatible pre-upgrade archive with its corresponding
 binary. Any later edits are absent from that older archive.
+
+## ARC-08 commercial handoffs
+
+On a confirmed order line, **Create production** opens the shared Production
+editor with the unscheduled quantity and the order's model. The handoff reads
+the accepted proposal's exact budget revision and line, or the original
+made-to-order Quick Sale pricing snapshot. With no production estimate, it
+offers current model defaults. A mixed-plate financial reference does not
+supply physical quantities for a single-model plate. In that case the editor
+offers model defaults and asks the operator to review the layout estimates.
+
+A job can contain multiple planned plates for one printer. Use another job
+for the remaining quantity on another machine. The API takes the SQLite
+writer lock, checks the order revision and model, then commits the job, run
+links and retry receipt together. A failed command commits none of them.
+A matching retry returns the original production result, including after
+backup restore. The handoff uses existing tables and backup schema 26.
+
+The planner subtracts active planned links and assigned accepted output
+from demand. Fulfilment counts only allocations of verified accepted output.
+Creating, editing or retrying a plan does not reserve stock or change accepted
+commercial terms. Actual printer assignment and cost capture use the existing
+Production lifecycle when the operator begins execution. A printer selection
+uses a matching per-piece quote when available. Reassignment with other
+estimate bases keeps the entered values and requires the operator to review
+them. A fulfilment draft keeps its selected action on allocation refresh. If
+the action becomes unavailable, the operator chooses a new action explicitly.
+A failed refresh keeps the draft available and pauses stock writes until retry
+loads current allocations.
+
+Quick Sale retains compatible cost assumptions and the selling price when
+quantity or stock lot changes. A stale estimate requires fresh calculation.
+An applied price from a stale quote requires a fresh suggestion or explicit
+confirmation of the entered price. A selected stock lot is checked for the
+current quantity even when it is outside the current stock results page. The
+confirmation transaction independently checks current availability.

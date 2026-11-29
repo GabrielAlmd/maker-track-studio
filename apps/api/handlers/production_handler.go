@@ -85,8 +85,10 @@ func loadProduction(db *gorm.DB, id uuid.UUID) (ProductionResponse, error) {
 	return result, nil
 }
 
-func productionError(c *gin.Context, err error) {
+func ProductionError(c *gin.Context, err error) {
 	switch {
+	case errors.As(err, new(productionInputError)):
+		c.JSON(400, gin.H{"error": err.Error()})
 	case errors.Is(err, errActualPrinter):
 		c.JSON(409, gin.H{"error": errActualPrinter.Error()})
 	case errors.Is(err, modules.ErrRunItemPlanConflict):
@@ -109,7 +111,7 @@ func GetProduction(db *gorm.DB) gin.HandlerFunc {
 		}
 		result, err := loadProduction(db, id)
 		if err != nil {
-			productionError(c, err)
+			ProductionError(c, err)
 			return
 		}
 		c.JSON(200, result)
@@ -132,295 +134,14 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 		var input ProductionInput
-		if err := c.ShouldBindJSON(&input); err != nil || input.OperationID == uuid.Nil || input.ExpectedRevision < 0 || input.PrintDate.IsZero() || len(input.Runs) == 0 || len(input.Runs) > 100 {
-			c.JSON(400, gin.H{"error": "Invalid production command"})
+		if err := c.ShouldBindJSON(&input); err != nil {
+			ProductionError(c, productionInputError("Invalid production command"))
 			return
 		}
-		for _, run := range input.Runs {
-			candidate := models.PrintRun{Status: run.Status, Provenance: "verified", Items: run.Items, EstimatedTimeMinutes: run.EstimatedTimeMinutes, SourceLabel: run.SourceLabel, EstimatedTimeBasis: run.EstimatedTimeBasis}
-			if run.Status == "planned" && (run.LaborHours != 0 || run.PrintTimeMinutes != nil) {
-				c.JSON(400, gin.H{"error": "Planned runs cannot contain actual time or labor"})
-				return
-			}
-			if models.ValidatePrintRun(candidate) != nil || run.LaborHours < 0 || run.LaborHours > 1000000 || math.IsNaN(float64(run.LaborHours)) || math.IsInf(float64(run.LaborHours), 0) || run.PrintTimeMinutes != nil && (*run.PrintTimeMinutes < 0 || *run.PrintTimeMinutes > 1000000000) {
-				c.JSON(400, gin.H{"error": "Invalid run quantities, status or duration"})
-				return
-			}
-			if err := validatePrintJobMaterials(db, &run.Materials); err != nil {
-				c.JSON(400, gin.H{"error": err.Error()})
-				return
-			}
-			for _, m := range run.Materials {
-				if m.SourceTool != nil && (*m.SourceTool < 1 || *m.SourceTool > 100) ||
-					m.ModelEstimateSources != nil && (!models.ValidModelMaterialEstimates(*m.ModelEstimateSources) || m.SourceTool != nil && len(*m.ModelEstimateSources) != 0) {
-					c.JSON(400, gin.H{"error": "Invalid production material source"})
-					return
-				}
-				if _, err := inventory.Milligrams(m.WeightUsed, 1000); err != nil {
-					c.JSON(400, gin.H{"error": "Material grams exceed inventory range"})
-					return
-				}
-				if m.MeasurementState != "verified" && m.MeasurementState != "estimated" || run.Status == "planned" && m.MeasurementState != "estimated" {
-					c.JSON(400, gin.H{"error": "Planned runs require estimates; executed consumption must have explicit provenance"})
-					return
-				}
-			}
-		}
-		encoded, _ := json.Marshal(struct {
-			ID    uuid.UUID
-			Input ProductionInput
-		}{id, input})
-		sum := sha256.Sum256(encoded)
-		hash := hex.EncodeToString(sum[:])
-		var response string
-		err := printerTransaction(db, func(tx *gorm.DB) error {
-			var previous models.ProductionOperation
-			err := tx.First(&previous, "id = ?", input.OperationID).Error
-			if err == nil {
-				if previous.PayloadHash != hash {
-					return errProductionConflict
-				}
-				response = previous.Response
-				return nil
-			}
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				return err
-			}
-			var job models.PrintJob
-			if creating {
-				if input.ExpectedRevision != 0 {
-					return errProductionConflict
-				}
-				job = models.PrintJob{WorkflowVersion: 2, PrintDate: input.PrintDate}
-			} else {
-				if err := tx.First(&job, "id = ?", id).Error; err != nil {
-					return err
-				}
-				if job.WorkflowVersion != 2 || job.Revision != input.ExpectedRevision {
-					return errProductionConflict
-				}
-			}
-			var oldRuns []models.PrintRun
-			if !creating {
-				if err := tx.Preload("Items").Preload("Materials").Where("print_job_id = ?", job.ID).Find(&oldRuns).Error; err != nil {
-					return err
-				}
-			}
-			actualPrinter, err := productionPrinter(tx, &job, input, oldRuns, creating)
-			if err != nil {
-				return err
-			}
-			if creating {
-				if err := tx.Create(&job).Error; err != nil {
-					return err
-				}
-			}
-			old := map[uuid.UUID]models.PrintRun{}
-			for _, run := range oldRuns {
-				old[run.ID] = run
-			}
-			seen := map[uuid.UUID]bool{}
-			job.UnitsPrinted = 0
-			job.LaborHours = 0
-			totalTime := 0
-			unknownTime := false
-			job.PrintTimeMinutes = &totalTime
-			job.ModelID = nil
-			job.PrintDate = input.PrintDate
-			for _, command := range input.Runs {
-				run := models.PrintRun{PrintJobID: job.ID, Status: command.Status, Provenance: "verified", PrintTimeMinutes: command.PrintTimeMinutes, EstimatedTimeMinutes: command.EstimatedTimeMinutes, LaborHours: command.LaborHours, Items: command.Items, Revision: 1, SourceLabel: command.SourceLabel, EstimatedTimeBasis: command.EstimatedTimeBasis}
-				var prior models.PrintRun
-				if command.ID != nil {
-					var ok bool
-					prior, ok = old[*command.ID]
-					if !ok || seen[*command.ID] || !models.ValidPrintRunTransition(prior.Status, run.Status) {
-						return errProductionConflict
-					}
-					run.ID = *command.ID
-					run.Revision = prior.Revision + 1
-					run.Cost = prior.Cost
-					if run.SourceLabel == "" {
-						run.SourceLabel = prior.SourceLabel
-					}
-					if prior.SourceLabel != "" && run.SourceLabel != prior.SourceLabel {
-						return errProductionConflict
-					}
-					if run.EstimatedTimeBasis == "" && reflect.DeepEqual(run.EstimatedTimeMinutes, prior.EstimatedTimeMinutes) {
-						run.EstimatedTimeBasis = prior.EstimatedTimeBasis
-					}
-				} else {
-					if command.Status != "planned" {
-						return errProductionConflict
-					}
-					if err := run.BeforeCreate(tx); err != nil {
-						return err
-					}
-				}
-				seen[run.ID] = true
-				priorItems := map[uuid.UUID]models.PrintRunItem{}
-				for _, item := range prior.Items {
-					priorItems[item.ID] = item
-				}
-				itemSeen := map[uuid.UUID]bool{}
-				for n := range run.Items {
-					item := &run.Items[n]
-					if item.ID == uuid.Nil {
-						if prior.ID != uuid.Nil && prior.Status != "planned" {
-							return errProductionConflict
-						}
-						if err := item.BeforeCreate(tx); err != nil {
-							return err
-						}
-					} else {
-						if _, ok := priorItems[item.ID]; !ok || itemSeen[item.ID] {
-							return errProductionConflict
-						}
-					}
-					itemSeen[item.ID] = true
-					item.PrintRunID = run.ID
-					if previous, ok := priorItems[item.ID]; ok {
-						if item.SourceModel == "" {
-							item.SourceModel = previous.SourceModel
-						}
-						if previous.SourceModel != "" && item.SourceModel != previous.SourceModel {
-							return errProductionConflict
-						}
-						if item.ModelMinutesPerUnit == nil && command.EstimatedTimeBasis == "" && reflect.DeepEqual(item.ModelID, previous.ModelID) {
-							item.ModelMinutesPerUnit = previous.ModelMinutesPerUnit
-						}
-						if prior.Status != "planned" && (item.SourceModel != previous.SourceModel || !reflect.DeepEqual(item.ModelMinutesPerUnit, previous.ModelMinutesPerUnit)) {
-							return errProductionConflict
-						}
-					}
-					if previous, ok := priorItems[item.ID]; ok && prior.Status == "planned" &&
-						(item.Planned < previous.Planned || !reflect.DeepEqual(item.ModelID, previous.ModelID)) {
-						if err := installed.CheckRunItemPlanChange(tx, previous, *item); err != nil {
-							return err
-						}
-					}
-					if previous, ok := priorItems[item.ID]; ok && prior.Status != "planned" {
-						item.ModelName = previous.ModelName
-					} else if item.ModelID != nil {
-						var model models.Model
-						if err := tx.First(&model, "id = ?", item.ModelID).Error; err != nil {
-							return err
-						}
-						item.ModelName = model.Name
-					}
-					if run.Status == "completed" {
-						job.UnitsPrinted += int(item.Accepted)
-					}
-				}
-				for key, previous := range priorItems {
-					if !itemSeen[key] {
-						return errProductionConflict
-					}
-					if prior.Status != "planned" {
-						for _, item := range run.Items {
-							if item.ID == key && (item.Planned != previous.Planned || !reflect.DeepEqual(item.ModelID, previous.ModelID)) {
-								return errProductionConflict
-							}
-						}
-					}
-				}
-				if prior.ID != uuid.Nil && prior.Status != "planned" && (run.SourceLabel != prior.SourceLabel || run.EstimatedTimeBasis != prior.EstimatedTimeBasis) {
-					return errProductionConflict
-				}
-				if models.ValidatePrintRun(run) != nil {
-					return errProductionConflict
-				}
-				if prior.Status == "completed" || prior.Status == "failed" || prior.Status == "cancelled" {
-					run.Revision = prior.Revision
-					if prior.Status != run.Status || prior.LaborHours != run.LaborHours || !reflect.DeepEqual(prior.PrintTimeMinutes, run.PrintTimeMinutes) || !reflect.DeepEqual(prior.EstimatedTimeMinutes, run.EstimatedTimeMinutes) || !reflect.DeepEqual(prior.Items, run.Items) {
-						return errProductionConflict
-					}
-				}
-				if prior.Status == "planned" && run.Status == "in_progress" {
-					if err := startRunCost(tx, &run, actualPrinter); err != nil {
-						return err
-					}
-				}
-				if prior.Status == "planned" && run.Status == "cancelled" {
-					if run.PrintTimeMinutes != nil || run.LaborHours != 0 {
-						return errProductionConflict
-					}
-					for _, item := range run.Items {
-						if item.Attempted != 0 {
-							return errProductionConflict
-						}
-					}
-					for _, material := range command.Materials {
-						if material.MeasurementState == "verified" {
-							return errProductionConflict
-						}
-					}
-				}
-				if run.PrintTimeMinutes == nil {
-					unknownTime = true
-				}
-				job.LaborHours += run.LaborHours
-				if run.PrintTimeMinutes != nil {
-					totalTime += *run.PrintTimeMinutes
-				}
-				if err := tx.Omit("Items", "Materials").Save(&run).Error; err != nil {
-					return err
-				}
-				for _, item := range run.Items {
-					if err := tx.Omit("Model").Save(&item).Error; err != nil {
-						return err
-					}
-				}
-				if run.Status == "completed" && prior.Status != "completed" {
-					for _, item := range run.Items {
-						if item.ModelID != nil && item.Accepted > 0 {
-							if err := inventory.RecordOutput(tx, item); err != nil {
-								return err
-							}
-						}
-					}
-				}
-				if prior.ID != uuid.Nil && prior.Status != run.Status {
-					if err := installed.RecordRunTransition(tx, run); err != nil {
-						return err
-					}
-				}
-				if err := saveRunMaterials(tx, job.ID, run, prior, command.Materials, command.ReplaceEstimatedMaterials); err != nil {
-					return err
-				}
-				if prior.Status == "in_progress" && run.Status != "in_progress" && run.Cost != nil {
-					if err := finishRunCost(tx, &run, command); err != nil {
-						return err
-					}
-				}
-			}
-			if len(old) > 0 { // New runs may be appended, existing executions never disappear.
-				for key := range old {
-					if !seen[key] {
-						return errProductionConflict
-					}
-				}
-			}
-			if unknownTime {
-				job.PrintTimeMinutes = nil
-			}
-			job.Revision++
-			if err := tx.Omit("Model", "Filaments").Save(&job).Error; err != nil {
-				return err
-			}
-			result, err := loadProduction(tx, job.ID)
-			if err != nil {
-				return err
-			}
-			result.OperationID = input.OperationID
-			body, err := json.Marshal(result)
-			if err != nil {
-				return err
-			}
-			response = string(body)
-			return tx.Create(&models.ProductionOperation{ID: input.OperationID, PrintJobID: job.ID, PayloadHash: hash, Response: response}).Error
-		})
+		response, err := saveProduction(db, installed, id, input, nil, nil)
+
 		if err != nil {
-			productionError(c, err)
+			ProductionError(c, err)
 			return
 		}
 		status := 200
@@ -429,6 +150,323 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 		}
 		c.Data(status, "application/json", []byte(response))
 	}
+}
+
+type productionInputError string
+
+func (err productionInputError) Error() string { return string(err) }
+
+// CreateLinkedProduction commits a new Production plan and its caller-owned
+// references together. The scope identifies the caller's immutable command
+// context so an operation receipt cannot replay into a different workflow.
+func CreateLinkedProduction(db *gorm.DB, input ProductionInput, scope string,
+	link func(*gorm.DB, ProductionResponse) error,
+) (json.RawMessage, error) {
+	response, err := saveProduction(db, nil, uuid.Nil, input, &scope, link)
+	return json.RawMessage(response), err
+}
+
+func validateProductionRuns(tx *gorm.DB, input ProductionInput) error {
+	for _, run := range input.Runs {
+		candidate := models.PrintRun{Status: run.Status, Provenance: "verified", Items: run.Items, EstimatedTimeMinutes: run.EstimatedTimeMinutes, SourceLabel: run.SourceLabel, EstimatedTimeBasis: run.EstimatedTimeBasis}
+		if run.Status == "planned" && (run.LaborHours != 0 || run.PrintTimeMinutes != nil) {
+			return productionInputError("Planned runs cannot contain actual time or labor")
+		}
+		if models.ValidatePrintRun(candidate) != nil || run.LaborHours < 0 || run.LaborHours > 1000000 || math.IsNaN(float64(run.LaborHours)) || math.IsInf(float64(run.LaborHours), 0) || run.PrintTimeMinutes != nil && (*run.PrintTimeMinutes < 0 || *run.PrintTimeMinutes > 1000000000) {
+			return productionInputError("Invalid run quantities, status or duration")
+		}
+		if err := validatePrintJobMaterials(tx, &run.Materials); err != nil {
+			return productionInputError(err.Error())
+		}
+		for _, m := range run.Materials {
+			if m.SourceTool != nil && (*m.SourceTool < 1 || *m.SourceTool > 100) ||
+				m.ModelEstimateSources != nil && (!models.ValidModelMaterialEstimates(*m.ModelEstimateSources) || m.SourceTool != nil && len(*m.ModelEstimateSources) != 0) {
+				return productionInputError("Invalid production material source")
+			}
+			if _, err := inventory.Milligrams(m.WeightUsed, 1000); err != nil {
+				return productionInputError("Material grams exceed inventory range")
+			}
+			if m.MeasurementState != "verified" && m.MeasurementState != "estimated" || run.Status == "planned" && m.MeasurementState != "estimated" {
+				return productionInputError("Planned runs require estimates; executed consumption must have explicit provenance")
+			}
+		}
+	}
+	return nil
+}
+
+func saveProduction(db *gorm.DB, installed *modules.Registry, id uuid.UUID, input ProductionInput,
+	scope *string, link func(*gorm.DB, ProductionResponse) error,
+) (string, error) {
+	if input.OperationID == uuid.Nil || input.ExpectedRevision < 0 || input.PrintDate.IsZero() || len(input.Runs) == 0 || len(input.Runs) > 100 {
+		return "", productionInputError("Invalid production command")
+	}
+	creating := id == uuid.Nil
+	encoded, err := json.Marshal(struct {
+		ID    uuid.UUID
+		Input ProductionInput
+		Scope *string `json:",omitempty"`
+	}{id, input, scope})
+	if err != nil {
+		return "", productionInputError("Invalid production command")
+	}
+	sum := sha256.Sum256(encoded)
+	hash := hex.EncodeToString(sum[:])
+	var response string
+	err = printerTransaction(db, func(tx *gorm.DB) error {
+		var previous models.ProductionOperation
+		err := tx.First(&previous, "id = ?", input.OperationID).Error
+		if err == nil {
+			if previous.PayloadHash != hash {
+				return errProductionConflict
+			}
+			response = previous.Response
+			return nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err := validateProductionRuns(tx, input); err != nil {
+			return err
+		}
+		var job models.PrintJob
+		if creating {
+			if input.ExpectedRevision != 0 {
+				return errProductionConflict
+			}
+			job = models.PrintJob{WorkflowVersion: 2, PrintDate: input.PrintDate}
+		} else {
+			if err := tx.First(&job, "id = ?", id).Error; err != nil {
+				return err
+			}
+			if job.WorkflowVersion != 2 || job.Revision != input.ExpectedRevision {
+				return errProductionConflict
+			}
+		}
+		var oldRuns []models.PrintRun
+		if !creating {
+			if err := tx.Preload("Items").Preload("Materials").Where("print_job_id = ?", job.ID).Find(&oldRuns).Error; err != nil {
+				return err
+			}
+		}
+		actualPrinter, err := productionPrinter(tx, &job, input, oldRuns, creating)
+		if err != nil {
+			return err
+		}
+		if creating {
+			if err := tx.Create(&job).Error; err != nil {
+				return err
+			}
+		}
+		old := map[uuid.UUID]models.PrintRun{}
+		for _, run := range oldRuns {
+			old[run.ID] = run
+		}
+		seen := map[uuid.UUID]bool{}
+		job.UnitsPrinted = 0
+		job.LaborHours = 0
+		totalTime := 0
+		unknownTime := false
+		job.PrintTimeMinutes = &totalTime
+		job.ModelID = nil
+		job.PrintDate = input.PrintDate
+		for _, command := range input.Runs {
+			run := models.PrintRun{PrintJobID: job.ID, Status: command.Status, Provenance: "verified", PrintTimeMinutes: command.PrintTimeMinutes, EstimatedTimeMinutes: command.EstimatedTimeMinutes, LaborHours: command.LaborHours, Items: command.Items, Revision: 1, SourceLabel: command.SourceLabel, EstimatedTimeBasis: command.EstimatedTimeBasis}
+			var prior models.PrintRun
+			if command.ID != nil {
+				var ok bool
+				prior, ok = old[*command.ID]
+				if !ok || seen[*command.ID] || !models.ValidPrintRunTransition(prior.Status, run.Status) {
+					return errProductionConflict
+				}
+				run.ID = *command.ID
+				run.Revision = prior.Revision + 1
+				run.Cost = prior.Cost
+				if run.SourceLabel == "" {
+					run.SourceLabel = prior.SourceLabel
+				}
+				if prior.SourceLabel != "" && run.SourceLabel != prior.SourceLabel {
+					return errProductionConflict
+				}
+				if run.EstimatedTimeBasis == "" && reflect.DeepEqual(run.EstimatedTimeMinutes, prior.EstimatedTimeMinutes) {
+					run.EstimatedTimeBasis = prior.EstimatedTimeBasis
+				}
+			} else {
+				if command.Status != "planned" {
+					return errProductionConflict
+				}
+				if err := run.BeforeCreate(tx); err != nil {
+					return err
+				}
+			}
+			seen[run.ID] = true
+			priorItems := map[uuid.UUID]models.PrintRunItem{}
+			for _, item := range prior.Items {
+				priorItems[item.ID] = item
+			}
+			itemSeen := map[uuid.UUID]bool{}
+			for n := range run.Items {
+				item := &run.Items[n]
+				if item.ID == uuid.Nil {
+					if prior.ID != uuid.Nil && prior.Status != "planned" {
+						return errProductionConflict
+					}
+					if err := item.BeforeCreate(tx); err != nil {
+						return err
+					}
+				} else {
+					if _, ok := priorItems[item.ID]; !ok || itemSeen[item.ID] {
+						return errProductionConflict
+					}
+				}
+				itemSeen[item.ID] = true
+				item.PrintRunID = run.ID
+				if previous, ok := priorItems[item.ID]; ok {
+					if item.SourceModel == "" {
+						item.SourceModel = previous.SourceModel
+					}
+					if previous.SourceModel != "" && item.SourceModel != previous.SourceModel {
+						return errProductionConflict
+					}
+					if item.ModelMinutesPerUnit == nil && command.EstimatedTimeBasis == "" && reflect.DeepEqual(item.ModelID, previous.ModelID) {
+						item.ModelMinutesPerUnit = previous.ModelMinutesPerUnit
+					}
+					if prior.Status != "planned" && (item.SourceModel != previous.SourceModel || !reflect.DeepEqual(item.ModelMinutesPerUnit, previous.ModelMinutesPerUnit)) {
+						return errProductionConflict
+					}
+				}
+				if previous, ok := priorItems[item.ID]; ok && prior.Status == "planned" &&
+					(item.Planned < previous.Planned || !reflect.DeepEqual(item.ModelID, previous.ModelID)) {
+					if err := installed.CheckRunItemPlanChange(tx, previous, *item); err != nil {
+						return err
+					}
+				}
+				if previous, ok := priorItems[item.ID]; ok && prior.Status != "planned" {
+					item.ModelName = previous.ModelName
+				} else if item.ModelID != nil {
+					var model models.Model
+					if err := tx.First(&model, "id = ?", item.ModelID).Error; err != nil {
+						return err
+					}
+					item.ModelName = model.Name
+				}
+				if run.Status == "completed" {
+					job.UnitsPrinted += int(item.Accepted)
+				}
+			}
+			for key, previous := range priorItems {
+				if !itemSeen[key] {
+					return errProductionConflict
+				}
+				if prior.Status != "planned" {
+					for _, item := range run.Items {
+						if item.ID == key && (item.Planned != previous.Planned || !reflect.DeepEqual(item.ModelID, previous.ModelID)) {
+							return errProductionConflict
+						}
+					}
+				}
+			}
+			if prior.ID != uuid.Nil && prior.Status != "planned" && (run.SourceLabel != prior.SourceLabel || run.EstimatedTimeBasis != prior.EstimatedTimeBasis) {
+				return errProductionConflict
+			}
+			if models.ValidatePrintRun(run) != nil {
+				return errProductionConflict
+			}
+			if prior.Status == "completed" || prior.Status == "failed" || prior.Status == "cancelled" {
+				run.Revision = prior.Revision
+				if prior.Status != run.Status || prior.LaborHours != run.LaborHours || !reflect.DeepEqual(prior.PrintTimeMinutes, run.PrintTimeMinutes) || !reflect.DeepEqual(prior.EstimatedTimeMinutes, run.EstimatedTimeMinutes) || !reflect.DeepEqual(prior.Items, run.Items) {
+					return errProductionConflict
+				}
+			}
+			if prior.Status == "planned" && run.Status == "in_progress" {
+				if err := startRunCost(tx, &run, actualPrinter); err != nil {
+					return err
+				}
+			}
+			if prior.Status == "planned" && run.Status == "cancelled" {
+				if run.PrintTimeMinutes != nil || run.LaborHours != 0 {
+					return errProductionConflict
+				}
+				for _, item := range run.Items {
+					if item.Attempted != 0 {
+						return errProductionConflict
+					}
+				}
+				for _, material := range command.Materials {
+					if material.MeasurementState == "verified" {
+						return errProductionConflict
+					}
+				}
+			}
+			if run.PrintTimeMinutes == nil {
+				unknownTime = true
+			}
+			job.LaborHours += run.LaborHours
+			if run.PrintTimeMinutes != nil {
+				totalTime += *run.PrintTimeMinutes
+			}
+			if err := tx.Omit("Items", "Materials").Save(&run).Error; err != nil {
+				return err
+			}
+			for _, item := range run.Items {
+				if err := tx.Omit("Model").Save(&item).Error; err != nil {
+					return err
+				}
+			}
+			if run.Status == "completed" && prior.Status != "completed" {
+				for _, item := range run.Items {
+					if item.ModelID != nil && item.Accepted > 0 {
+						if err := inventory.RecordOutput(tx, item); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			if prior.ID != uuid.Nil && prior.Status != run.Status {
+				if err := installed.RecordRunTransition(tx, run); err != nil {
+					return err
+				}
+			}
+			if err := saveRunMaterials(tx, job.ID, run, prior, command.Materials, command.ReplaceEstimatedMaterials); err != nil {
+				return err
+			}
+			if prior.Status == "in_progress" && run.Status != "in_progress" && run.Cost != nil {
+				if err := finishRunCost(tx, &run, command); err != nil {
+					return err
+				}
+			}
+		}
+		if len(old) > 0 { // New runs may be appended, existing executions never disappear.
+			for key := range old {
+				if !seen[key] {
+					return errProductionConflict
+				}
+			}
+		}
+		if unknownTime {
+			job.PrintTimeMinutes = nil
+		}
+		job.Revision++
+		if err := tx.Omit("Model", "Filaments").Save(&job).Error; err != nil {
+			return err
+		}
+		result, err := loadProduction(tx, job.ID)
+		if err != nil {
+			return err
+		}
+		result.OperationID = input.OperationID
+		if link != nil {
+			if err := link(tx, result); err != nil {
+				return err
+			}
+		}
+		body, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		response = string(body)
+		return tx.Create(&models.ProductionOperation{ID: input.OperationID, PrintJobID: job.ID, PayloadHash: hash, Response: response}).Error
+	})
+	return response, err
 }
 
 // Before execution the job holds a plan. Once any run starts, all new
