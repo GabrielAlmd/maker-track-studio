@@ -1,3 +1,4 @@
+import { readAttempt } from '../../../drafts/storage';
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FileText } from 'lucide-react';
@@ -99,12 +100,22 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
   }, [budgetId, creating, documentRevision, kind, path, proposal, revision]);
   const { data, loading, error, refetch } = useApi(fetch);
 
-  async function save(values) {
-    const result = await command.run(path, { ...values, expected_revision: data.record?.revision ?? 0 }, creating ? 'post' : 'put');
-    if (result) {
-      if (creating) navigate(`${pathFor(kind)}/${result.id}`, { replace: true });
-      else await refetch();
-    }
+  async function finish(result, draft) {
+    if (!result) return;
+    draft?.saved();
+    if (creating) navigate(`${pathFor(kind)}/${result.id}`, { replace: true });
+    else await refetch();
+  }
+
+  const method = creating ? 'post' : 'put';
+  async function save(values, draft) {
+    await finish(await command.run(path, { ...values, expected_revision: data.record?.revision ?? 0 }, method, draft), draft);
+  }
+
+  async function retry(draft) {
+    const previous = readAttempt(draft.previousAttempt);
+    if (!previous || previous.args[0] !== path || previous.args[2] !== method) return;
+    await finish(await command.run(path, previous.args[1], method, { ...draft, operationID: () => previous.id }), draft);
   }
 
   if (loading) return <LoadingState />;
@@ -115,7 +126,7 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
   if (!proposal) return <div className="space-y-4">
     {!creating && <h2 className="text-lg font-semibold">{titleFor(record)}</h2>}
     {kind === 'budgets' && record && !record.is_archived && <Link className="page-action page-action-secondary" to={`/business/proposals/new?budget=${record.id}`}>{t('business.quote')}</Link>}
-    <EstimateEditor key={record?.revision} kind={kind} record={record} customers={customers} command={command} onSave={save} />
+    <EstimateEditor key={record?.revision} kind={kind} record={record} customers={customers} command={command} onSave={save} onReload={refetch} onRetryCommit={retry} />
   </div>;
 
   if (documentRevision) return <div className="space-y-4">
@@ -144,13 +155,13 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
         ].map(([label, value]) => <div key={label}><dt>{t(`business.${label}`)}</dt><dd className="font-semibold">{value}</dd></div>)}
       </dl>
       {revision ? <Link className="page-action page-action-secondary" to={`${pathFor(kind)}/${id}`}>{t('business.backToProposal')}</Link>
-        : record.issued_at ? <Link className="page-action page-action-secondary" to={`?document=${record.revision}`}>{t('business.viewDocument')}</Link>
-          : <button type="button" className="page-action" disabled={command.busy || !record.terms.valid_until} onClick={async () => {
-            if (await command.run(`${path}/issue`, { expected_revision: record.revision })) await refetch();
-          }}>{t('business.issue')}</button>}
+        : record.issued_at && <Link className="page-action page-action-secondary" to={`?document=${record.revision}`}>{t('business.viewDocument')}</Link>}
       {!revision && !record.issued_at && !record.terms.valid_until && <p className="text-sm ui-text-muted">{t('business.validityRequired')}</p>}
     </section>}
-    {!revision && <ProposalEditor key={record?.revision ?? budget.id} record={record} budget={budget} customers={customers} command={command} onSave={save} />}
+    {!revision && <ProposalEditor key={record?.revision ?? budget.id} record={record} budget={budget} customers={customers} command={command} onSave={save} onReload={refetch} onRetryCommit={retry}
+      onIssue={record && !record.issued_at ? async requestOptions => {
+        if (await command.run(`${path}/issue`, { expected_revision: record.revision }, undefined, { requestOptions })) await refetch();
+      } : undefined} />}
     {!revision && record && <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('business.history')}</h2>
       <CommercialList kind="proposals" id={id} />

@@ -1,3 +1,5 @@
+import DraftControls from '../../../drafts/DraftControls';
+import { useFormDraft } from '../../../drafts/useWorkflowDraft';
 import { useCallback } from 'react';
 import { useController, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -85,14 +87,14 @@ function MaterialInputs({ index, control, errors, options, current, stock, filam
   </div>;
 }
 
-export default function EstimateEditor({ kind, record, customers, onSave, command }) {
+export default function EstimateEditor({ kind, record, customers, onSave, command, onReload, onRetryCommit }) {
   const { t } = useTranslation();
   const budget = kind === 'budgets';
   const fetchCatalog = useCallback(() => budget ? Promise.all([getModels(), getPrinters(), getFilaments()]) : Promise.resolve([]), [budget]);
   const { data: catalog, loading, error, refetch } = useApi(fetchCatalog);
   const [models = [], printers = [], filaments = []] = catalog ?? [];
   const { stock } = useEstimateStock(budget);
-  const { register, control, handleSubmit, getValues, setValue, formState: { errors } } = useForm({
+  const form = useForm({
     resolver: yupResolver(budget ? budgetSchema : customerSchema),
     defaultValues: budget ? {
       title: record?.title ?? '', customer_id: record?.customer_id ?? '', is_archived: record?.is_archived ?? false,
@@ -105,6 +107,8 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
       })) ?? [blankItem],
     } : { name: '', email: '', phone: '', address: '', is_archived: false, ...record },
   });
+  const { register, control, handleSubmit, getValues, setValue, formState: { errors } } = form;
+  const draft = useFormDraft(form, { editor: [kind, record?.id ?? 'new'], revision: record?.revision, enabled: budget, busy: command.busy });
   const { fields, append, remove } = useFieldArray({ control, name: 'items', keyName: 'fieldKey' });
   const currentItems = useWatch({ control, name: 'items' });
   const modelOptions = [['', t('business.adHoc')], ...(models ?? []).map(({ id, name }) => [id, name])];
@@ -160,9 +164,10 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
           ...printerEstimatePayload(item.assumptions),
         },
       })),
-    });
+    }, draft);
   })}>
-    <fieldset disabled={command.busy} className="space-y-4">
+    <DraftControls draft={draft} onRetryCommit={draft.previousAttempt && !draft.waiting ? () => onRetryCommit(draft) : undefined} />
+    <fieldset disabled={command.busy || draft.pending || draft.waiting} className="space-y-4">
       {budget ? <>
         <Field label="title" {...register('title')} maxLength={160} required error={errors.title} />
         <EntityField control={control} label="customer" name="customer_id" options={[['', t('business.unassigned')], ...customers.filter((customer) => !customer.is_archived || record?.customer_id === customer.id).map(({ id, name }) => [id, name])]} />
@@ -207,6 +212,8 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
       </> : Object.entries({ name: 160, email: 254, phone: 64, address: 500 }).map(([key, maxLength]) =>
         <Field key={key} label={key} multiline={key === 'address'} maxLength={maxLength} required={key === 'name'} {...register(key)} error={errors[key]} />)}
       {record && <label className="flex items-center gap-2"><input type="checkbox" {...register('is_archived')} />{t('sales.archived')}</label>}
+      {command.conflict && onReload && <button type="button" className="page-action page-action-secondary"
+        onClick={() => draft.reload(onReload)}>{t('drafts.reviewLatest')}</button>}
       <FormError>{command.error}</FormError>
       <button className="page-action" type="submit">{t('common.saveChanges')}</button>
     </fieldset>

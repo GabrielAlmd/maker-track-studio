@@ -1,3 +1,7 @@
+import { readAttempt } from '../../../drafts/storage';
+import useWorkflowDraft from '../../../drafts/useWorkflowDraft';
+import DraftControls from '../../../drafts/DraftControls';
+import { useFormDraft } from '../../../drafts/useWorkflowDraft';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -8,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { formatDate, formatNumber } from '../../../utils/formatters';
 import OrderProductionEditor from './OrderProductionEditor';
-import { getOrderProduction, getOrderProductionSources, saveOrderProduction } from '../services/salesService';
+import { createOrderProductionJob, getOrderProduction, getOrderProductionSources, saveOrderProduction } from '../services/salesService';
 
 const fieldClass = 'mt-1 w-full rounded-md border ui-border-default px-3 py-2';
 const quantity = yup.number().transform((value, input) => input === '' ? 0 : value)
@@ -72,17 +76,60 @@ function RunPicker({ orderId, lineId, linked, onAdd }) {
   );
 }
 
+const empty = {};
+
+function LinkedPlanRecovery({ orderId, item, onSaved, disabled, onBusyChange }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const draft = useWorkflowDraft({
+    editor: ['production-plan', orderId, item.sales_order_item_id],
+    base: empty, values: empty, restore: () => {}, busy,
+    mayMerge: () => false,
+  });
+  const previous = readAttempt(draft.previousAttempt);
+  if (!draft.pending) return null;
+
+  async function retry() {
+    setBusy(true);
+    onBusyChange(true);
+    setFailed(false);
+    try {
+      await createOrderProductionJob({ order_id: orderId, line_id: item.sales_order_item_id, revision: previous.args[0] },
+        { ...previous.args[1], operation_id: previous.id }, draft.requestOptions);
+      draft.saved();
+      onSaved();
+    } catch (failure) {
+      draft.endFailedWrite(failure);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+      onBusyChange(false);
+    }
+  }
+  return <>
+    <DraftControls draft={draft} disabled={disabled} readOnly onRetryCommit={previous?.args[1] ? retry : undefined} />
+    {failed && <p role="alert" className="page-form-error">{t('production.saveError')}</p>}
+  </>;
+}
+
 export default function OrderProduction({ orderId, onLinksSaved }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [request, setRequest] = useState(0);
+  const [recoveringPlan, setRecoveringPlan] = useState(false);
   const [editor, setEditor] = useState(null);
-  const { control, formState: { errors, isDirty, isSubmitting }, handleSubmit, register, reset } = useForm({
+  const form = useForm({
     resolver: yupResolver(schema), defaultValues: { links: [] },
   });
-  const { fields, append, remove } = useFieldArray({ control, name: 'links' });
+  const { control, formState: { errors, isDirty, isSubmitting }, handleSubmit, register, reset } = form;
+  const draft = useFormDraft(form, {
+    editor: ['order-production-links', orderId], revision: document?.revision,
+    enabled: Boolean(document?.editable), busy: isSubmitting,
+  });
+  const { fields, append, remove } = useFieldArray({ control, name: 'links', keyName: 'formKey' });
 
   useEffect(() => {
     let current = true;
@@ -102,7 +149,8 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
       const payload = links.map(({ sales_order_item_id, print_run_item_id, units_planned, units_allocated }) => ({
         sales_order_item_id, print_run_item_id, units_planned, units_allocated,
       }));
-      const result = await saveOrderProduction(orderId, document.revision, payload);
+      const result = await saveOrderProduction(orderId, document.revision, payload, ...(draft.requestOptions ? [draft.requestOptions] : []));
+      draft.saved();
       setDocument(result);
       reset({ links: result.items.flatMap((item) => item.links) });
       toast.success(t('sales.production.saved'));
@@ -135,7 +183,8 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
           <p role="status" className="mb-4 text-sm font-semibold ui-text-primary">
             {t('sales.production.orderStatus', { status: t(`sales.production.states.${document.status}`) })}
           </p>
-          <fieldset disabled={isSubmitting} className="min-w-0 divide-y ui-divide-subtle">
+          <DraftControls draft={draft} />
+          <fieldset disabled={isSubmitting || recoveringPlan || draft.pending || draft.waiting} className="min-w-0 divide-y ui-divide-subtle">
             {document.items.map((item) => {
               const linked = fields.map((link, index) => ({ link, index })).filter(({ link }) => link.sales_order_item_id === item.sales_order_item_id);
               return (
@@ -156,7 +205,7 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
                     const plannedEditable = document.editable && (link.units_planned > 0 || ['planned', 'in_progress'].includes(source.status));
                     const allocatedEditable = document.editable && source.status === 'completed' && source.units_accepted > 0;
                     return (
-                      <div key={link.id} className="mt-3 grid items-end gap-3 rounded-md border ui-border-subtle p-3 sm:grid-cols-[minmax(10rem,1fr)_7rem_7rem_auto]">
+                      <div key={link.formKey} className="mt-3 grid items-end gap-3 rounded-md border ui-border-subtle p-3 sm:grid-cols-[minmax(10rem,1fr)_7rem_7rem_auto]">
                         <div className="text-sm">
                           <p title={source.print_job_id}>{t('sales.production.source', {
                             date: formatDate(source.print_date), run: source.print_run_id.slice(0, 8),
@@ -183,6 +232,10 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
                       </div>
                     );
                   })}
+                  {item.units_to_plan === 0 && <LinkedPlanRecovery orderId={orderId} item={item} disabled={isDirty || isSubmitting || draft.pending} onBusyChange={setRecoveringPlan} onSaved={() => {
+                    toast.success(t('sales.production.saved'));
+                    reload();
+                  }} />}
                   {item.units_to_plan > 0 && <button type="button" className="page-action mt-3" disabled={isDirty}
                     onClick={() => setEditor({ line: item })}>{t('sales.production.create')}</button>}
                   {document.editable && item.can_link && <RunPicker orderId={orderId} lineId={item.sales_order_item_id}
@@ -198,11 +251,11 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
           {errors.links && <p className="page-form-error" role="alert">{t('sales.production.invalid')}</p>}
           {saveError && <p className="page-form-error" role="alert">{saveError}</p>}
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button type="button" className="page-action page-action-secondary" onClick={reload}
-              disabled={isSubmitting || (isDirty && !saveError)}>
+            <button type="button" className="page-action page-action-secondary" onClick={() => draft.reload(reload)}
+              disabled={isSubmitting || recoveringPlan || draft.pending || (isDirty && !saveError)}>
               {t(saveError ? 'sales.production.reload' : 'sales.production.refresh')}
             </button>
-            {document.editable && <button type="submit" className="page-action" disabled={!isDirty || isSubmitting}>
+            {document.editable && <button type="submit" className="page-action" disabled={!isDirty || isSubmitting || recoveringPlan || draft.pending || draft.waiting}>
               {t(isSubmitting ? 'common.saving' : 'sales.production.save')}
             </button>}
           </div>

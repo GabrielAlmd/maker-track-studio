@@ -1,6 +1,10 @@
+import { readAttempt } from '../../../drafts/storage';
+import DraftControls from '../../../drafts/DraftControls';
+import useWorkflowDraft from '../../../drafts/useWorkflowDraft';
+import useQuickSaleEstimateForm from '../components/useQuickSaleEstimateForm';
 import { useCallback, useEffect, useState } from 'react';
 import { yupResolver } from '@hookform/resolvers/yup';
-import { useForm } from 'react-hook-form';
+import { useForm, useFormState } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import * as yup from 'yup';
@@ -93,11 +97,14 @@ export default function QuickSale() {
   const navigate = useNavigate();
   const { data: customers, loading, error, refetch } = useApi(loadCustomers);
   const command = useBusinessCommand();
-  const { control, register, watch, setValue, handleSubmit, formState: { errors } } = useForm({
+  const form = useForm({
     resolver: yupResolver(schema),
     defaultValues: { reference: '', model_id: '', customer_id: '', quantity: 1, unit_price: '', mode: 'made_to_order', stock_run_item_id: '' },
   });
+  const { control, register, watch, setValue, handleSubmit, formState: { errors } } = form;
   const [model, quantity, price, mode, lot] = watch(['model_id', 'quantity', 'unit_price', 'mode', 'stock_run_item_id']);
+  const [settingsModel, setSettingsModel] = useState('');
+  const [mappings, setMappings] = useState({});
   const fromStock = mode === 'stock';
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [estimate, setEstimate] = useState(null);
@@ -105,6 +112,24 @@ export default function QuickSale() {
   const [stockCheck, setStockCheck] = useState(null);
   const [stockUnavailable, setStockUnavailable] = useState(false);
   const [appliedEstimate, setAppliedEstimate] = useState(null);
+  const estimateForm = useQuickSaleEstimateForm(fromStock);
+  const { defaultValues: saleDefaults } = useFormState({ control });
+  const { defaultValues: estimateDefaults } = useFormState({ control: estimateForm.control });
+  const draft = useWorkflowDraft({
+    editor: 'quick-sale', busy: command.busy,
+    base: { sale: saleDefaults, estimate: estimateDefaults, estimateOpen: false, mappings: {}, settingsModel: '', appliedEstimate: false },
+    values: { sale: watch(), estimate: estimateForm.watch(), estimateOpen, mappings, settingsModel, appliedEstimate: appliedEstimate !== null },
+    restore: saved => {
+      form.reset(saved.sale, { keepDefaultValues: true });
+      estimateForm.reset(saved.estimate, { keepDefaultValues: true });
+      setEstimateOpen(saved.estimateOpen);
+      setMappings(saved.mappings);
+      setSettingsModel(saved.settingsModel);
+      setEstimate(null);
+      setAppliedEstimate(saved.appliedEstimate ? {} : null);
+      setStockCheck(null);
+    },
+  });
   const context = {
     model_id: model, quantity: Number(quantity),
     stock_run_item_id: fromStock ? lot || undefined : undefined,
@@ -138,14 +163,27 @@ export default function QuickSale() {
     setEstimate(null);
   }
 
+  const previous = readAttempt(draft.previousAttempt);
+  const retryable = !draft.waiting && previous?.args[0] === 'quick-sales' && previous.args[1];
+  async function finish(order) {
+    if (!order) return;
+    draft.saved();
+    navigate(`/business/orders/${order.id}`, { replace: true });
+  }
+  async function retryCommit() {
+    await finish(await command.run('quick-sales', previous.args[1], undefined, {
+      ...draft, operationID: () => previous.id,
+    }));
+  }
+
   async function submit({ mode, customer_id, stock_run_item_id, unit_price, ...values }) {
     if (!stockReady || appliedPriceStale || (estimateOpen && !quote)) return;
     const order = await command.run('quick-sales', {
       ...values, customer_id: customer_id || undefined, unit_price_cents: unit_price,
       stock_run_item_id: mode === 'stock' ? stock_run_item_id : undefined,
       cost: quote?.cost, estimate_token: quote?.pricing.token,
-    });
-    if (order) navigate(`/business/orders/${order.id}`, { replace: true });
+    }, undefined, draft);
+    await finish(order);
   }
 
   return <>
@@ -154,7 +192,8 @@ export default function QuickSale() {
     </PageHeader>
     {loading ? <LoadingState /> : error ? <InlineError title={t('business.loadError')} onRetry={refetch} /> :
       <form className="page-panel max-w-3xl p-5 sm:p-6" noValidate onSubmit={handleSubmit(submit)}>
-        <fieldset disabled={command.busy} className="space-y-5">
+        <DraftControls draft={draft} onRetryCommit={retryable ? retryCommit : undefined} />
+        <fieldset disabled={command.busy || draft.pending || draft.waiting} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="quickReference" error={errors.reference} maxLength={160} {...register('reference')} />
             <EntityField control={control} label="quickCustomer" error={errors.customer_id} options={[
@@ -188,7 +227,7 @@ export default function QuickSale() {
           {estimateOpen && !quote && estimateRequested && !appliedPriceStale &&
             <p role="status" className="text-sm ui-text-secondary">{t('business.quickQuoteRefresh')}</p>}
           <div hidden={!estimateOpen}>
-            <QuickSaleEstimate context={context} ready={ready && estimateOpen} fromStock={fromStock} quote={quote}
+            <QuickSaleEstimate form={estimateForm} {...{ settingsModel, setSettingsModel, mappings, setMappings }} context={context} ready={ready && estimateOpen} fromStock={fromStock} quote={quote}
               onQuote={next => {
                 if (next) setEstimateRequested(true);
                 setEstimate(next ? { key: estimateKey, quote: next } : null);

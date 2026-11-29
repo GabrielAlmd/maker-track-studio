@@ -1,3 +1,5 @@
+import DraftControls from '../../../drafts/DraftControls';
+import { useFormDraft } from '../../../drafts/useWorkflowDraft';
 import { useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -37,9 +39,9 @@ function PricingFields({ register, control, name, modes, error }) {
   </div>;
 }
 
-export default function ProposalEditor({ record, budget, customers, onSave, command }) {
+export default function ProposalEditor({ record, budget, customers, onSave, command, onReload, onRetryCommit, onIssue }) {
   const { t } = useTranslation();
-  const { register, control, handleSubmit, formState: { errors } } = useForm({
+  const form = useForm({
     resolver: yupResolver(schema),
     defaultValues: {
       customer_id: record?.customer_id ?? budget.customer_id ?? '',
@@ -50,6 +52,14 @@ export default function ProposalEditor({ record, budget, customers, onSave, comm
       order_discount: record?.order_discount ?? zeroDiscount,
     },
   });
+  const { register, control, handleSubmit, formState: { errors } } = form;
+  const draft = useFormDraft(form, {
+    editor: ['proposal', record?.id ?? 'new', budget.id],
+    revision: JSON.stringify([record?.revision, budget.revision]),
+    busy: command.busy,
+    mayMerge: (previous, latest) => previous.customer_id === latest.customer_id &&
+      JSON.stringify(previous.lines) === JSON.stringify(latest.lines),
+  });
   const customerOptions = customers.filter((customer) => !customer.is_archived && (!budget.customer_id || customer.id === budget.customer_id));
   const discount = ({ mode, value }) => mode ? { mode, value } : zeroDiscount;
   return <form className="page-panel p-5 sm:p-6" noValidate onSubmit={handleSubmit((values) => onSave({
@@ -57,8 +67,9 @@ export default function ProposalEditor({ record, budget, customers, onSave, comm
     lines: values.lines.map(({ budget_line_id, description, price, discount: lineDiscount }) =>
       ({ budget_line_id, description, price, discount: discount(lineDiscount) })),
     order_discount: discount(values.order_discount),
-  }))}>
-    <fieldset disabled={command.busy} className="space-y-4">
+  }, draft))}>
+    <DraftControls draft={draft} onRetryCommit={draft.previousAttempt && !draft.waiting ? () => onRetryCommit(draft) : undefined} />
+    <fieldset disabled={command.busy || draft.pending || draft.waiting} className="space-y-4">
       <legend className="mb-3 text-lg font-semibold">{t('business.draftEditor')}</legend>
       <EntityField required control={control} label="customer" name="customer_id" options={[['', t('business.chooseCustomer')], ...customerOptions.map(({ id, name }) => [id, name])]} error={errors.customer_id} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -79,8 +90,14 @@ export default function ProposalEditor({ record, budget, customers, onSave, comm
         <legend className="px-2 font-semibold">{t('business.orderDiscount')}</legend>
         <PricingFields register={register} control={control} name="order_discount" modes={discountModes} error={errors.order_discount} />
       </fieldset>
+      {command.conflict && onReload && <button type="button" className="page-action page-action-secondary"
+        onClick={() => draft.reload(onReload)}>{t('drafts.reviewLatest')}</button>}
       {command.error && <p className="page-form-error" role="alert">{command.error}</p>}
-      <button className="page-action" type="submit">{t('business.saveDraft')}</button>
+      <div className="flex flex-wrap gap-2">
+        <button className="page-action" type="submit">{t('business.saveDraft')}</button>
+        {onIssue && <button type="button" className="page-action page-action-secondary"
+          disabled={!record.terms.valid_until || draft.dirty || Boolean(draft.previousAttempt)} onClick={() => onIssue(draft.requestOptions)}>{t('business.issue')}</button>}
+      </div>
     </fieldset>
   </form>;
 }

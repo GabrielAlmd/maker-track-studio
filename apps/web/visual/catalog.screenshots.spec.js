@@ -314,6 +314,40 @@ const scenarios = [
       await expect(dialog.getByText(/Model values are estimates/)).toBeVisible();
     },
   },
+  {
+    slug: 'workflow-draft-recovery', route: 'print-jobs', viewport: { width: 390, height: 844 },
+    prepare: async (page) => {
+      const writes = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/v2/production/jobs') && request.method() !== 'GET') writes.push(request);
+      });
+      const open = page.getByRole('button', { name: 'Plan production' });
+      await open.click();
+      const dialog = page.getByRole('dialog', { name: 'Plan production' });
+      const date = dialog.locator('input[name="print_date"]');
+      await date.fill('2026-09-22');
+      page.once('dialog', prompt => prompt.accept());
+      await dialog.getByRole('button', { name: 'Keep a local draft' }).click();
+      await expect(dialog.getByText('Local draft kept on this device.')).toBeVisible();
+      page.once('dialog', prompt => prompt.dismiss());
+      await page.keyboard.press('Escape');
+      await expect(date).toHaveValue('2026-09-22');
+      page.once('dialog', prompt => prompt.accept());
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await page.reload();
+      await open.click();
+      await expect(date).not.toHaveValue('2026-09-22');
+      await expect(dialog.getByRole('button', { name: 'Restore draft' })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Restore draft' }).click();
+      await expect(date).toHaveValue('2026-09-22');
+      page.once('dialog', prompt => prompt.accept());
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await open.click();
+      await expect(dialog.getByRole('button', { name: 'Restore draft' })).toBeVisible();
+      expect(writes).toHaveLength(0);
+    },
+  },
   { slug: 'printers', route: 'printers', prepare: ready.printers },
   {
     slug: 'printers-add', route: 'printers', prepare: async (page) => {

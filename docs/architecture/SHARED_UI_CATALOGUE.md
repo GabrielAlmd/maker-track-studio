@@ -115,16 +115,47 @@ authoritative backend monetary results with their stated basis and version.
   offer explicit restore and discard, and clear the draft after a confirmed
   save or explicit discard. A draft or estimate has no stock or financial effect.
 
-The existing Print Job planner preserves imported material rows when the model
-or planned count changes in the plate review scenario. Two existing gaps are
-visible in code. The [Production editor](../../apps/web/src/components/ProductionModal.jsx)
-passes its close callback directly to `Modal` and Cancel, so a dirty form can
-be lost. [Quick Sale](../../apps/web/src/modules/sales/pages/QuickSale.jsx)
-keys its estimate editor by workflow context, so edits in that editor can be
-lost when the context changes. The approved draft and handoff work is tracked
-in [#80](https://github.com/GabrielAlmd/maker-track-studio/issues/80) and
-[#79](https://github.com/GabrielAlmd/maker-track-studio/issues/79). Use the
-standards above as the target for those changes.
+The workflow draft controls use the shared Modal, existing editor validation,
+and the application's Hash Router. They cover standalone and order-linked
+Production, batch purchases, budgets, proposals, Quick Sale, and standalone
+allocation editors. Older order forms that combine details and allocations
+warn on navigation and keep edits available in the current window. Desktop
+also guards the native window close action.
+
+Choose **Keep a local draft** to opt in for one editor. A profile keeps one
+draft for each new-editor workflow or existing record, scoped to the current
+SQLite workspace, entity or order line, form version and base revision.
+The stored draft has its own UUID. The latest stored edits expire after seven
+days. The app removes expired or incompatible records at its next storage
+check and explains why. Restore and discard are deliberate actions. A revision
+change offers a merge only when the inputs remain compatible. Changed row
+collections and production dependencies are checked conservatively. If fields
+overlap, the user can inspect the retained inputs and decide what to re-enter.
+
+Drafts use browser or WebView site storage. Use a private device profile and
+keep credentials, payment details and personal information out of drafts.
+The app stores editor inputs after opt-in, including incomplete
+values needed for recovery. It never stores uploaded files or preview tokens
+as independent draft fields. Purchase links containing credentials, query
+parameters or fragments prevent local persistence. Stored settings and
+commercial terms stay available in the same profile until the draft expires
+or the user removes the copy. Clearing site data removes all drafts for that
+app origin.
+
+A draft write only updates device storage. Business saves use the existing
+validated commands. An exact retry uses the original operation identifier
+when supported, including batch purchases. Batch receipts contain the
+operation ID, request fingerprint and purchase IDs. They are written with
+the purchases and stock movements, and are included in SQLite backups. A
+backup from before receipts existed can still be restored.
+
+Portable backups exclude draft contents and the active workspace identifier.
+Restoring a backup rotates that identifier in the same transaction as data
+replacement. A fresh workspace starts with its own identifier. The browser
+that starts a successful restore removes its previous local copies. Other
+profiles cannot attach those copies to the replaced workspace, and their copies
+expire locally. A scope precondition under the workspace lock blocks a stale
+editor even when IDs and revisions are identical after replacement.
 
 ## Visual review and regression baseline
 

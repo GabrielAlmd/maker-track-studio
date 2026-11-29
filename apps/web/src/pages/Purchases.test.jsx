@@ -160,6 +160,7 @@ describe('Purchases page', () => {
 
     await waitFor(() => {
       expect(filamentPurchaseService.createFilamentPurchaseBatch).toHaveBeenCalledWith({
+        operation_id: expect.any(String),
         items: [{ filament_id: 'f1', price: 21.5, amount: 1, supplier: 'Workshop Supply', supplier_reference: 'S-123', purchase_url: 'https://shop.example.test/spool' }],
         purchase_date: '2026-04-01T00:00:00.000Z',
       });
@@ -200,6 +201,7 @@ describe('Purchases page', () => {
     expect(screen.getByText('Total: €50.00')).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: /^record purchase$/i })[1]);
     await waitFor(() => expect(filamentPurchaseService.createFilamentPurchaseBatch).toHaveBeenCalledWith({
+      operation_id: expect.any(String),
       purchase_date: '2026-04-01T00:00:00.000Z',
       items: [
         { filament_id: 'f1', price: 20, amount: 1, supplier: '', supplier_reference: '', purchase_url: '' },
@@ -209,6 +211,8 @@ describe('Purchases page', () => {
     expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue('Bambu');
     await user.click(screen.getAllByRole('button', { name: /^record purchase$/i })[1]);
     await waitFor(() => expect(screen.queryByText('Record New Purchase')).not.toBeInTheDocument());
+    expect(filamentPurchaseService.createFilamentPurchaseBatch.mock.calls[0][0].operation_id)
+      .toBe(filamentPurchaseService.createFilamentPurchaseBatch.mock.calls[1][0].operation_id);
     expect(filamentService.getFilaments).toHaveBeenCalledTimes(2);
   });
 

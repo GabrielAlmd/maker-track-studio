@@ -10,7 +10,7 @@ import { useApi } from '../../../hooks/useApi';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { activeIntlLocale, formatDate } from '../../../utils/formatters';
 import { downloadOrderAttachment, getRecord, uploadOrderAttachment } from '../services/businessService';
-import operationID from '../utils/operationID';
+import operationID from '../../../utils/operationID';
 import ProposalDownload from './ProposalDownload';
 
 const schema = yup.object({

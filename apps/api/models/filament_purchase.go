@@ -1,6 +1,9 @@
 package models
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,5 +30,28 @@ func (FilamentPurchase) TableName() string {
 
 func (fp *FilamentPurchase) BeforeCreate(_ *gorm.DB) error {
 	ensureUUID(&fp.ID)
+	return nil
+}
+
+// PurchaseBatchReceipt records the identity of an explicit purchase commit so
+// retrying a lost reply cannot create new purchases or inventory movements.
+type PurchaseBatchReceipt struct {
+	ID          uuid.UUID   `gorm:"type:uuid;primaryKey"`
+	PayloadHash string      `gorm:"not null"`
+	PurchaseIDs []uuid.UUID `gorm:"serializer:json;not null"`
+}
+
+func ValidatePurchaseBatchReceipt(receipt PurchaseBatchReceipt) error {
+	hash, err := hex.DecodeString(receipt.PayloadHash)
+	if receipt.ID == uuid.Nil || err != nil || len(hash) != sha256.Size || len(receipt.PurchaseIDs) < 1 || len(receipt.PurchaseIDs) > 100 {
+		return errors.New("invalid purchase batch receipt")
+	}
+	seen := make(map[uuid.UUID]bool, len(receipt.PurchaseIDs))
+	for _, id := range receipt.PurchaseIDs {
+		if id == uuid.Nil || seen[id] {
+			return errors.New("invalid purchase batch receipt")
+		}
+		seen[id] = true
+	}
 	return nil
 }

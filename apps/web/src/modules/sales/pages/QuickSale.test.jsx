@@ -1,3 +1,5 @@
+import { DraftContext } from '../../../drafts/context';
+import { draftKey, readDraft, writeDraft } from '../../../drafts/storage';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -274,4 +276,42 @@ it('rechecks a retained stock lot beyond the current page and clears it after de
   expect(screen.getByLabelText('Unit price (EUR)')).toHaveValue('9.10');
   expect((await screen.findByRole('combobox', { name: 'Finished stock lot' })).value).toBe('');
   expect(saveRecord).not.toHaveBeenCalled();
+});
+
+it('explicitly retries a recovered stock sale with its original operation after a lost response', async () => {
+  const scope = '789c968c-0f4b-4196-ab82-f8e55b1119a0';
+  const operation = '73188480-bec2-4745-a809-e8dda4a940df';
+  const key = draftKey(scope, 'quick-sale');
+  const payload = { reference: 'Fixture sale', model_id: model, stock_run_item_id: lot, quantity: 1, unit_price_cents: 725 };
+  writeDraft(key, {
+    base: {}, values: {}, stamp: 'previous', revision: 0,
+    attempt: { id: operation, signature: JSON.stringify(['quick-sales', payload]) },
+  });
+  listQuickSaleStock.mockResolvedValue({ items: [] });
+  const user = userEvent.setup();
+  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    render(<DraftContext.Provider value={{ scope, refresh: async () => scope }}>
+      <MemoryRouter initialEntries={['/business/orders/quick-sale']}>
+        <Routes>
+          <Route path="/business/orders/quick-sale" element={<QuickSale />} />
+          <Route path="/business/orders/:id" element={<h1>Confirmed order</h1>} />
+        </Routes>
+      </MemoryRouter>
+    </DraftContext.Provider>);
+    expect(await screen.findByRole('button', { name: 'Retry previous save' })).toBeVisible();
+    expect(saveRecord).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Merge draft with latest' }));
+    expect(await screen.findByText('Local draft kept on this device.')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Retry previous save' }));
+    expect(await screen.findByRole('heading', { name: 'Confirmed order' })).toBeVisible();
+    expect(saveRecord).toHaveBeenCalledOnce();
+    expect(saveRecord).toHaveBeenCalledWith('quick-sales', { ...payload, operation_id: operation }, undefined, {
+      headers: { 'X-Maker-Draft-Scope': scope }, localizedError: true,
+    });
+    expect(readDraft(key)).toBeNull();
+  } finally {
+    confirmation.mockRestore();
+    localStorage.removeItem(key);
+  }
 });

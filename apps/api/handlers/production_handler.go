@@ -54,6 +54,7 @@ type ProductionRunResponse struct {
 }
 
 type ProductionResponse struct {
+	PrintDate   time.Time               `json:"print_date"`
 	ID          uuid.UUID               `json:"id"`
 	Revision    int64                   `json:"revision"`
 	PrinterID   *uuid.UUID              `json:"printer_id"`
@@ -70,7 +71,7 @@ func loadProduction(db *gorm.DB, id uuid.UUID) (ProductionResponse, error) {
 	if err := db.Preload("Items").Preload("Materials").Where("print_job_id = ?", id).Order("id").Find(&runs).Error; err != nil {
 		return ProductionResponse{}, err
 	}
-	result := ProductionResponse{ID: id, Revision: job.Revision, PrinterID: job.PrinterID, Runs: []ProductionRunResponse{}}
+	result := ProductionResponse{ID: id, PrintDate: job.PrintDate, Revision: job.Revision, PrinterID: job.PrinterID, Runs: []ProductionRunResponse{}}
 	for _, run := range runs {
 		row := ProductionRunResponse{PrintRun: run, Materials: []PrintJobMaterialInput{}}
 		if actual, err := productioncost.Run(run); err == nil {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 )
 
@@ -95,6 +96,19 @@ func (r *Runtime) workspaceMiddleware() gin.HandlerFunc {
 			return
 		}
 		defer func() { <-r.gate }()
+		// Check a draft's store identity while holding the same workspace gate
+		// as backup replacement. A matching record ID/revision alone is insufficient.
+		if scope := c.GetHeader("X-Maker-Draft-Scope"); scope != "" {
+			var config models.AppConfig
+			if err := r.db.WithContext(c.Request.Context()).Take(&config, "key = ?", models.DraftScopeKey).Error; err != nil {
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "Workspace unavailable"})
+				return
+			}
+			if config.Value != scope {
+				c.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "DRAFT_SCOPE_CHANGED", "error": "Reopen the editor for the current data store"})
+				return
+			}
+		}
 		c.Set(handlers.RecoveryBackupDirectoryKey, r.recoveryDir)
 		c.Next()
 	}

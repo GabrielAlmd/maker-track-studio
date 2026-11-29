@@ -1,3 +1,6 @@
+import { readAttempt } from '../drafts/storage';
+import DraftControls from '../drafts/DraftControls';
+import { useFormDraft } from '../drafts/useWorkflowDraft';
 import FormSelect from './ui/FormSelect';
 import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -77,8 +80,10 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
   const status = watch(`${base}.status`);
   const sourceLabel = watch(`${base}.source_label`);
   const materialRows = watch(`${base}.materials`) ?? [];
-  const overrides = useRef(Boolean(initial?.materials?.length || materialRows.some(row => row.source_tool || (plan && row.model_estimate_sources?.length))));
-  const mappingOverrides = useRef(new Map());
+  const manualMaterials = watch(`${base}._manual_materials`) ??
+    Boolean(initial?.materials?.length || materialRows.some(row => row.source_tool || (plan && row.model_estimate_sources?.length)));
+  const mappingOverrides = new Map(watch(`${base}._material_mappings`) ?? []);
+  const markOverride = () => setValue(`${base}._manual_materials`, true);
   const conflict = watch(`${base}.needs_estimate_review`);
   const timeBasis = watch(`${base}.estimated_time_basis`);
   const time = watch(`${base}.estimated_time_minutes`);
@@ -106,7 +111,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
       setValue(`${base}.estimated_time_basis`, 'model');
       setValue(`${base}.estimated_time_minutes`, estimateRunMinutes(getValues(`${base}.items`)));
     }
-    const keepMaterials = !replace && (overrides.current || modelChanged && mappingOverrides.current.size > 0);
+    const keepMaterials = !replace && (manualMaterials || modelChanged && mappingOverrides.size > 0);
     let hasFixedMaterials = keepMaterials;
     if (keepMaterials && !modelChanged) {
       hasFixedMaterials = false;
@@ -121,7 +126,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
     }
     if (!keepMaterials) {
       const existing = initial?.materials?.length ? getValues(`${base}.materials`) : [];
-      const estimates = estimateRunMaterials(currentItems, models, filaments, stock, 3, mappingOverrides.current);
+      const estimates = estimateRunMaterials(currentItems, models, filaments, stock, 3, mappingOverrides);
       if (existing.length) {
         const byFilament = new Map(existing.filter(row => row.id && !row.source_tool).map(row => [row.filament_id, row.id]));
         for (const estimate of estimates) {
@@ -131,7 +136,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
       }
       if (replace && initial?.materials?.length) setValue(`${base}.replace_estimated_materials`, true);
       materials.replace(estimates);
-      overrides.current = false;
+      setValue(`${base}._manual_materials`, false);
     }
     if (replace) review(false);
     else if (reviewChange && (keepTime || hasFixedMaterials)) review(true);
@@ -202,12 +207,11 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
     </div>}
     {hasMissingMaterials && <p className="text-sm ui-text-muted">{t('production.missingModelMaterials')}</p>}
     {conflict && <MaterialEstimateConflict className="text-sm ui-text-muted"
-      message={!overrides.current && !mappingOverrides.current.size ? t('production.keepTime') : undefined}
-      onKeep={keepEstimates} onReplace={status === 'planned' && (overrides.current || mappingOverrides.current.size) ? () => updateEstimates({ replace: true }) : undefined} />}
+      message={!manualMaterials && !mappingOverrides.size ? t('production.keepTime') : undefined}
+      onKeep={keepEstimates} onReplace={status === 'planned' && (manualMaterials || mappingOverrides.size) ? () => updateEstimates({ replace: true }) : undefined} />}
     <FieldError className="ui-text-danger">{errors?.materials?.message}</FieldError>
     {materials.fields.map((material, n) => {
       const name = `${base}.materials.${n}`;
-      const markOverride = () => { overrides.current = true; };
       const pinWeight = () => {
         markOverride();
         if (status === 'planned' && modelMaterialSources(getValues(name))?.length) setValue(`${name}.model_estimate_sources`, []);
@@ -217,8 +221,9 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
         <div className="col-span-2"><FormSelect component={FilamentSelect} label={t('production.filament')}
           control={control} name={`${name}.filament_id`} filaments={filaments} retainedId={material.filament_id}
           clearLabel={t('production.selectFilament')} required disabled={terminal} onSelect={value => {
-            if (materialRows[n]?._sources && !overrides.current) {
-              for (const source of materialRows[n]._sources) mappingOverrides.current.set(source.key, value);
+            if (materialRows[n]?._sources && !manualMaterials) {
+              for (const source of materialRows[n]._sources) mappingOverrides.set(source.key, value);
+              setValue(`${base}._material_mappings`, [...mappingOverrides]);
             } else markOverride();
           }}
           aria-describedby={errors?.materials?.[n]?.filament_id ? `${name}-filament-error` : undefined} /></div>
@@ -246,7 +251,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
       </div>;
     })}
     <button type="button" className="page-action page-action-secondary" onClick={() => {
-      overrides.current = true;
+      markOverride();
       materials.append({ filament_id: '', weight_used: 1, measurement_state: 'estimated' });
     }}>{t('production.addMaterial')}</button>
     <p className="text-sm ui-text-muted">{t('production.weights')}</p>
@@ -260,13 +265,14 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const [importError, setImportError] = useState('');
   const [imported, setImported] = useState(false);
   const [loading, setLoading] = useState(Boolean(job));
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
+  const [loadRequest, setLoadRequest] = useState(0);
   const [conflict, setConflict] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [reviewed, setReviewed] = useState(false);
-  const [printerNeedsReview, setPrinterNeedsReview] = useState(false);
   const [initial, setInitial] = useState([]);
-  const retry = useRef(null);
   const { stock: loadedStock } = useEstimateStock(!estimateStock);
   const stock = estimateStock ?? loadedStock;
   const mix = plan?.assumptions?.printer_mix ?? [];
@@ -278,24 +284,44 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const planModel = plan && models.find(model => model.id === plan.model_id);
   const [defaults] = useState(() => ({
     printer_id: job?.printer_id || initialPrinter,
-    print_date: job?.print_date?.slice(0, 10) || new Date().toISOString().slice(0, 10), expected_revision: 0,
+    print_date: job?.print_date?.slice(0, 10) || new Date().toISOString().slice(0, 10), expected_revision: 0, printer_needs_review: false,
     runs: [plan ? seedPlanRun(plan, planModel, filaments, stock, initialPrinter, plan.units_to_plan) : newRun()],
   }));
-  const { control, register, watch, getValues, setValue, reset, handleSubmit, formState: { isSubmitting, isDirty, errors } } = useForm({
+  const form = useForm({
     resolver: yupResolver(schema(t, plan)), defaultValues: defaults,
   });
+  const { control, register, watch, getValues, setValue, reset, handleSubmit, formState: { isSubmitting, errors } } = form;
+  const draft = useFormDraft(form, {
+    editor: plan ? ['production-plan', plan.order_id, plan.line_id] : ['production', job?.id ?? 'new'],
+    revision: plan?.revision ?? watch('expected_revision'),
+    enabled: !loading,
+    busy: isSubmitting || reviewing || importing || retrying,
+    mayMerge: (previous, latest) => previous.printer_id === latest.printer_id &&
+      JSON.stringify(previous.runs) === JSON.stringify(latest.runs),
+  });
+  const printerNeedsReview = watch('printer_needs_review');
+  const setPrinterNeedsReview = value => setValue('printer_needs_review', value);
   const runs = useFieldArray({ control, name: 'runs', keyName: 'formKey' });
+  const jobId = job?.id;
+  const jobDate = job?.print_date;
+  const jobPrinter = job?.printer_id;
   useEffect(() => {
-    if (!job) return;
+    if (!jobId) return;
     let active = true;
-    api.get(`/v2/production/jobs/${job.id}`, { localizedError: true }).then(({ data }) => {
+    api.get(`/v2/production/jobs/${jobId}`, { localizedError: true }).then(({ data }) => {
       if (!active) return;
       setInitial(data.runs);
-      reset({ printer_id: data.printer_id || job.printer_id || '', print_date: job.print_date.slice(0, 10), expected_revision: data.revision, runs: data.runs });
+      reset({
+        printer_id: 'printer_id' in data ? data.printer_id ?? '' : jobPrinter ?? '',
+        print_date: (data.print_date ?? jobDate).slice(0, 10),
+        expected_revision: data.revision, printer_needs_review: false, runs: data.runs,
+      });
+      setError('');
+      setConflict(false);
       setLoading(false);
-    }).catch(() => { if (active) { setError(t('production.loadError')); } });
+    }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
-  }, [job, reset, t]);
+  }, [jobId, jobDate, jobPrinter, reset, loadRequest]);
   const importFiles = async event => {
     const files = [...event.target.files];
     event.target.value = '';
@@ -310,6 +336,31 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
     } catch { setImportError(t('slicer.invalid')); }
     finally { setImporting(false); }
   };
+  async function writeProduction(data, revision) {
+    if (savePlan) {
+      if (revision !== undefined) await savePlan(data, draft.requestOptions, revision);
+      else if (draft.requestOptions) await savePlan(data, draft.requestOptions);
+      else await savePlan(data);
+    }
+    else await api.request({ method: job ? 'put' : 'post', url: job ? `/v2/production/jobs/${job.id}` : '/v2/production/jobs',
+      data, localizedError: true, ...draft.requestOptions });
+    draft.saved();
+    onSaved();
+  }
+
+  const previous = readAttempt(draft.previousAttempt);
+  async function retryCommit() {
+    setRetrying(true);
+    try {
+      await writeProduction({ ...previous.args[1], operation_id: previous.id }, previous.args[0]);
+    } catch (failure) {
+      draft.endFailedWrite(failure);
+      setError(t(failure.response?.status === 409 ? 'production.saveConflict' : 'production.saveError'));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   const submit = async values => {
     if (printerNeedsReview) return;
     const body = {
@@ -319,6 +370,8 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
       runs: values.runs.map((run, index) => {
         const input = { ...run };
         delete input.needs_estimate_review;
+        delete input._manual_materials;
+        delete input._material_mappings;
         delete input.cost_snapshot;
         delete input.actual_cost;
         return {
@@ -338,17 +391,15 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
         };
       }),
     };
+    delete body.printer_needs_review;
     const signature = JSON.stringify([plan?.revision, body]);
-    if (retry.current?.signature !== signature) retry.current = { signature, operation_id: crypto.randomUUID() };
     try {
       setError('');
-      const data = { ...body, operation_id: retry.current.operation_id };
-      if (savePlan) await savePlan(data);
-      else await api.request({ method: job ? 'put' : 'post', url: job ? `/v2/production/jobs/${job.id}` : '/v2/production/jobs', data, localizedError: true });
-      onSaved();
+      await writeProduction({ ...body, operation_id: draft.operationID(signature) });
     } catch (failure) {
+      draft.endFailedWrite(failure);
       const changed = failure.response?.status === 409;
-      if (plan) setConflict(changed);
+      setConflict(changed);
       setError(plan ? t(changed ? 'sales.production.planConflict' : 'sales.production.planSaveError')
         : t(changed ? 'production.saveConflict' : 'production.saveError'));
     }
@@ -385,9 +436,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   }
 
   function close() {
-    if (isSubmitting || reviewing) return;
-    if (plan && isDirty && !window.confirm(t('sales.production.discardPlan'))) return;
-    onClose();
+    if (draft.confirmLeave()) onClose();
   }
 
   const started = initial.some(run => run.cost_snapshot || ['in_progress', 'completed', 'failed'].includes(run.status));
@@ -396,13 +445,19 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const unitsLeft = plan && plan.units_to_plan - currentRuns.reduce((sum, run) => sum + Number(run.items?.[0]?.planned || 0), 0);
   const startsFirst = !started && currentRuns.some((run, index) => initial[index]?.status === 'planned' && run.status === 'in_progress');
   return <Modal title={t(plan ? 'sales.production.create' : job ? 'production.runs' : 'production.plan')} onClose={close} size="wide">
-    {error && <div className="mb-4"><FormError>{error}</FormError>
-      {conflict && <button type="button" className="page-action page-action-secondary mt-2"
-        disabled={reviewing} onClick={reviewCurrentDemand}>{t('sales.production.reviewPlan')}</button>}
+    <DraftControls draft={draft} onRetryCommit={previous?.args[1] && !draft.waiting ? retryCommit : undefined} />
+    {(error || loadFailed) && <div className="mb-4"><FormError>{loadFailed ? t('production.loadError') : error}</FormError>
+      {(conflict || (job && loading)) && <button type="button" className="page-action page-action-secondary mt-2"
+        disabled={reviewing || draft.pending} onClick={plan ? reviewCurrentDemand : () => draft.reload(() => {
+          setLoading(true);
+          setLoadFailed(false);
+          setError('');
+          setLoadRequest(previous => previous + 1);
+        })}>{t(plan ? 'sales.production.reviewPlan' : 'drafts.reviewLatest')}</button>}
     </div>}
     {reviewed && !error && <p role="status" className="mb-4 text-sm ui-text-secondary">{t('sales.production.planReviewed')}</p>}
     {loading ? <p role="status">{t('production.loading')}</p> : <form onSubmit={handleSubmit(submit)}>
-      <fieldset className="min-w-0 space-y-5" disabled={Boolean(plan && (isSubmitting || reviewing))}>
+      <fieldset className="min-w-0 space-y-5" disabled={isSubmitting || retrying || reviewing || draft.pending || draft.waiting}>
       {plan ? <p className="text-sm ui-text-secondary">{t('sales.production.planContext', {
         model: plan.modelName, count: formatNumber(plan.units_to_plan),
       })}</p> : <section className="rounded-xl border ui-border-subtle p-4 space-y-2">
@@ -433,7 +488,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
       </button>
       <FieldError>{errors.runs?.root?.message ?? errors.runs?.message}</FieldError>
       {Object.keys(errors).length > 0 && <p role="alert" className="text-red-600">{t('production.validation')}</p>}
-      <div className="flex justify-end gap-3"><button type="button" className="page-action page-action-secondary" onClick={close} disabled={isSubmitting}>{t('common.cancel')}</button><button className="page-action" disabled={isSubmitting || importing || conflict || printerNeedsReview}>{t(isSubmitting ? 'common.saving' : 'production.save')}</button></div>
+      <div className="flex justify-end gap-3"><button type="button" className="page-action page-action-secondary" onClick={close} disabled={isSubmitting || reviewing}>{t('common.cancel')}</button><button className="page-action" disabled={isSubmitting || importing || conflict || printerNeedsReview}>{t(isSubmitting ? 'common.saving' : 'production.save')}</button></div>
       </fieldset>
     </form>}
   </Modal>;

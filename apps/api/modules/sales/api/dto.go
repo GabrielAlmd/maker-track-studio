@@ -67,6 +67,7 @@ type SalesOrderItemAllocationsDTO struct {
 }
 
 type SalesOrderAllocationsDTO struct {
+	Revision     string                         `json:"revision"`
 	SalesOrderID uuid.UUID                      `json:"sales_order_id"`
 	Items        []SalesOrderItemAllocationsDTO `json:"items"`
 }
@@ -80,7 +81,8 @@ type SalesOrderAllocationRequest struct {
 // SalesOrderAllocationsRequest is a complete replacement document. Treating
 // the allocation set as one write keeps multi-item changes atomic.
 type SalesOrderAllocationsRequest struct {
-	Allocations []SalesOrderAllocationRequest `json:"allocations"`
+	ExpectedRevision string                        `json:"expected_revision,omitempty" binding:"omitempty,len=64"`
+	Allocations      []SalesOrderAllocationRequest `json:"allocations"`
 }
 
 type PrintJobAllocationUsageDTO struct {

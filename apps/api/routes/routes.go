@@ -20,6 +20,8 @@ func RegisterRoutesWithModules(r *gin.Engine, db *gorm.DB, installed *modules.Re
 	if len(events) > 0 {
 		recent = events[0]
 	}
+	r.GET("/workflow-draft-scope", withRequestDB(db, handlers.GetDraftScope))
+
 	// Local backup and recovery routes.
 	r.GET("/desktop-data/export", withRequestDB(db, handlers.GetDesktopDataExport))
 	r.GET("/reports/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc { return handlers.GetReportExport(requestDB, recent) }))

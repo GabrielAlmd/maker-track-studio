@@ -1,8 +1,6 @@
+import { maxMinutes } from './useQuickSaleEstimateForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { yupResolver } from '@hookform/resolvers/yup';
-import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import * as yup from 'yup';
 import { useApi } from '../../../hooks/useApi';
 import { FormError } from '../../../components/ui/FormFeedback';
 import { getFilaments } from '../../../services/filamentService';
@@ -14,42 +12,11 @@ import { savedModelMinutes } from '../../../utils/productionEstimates';
 import { formatCurrencyFromCents, formatPercentage } from '../../../utils/formatters';
 import { saveRecord } from '../services/businessService';
 import { percentFromCents } from '../utils/salesPricing';
-import { parseHundredths } from '../utils/moneyInput';
-import { numberField } from '../utils/businessValidation';
 import { Field } from './BusinessFields';
 import { quickSaleFilamentChoices, quickSaleFilamentInputs, quickSaleStockWarnings } from '../utils/quickSaleFilaments';
 import QuickSaleFilaments from './QuickSaleFilaments';
 import PrinterEstimateBasis from './PrinterEstimateBasis';
-import { printerEstimateFields, printerEstimatePayload } from '../utils/printerEstimateBasis';
-
-const maxMinutes = 1_000_000;
-
-
-const schema = yup.object({
-  source: yup.string().oneOf(['manual', 'model']).required(),
-  target: yup.string().oneOf(['', 'margin', 'markup']).defined(),
-  rate: yup.number().when('target', {
-    is: target => Boolean(target),
-    then: field => field.transform((_, text) => parseHundredths(text)).integer().min(0).required()
-      .test('rate-limit', (value, { parent }) => parent.target !== 'margin' || value < 10000),
-    otherwise: field => field.strip(),
-  }),
-  manual: yup.number().when(['source', '$fromStock'], {
-    is: (source, fromStock) => fromStock || source === 'manual', then: () => numberField(1, Number.MAX_SAFE_INTEGER).transform((_, text) => parseHundredths(text)),
-    otherwise: field => field.strip(),
-  }),
-  minutes: yup.number().when(['source', '$fromStock'], {
-    is: (source, fromStock) => !fromStock && source === 'model', then: field => field.transform((value, original) => original === '' ? undefined : value)
-      .integer().min(1).max(maxMinutes),
-    otherwise: field => field.strip(),
-  }),
-  labor: yup.number().when(['source', '$fromStock'], {
-    is: (source, fromStock) => !fromStock && source === 'model', then: () => numberField(0, 1_000_000, false), otherwise: field => field.strip(),
-  }),
-  printerSettings: yup.object().when(['source', '$fromStock'], {
-    is: (source, fromStock) => !fromStock && source === 'model', then: field => field.shape(printerEstimateFields), otherwise: field => field.strip(),
-  }),
-});
+import { printerEstimatePayload } from '../utils/printerEstimateBasis';
 
 function ModelAssumptions({ model, quantity, control, register, setValue, errors, timeOverride, basis, selections, onSelect, onMapping, invalidate, needsReview }) {
   const { t } = useTranslation();
@@ -113,18 +80,12 @@ function ModelAssumptions({ model, quantity, control, register, setValue, errors
   </>;
 }
 
-export default function QuickSaleEstimate({ context, ready, fromStock, quote, onQuote, onApply, finalTotal }) {
+export default function QuickSaleEstimate({ context, ready, fromStock, quote, onQuote, onApply, finalTotal, form, settingsModel, setSettingsModel, mappings, setMappings }) {
   const { t } = useTranslation();
   const { model_id: model, stock_run_item_id: lot, quantity } = context;
-  const { control, register, watch, getValues, setValue, setError: setFieldError, handleSubmit, formState: { errors } } = useForm({
-    resolver: yupResolver(schema),
-    context: { fromStock },
-    defaultValues: { source: 'model', manual: '', target: 'margin', rate: '', minutes: '', labor: 0, printerSettings: { printer_basis: '', printer_id: '', printer_mix: [] } },
-  });
+  const { control, register, watch, getValues, setValue, setError: setFieldError, handleSubmit, formState: { errors } } = form;
   const [preferredSource, target, timeOverride, basis, labor] = watch(['source', 'target', 'minutes', 'printerSettings.printer_basis', 'labor']);
   const source = fromStock ? 'manual' : preferredSource;
-  const [settingsModel, setSettingsModel] = useState(model);
-  const [mappings, setMappings] = useState({});
   const needsReview = source === 'model' && settingsModel !== model
     && Boolean(timeOverride || Number(labor) || basis === 'planned_mix');
   const [error, setError] = useState(null);

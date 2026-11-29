@@ -392,3 +392,34 @@ func TestSalesAllocationConcurrentRequestsCannotOverAllocate(t *testing.T) {
 		t.Fatalf("committed over-allocation: %d > %d", committed, job.UnitsPrinted)
 	}
 }
+
+func TestSalesAllocationRejectsStaleDraftRevision(t *testing.T) {
+	router, db := setupTestRouter(t)
+	channel, product, _ := createSalesOrderReferences(t, db)
+	job := createAllocationPrintJob(t, db, product.ID, 6)
+	order := createAllocationOrder(t, router, channel.ID, product.ID, "DRAFT-REVISION", 3)
+	path := "/sales-orders/" + order.ID.String() + "/allocations"
+	var before salesdto.SalesOrderAllocationsDTO
+	decodeBody(t, performRequest(t, router, http.MethodGet, path, nil), &before)
+	if len(before.Revision) != 64 {
+		t.Fatalf("missing allocation revision: %q", before.Revision)
+	}
+	row := salesdto.SalesOrderAllocationRequest{SalesOrderItemID: order.Items[0].ID, PrintJobID: job.ID, UnitsAllocated: 2}
+	request := allocationDocument(row)
+	request["expected_revision"] = before.Revision
+	saved := performRequest(t, router, http.MethodPut, path, request)
+	if saved.Code != http.StatusOK {
+		t.Fatalf("allocation save failed: %d %s", saved.Code, saved.Body)
+	}
+	stale := allocationDocument()
+	stale["expected_revision"] = before.Revision
+	conflict := performRequest(t, router, http.MethodPut, path, stale)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("stale allocation accepted: %d %s", conflict.Code, conflict.Body)
+	}
+	var current salesdto.SalesOrderAllocationsDTO
+	decodeBody(t, performRequest(t, router, http.MethodGet, path, nil), &current)
+	if current.Revision == before.Revision || len(current.Items[0].Allocations) != 1 || current.Items[0].UnitsAllocated != 2 {
+		t.Fatalf("stale draft changed saved allocation: %#v", current)
+	}
+}

@@ -267,7 +267,13 @@ func buildDesktopDataArchive(db *gorm.DB) ([]byte, string, error) {
 		return nil, "", err
 	}
 	defer snapshotSQLDB.Close()
-	if err := removeUnmanagedAppConfig(snapshotDB); err != nil {
+	if err := snapshotDB.Connection(func(conn *gorm.DB) error {
+		// The exported file must exclude unmanaged settings even in free pages.
+		if err := conn.Exec("PRAGMA secure_delete = ON").Error; err != nil {
+			return err
+		}
+		return removeUnmanagedAppConfig(conn)
+	}); err != nil {
 		return nil, "", err
 	}
 	if err := snapshotSQLDB.Close(); err != nil {
@@ -462,6 +468,7 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		modelsList        []models.Model
 		modelMaterials    []models.ModelMaterialRequirement
 		filamentPurchases []models.FilamentPurchase
+		purchaseReceipts  []models.PurchaseBatchReceipt
 		printJobs         []models.PrintJob
 		printJobFilaments []models.PrintJobFilament
 		printers          []models.Printer
@@ -534,6 +541,18 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		details := purchaseDetailsInput{Supplier: &purchase.Supplier, SupplierRef: &purchase.SupplierReference, PurchaseURL: &purchase.PurchaseURL}
 		if !details.valid() {
 			return errors.New("Backup contains invalid purchase details")
+		}
+	}
+	// The receipt table was added without changing the underlying business data
+	// format. Backups made before receipts existed are still valid.
+	if sourceDB.Migrator().HasTable(&models.PurchaseBatchReceipt{}) {
+		if err := sourceDB.Find(&purchaseReceipts).Error; err != nil {
+			return err
+		}
+		for _, receipt := range purchaseReceipts {
+			if err := models.ValidatePurchaseBatchReceipt(receipt); err != nil {
+				return err
+			}
 		}
 	}
 	if err := sourceDB.Order("created_at asc").Find(&printJobs).Error; err != nil {
@@ -637,7 +656,7 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	for _, model := range []any{
 		&models.PrintJobFilament{}, &models.ModelMaterialRequirement{},
 		&inventory.Movement{}, &models.PrintRunItem{}, &models.PrintRun{}, &models.ProductionOperation{},
-		&models.FilamentPurchase{},
+		&models.FilamentPurchase{}, &models.PurchaseBatchReceipt{},
 		&models.PrintJob{},
 		&models.Printer{},
 		&models.Model{},
@@ -667,6 +686,10 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		return err
 	}
 	if err := createBatch(tx, &movements); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &purchaseReceipts); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -720,6 +743,13 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	}
 
 	if err := models.NormalizeLegacyProduction(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	// Restored data may have identical IDs and revisions but different history.
+	// Rotate the local draft scope in the same transaction as replacement.
+	scope := models.NewDraftScope()
+	if err := tx.Create(&scope).Error; err != nil {
 		tx.Rollback()
 		return err
 	}

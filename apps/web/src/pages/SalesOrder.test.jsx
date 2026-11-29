@@ -29,7 +29,7 @@ function makeOrder(status = 'draft') {
 }
 
 function allocationDocument(rows = []) {
-  return { sales_order_id: 'order-1', items: [{ sales_order_item_id: 'item-1', quantity: 2, units_allocated: rows.reduce((sum, row) => sum + row.units_allocated, 0), units_available: 2, allocations: rows }] };
+  return { sales_order_id: 'order-1', revision: 'legacy-revision', items: [{ sales_order_item_id: 'item-1', quantity: 2, units_allocated: rows.reduce((sum, row) => sum + row.units_allocated, 0), units_available: 2, allocations: rows }] };
 }
 
 function renderOrder(path = '/business/orders/new') {
@@ -207,7 +207,7 @@ describe('Sales Order workflow', () => {
     await user.clear(allocation);
     await user.type(allocation, '2');
     await user.click(screen.getByRole('button', { name: 'Save allocations' }));
-    await waitFor(() => expect(salesService.replaceSalesOrderAllocations).toHaveBeenCalledWith('order-1', [{ sales_order_item_id: 'item-1', print_job_id: 'job-1', units_allocated: 2 }]));
+    await waitFor(() => expect(salesService.replaceSalesOrderAllocations).toHaveBeenCalledWith('order-1', [{ sales_order_item_id: 'item-1', print_job_id: 'job-1', units_allocated: 2 }], 'legacy-revision'));
   });
 
   it('suggests profit on per-piece cost, supports over 100%, and saves the chosen override', async () => {
