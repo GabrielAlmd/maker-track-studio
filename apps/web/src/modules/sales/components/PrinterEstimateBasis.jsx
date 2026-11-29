@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { EntityField, Field } from './BusinessFields';
 
 const limit = 1_000_000;
-export default function PrinterEstimateBasis({ prefix = '', control, register, options, errors = {}, model, minutes, retained, changed, allowPlate }) {
+export default function PrinterEstimateBasis({ prefix = '', control, register, options, errors = {}, model, minutes, retained, changed, allowPlate, defaultPrinter, setValue }) {
   const { t } = useTranslation();
   const field = key => `${prefix}${key}`;
   const basis = useWatch({ control, name: field('printer_basis') });
@@ -17,8 +17,14 @@ export default function PrinterEstimateBasis({ prefix = '', control, register, o
       ['global', t('business.quickAppCosts')],
       ...(retained ? [['retained', t('business.retainedPrinterCost')]] : []),
     ]} {...register(field('printer_basis'), { onChange: changed })} />
-    {basis === 'machine' && <EntityField control={control} label="printer" required options={options}
-      name={field('printer_id')} error={errors.printer_id} onSelect={changed} />}
+    {basis === 'machine' && <>
+      <EntityField control={control} label="printer" required options={options}
+        name={field('printer_id')} error={errors.printer_id} onSelect={changed} />
+      {defaultPrinter && <button className="page-action page-action-secondary self-end justify-self-start" type="button" onClick={() => {
+        setValue(field('printer_id'), defaultPrinter.id, { shouldValidate: true, shouldDirty: true });
+        changed?.();
+      }}>{t('business.useDefaultPrinter', { name: defaultPrinter.name })}</button>}
+    </>}
     {basis === 'planned_mix' && <fieldset className="space-y-3 rounded-md border ui-border-default p-3 sm:col-span-2">
       <legend className="px-2 font-semibold">{t('business.plannedPrinterMix')}</legend>
       <p className="text-sm ui-text-secondary">{t('business.printerMixHelp')}</p>

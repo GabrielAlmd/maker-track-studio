@@ -140,12 +140,11 @@ export default function QuickSale() {
             }} />
             {t('business.quickEstimate')}
           </label>
-          {estimateOpen && (ready ?
-            <QuickSaleEstimate key={estimateKey} context={context} quote={quote}
+          {estimateOpen &&
+            <QuickSaleEstimate context={context} ready={ready} fromStock={fromStock} quote={quote}
               onQuote={next => setEstimate(next ? { key: estimateKey, quote: next } : null)}
               onApply={cents => setValue('unit_price', decimalFromHundredths(cents), { shouldValidate: true })}
-              finalTotal={Number.isSafeInteger(total) && total > 0 ? total : 0} /> :
-            <p role="status" className="text-sm ui-text-secondary">{t('business.quickChooseCostContext')}</p>)}
+              finalTotal={Number.isSafeInteger(total) && total > 0 ? total : 0} />}
           {command.error && <p role="alert" className="page-form-error">{command.error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="font-semibold" aria-live="polite">

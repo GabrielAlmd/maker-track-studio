@@ -9,22 +9,21 @@ import { getFilaments } from '../../../services/filamentService';
 import { getMaterials } from '../../../services/inventoryService';
 import { getModel } from '../../../services/modelService';
 import { getPrinters } from '../../../services/printerService';
+import { MaterialEstimateConflict } from '../../../components/MaterialEstimateDetails';
+import { savedModelMinutes } from '../../../utils/productionEstimates';
 import { formatCurrencyFromCents, formatPercentage } from '../../../utils/formatters';
 import { saveRecord } from '../services/businessService';
 import { percentFromCents } from '../utils/salesPricing';
 import { parseHundredths } from '../utils/moneyInput';
 import { numberField } from '../utils/businessValidation';
 import { Field } from './BusinessFields';
-import { quickSaleFilamentChoices, quickSaleFilamentInputs } from '../utils/quickSaleFilaments';
+import { quickSaleFilamentChoices, quickSaleFilamentInputs, quickSaleStockWarnings } from '../utils/quickSaleFilaments';
 import QuickSaleFilaments from './QuickSaleFilaments';
 import PrinterEstimateBasis from './PrinterEstimateBasis';
 import { printerEstimateFields, printerEstimatePayload } from '../utils/printerEstimateBasis';
 
 const maxMinutes = 1_000_000;
 
-function validPrintMinutes(minutes) {
-  return Number.isInteger(minutes) && minutes > 0 && minutes <= maxMinutes ? minutes : undefined;
-}
 
 const schema = yup.object({
   source: yup.string().oneOf(['manual', 'model']).required(),
@@ -35,45 +34,45 @@ const schema = yup.object({
       .test('rate-limit', (value, { parent }) => parent.target !== 'margin' || value < 10000),
     otherwise: field => field.strip(),
   }),
-  manual: yup.number().when('source', {
-    is: 'manual', then: () => numberField(1, Number.MAX_SAFE_INTEGER).transform((_, text) => parseHundredths(text)),
+  manual: yup.number().when(['source', '$fromStock'], {
+    is: (source, fromStock) => fromStock || source === 'manual', then: () => numberField(1, Number.MAX_SAFE_INTEGER).transform((_, text) => parseHundredths(text)),
     otherwise: field => field.strip(),
   }),
-  minutes: yup.number().when('source', {
-    is: 'model', then: field => field.transform((value, original) => original === '' ? undefined : value)
+  minutes: yup.number().when(['source', '$fromStock'], {
+    is: (source, fromStock) => !fromStock && source === 'model', then: field => field.transform((value, original) => original === '' ? undefined : value)
       .integer().min(1).max(maxMinutes),
     otherwise: field => field.strip(),
   }),
-  labor: yup.number().when('source', {
-    is: 'model', then: () => numberField(0, 1_000_000, false), otherwise: field => field.strip(),
+  labor: yup.number().when(['source', '$fromStock'], {
+    is: (source, fromStock) => !fromStock && source === 'model', then: () => numberField(0, 1_000_000, false), otherwise: field => field.strip(),
   }),
-  printerSettings: yup.object().when('source', {
-    is: 'model', then: field => field.shape(printerEstimateFields), otherwise: field => field.strip(),
+  printerSettings: yup.object().when(['source', '$fromStock'], {
+    is: (source, fromStock) => !fromStock && source === 'model', then: field => field.shape(printerEstimateFields), otherwise: field => field.strip(),
   }),
 });
 
-function ModelAssumptions({ model, quantity, control, register, errors, timeOverride, basis, onMapping, invalidate }) {
+function ModelAssumptions({ model, quantity, control, register, setValue, errors, timeOverride, basis, selections, onSelect, onMapping, invalidate, needsReview }) {
   const { t } = useTranslation();
   const load = useCallback(async () => {
     const [product, filaments, materials, printers] = await Promise.all([
       getModel(model), getFilaments(), getMaterials(), getPrinters(),
     ]);
     const stock = new Map(materials.map(row => [row.id, row]));
-    return { product, filaments, stock, printers };
+    return { product, filaments, stock, printers: printers.filter(printer => !printer.is_archived) };
   }, [model]);
   const { data, loading, error, refetch } = useApi(load);
-  const [selections, setSelections] = useState({});
   const choices = data ? quickSaleFilamentChoices(data, quantity, selections) : [];
-  const requiredChoices = choices.filter(choice => !choice.suggested);
-  const optionalChoices = choices.filter(choice => choice.suggested && choice.options.length > 1);
+  const requiredChoices = choices.filter(choice => !choice.suggested || !choice.value);
+  const optionalChoices = choices.filter(choice => choice.value && choice.suggested && choice.options.length > 1);
+  const warnings = data ? quickSaleStockWarnings(choices, data.stock, quantity) : [];
   const canEstimate = choices.length > 0 && choices.every(choice => choice.value);
   function selectFilament(key, value) {
-    setSelections(previous => ({ ...previous, [key]: value }));
+    onSelect(key, value);
     invalidate();
   }
 
-  const minutes = validPrintMinutes(data?.product.print_time);
-  const overriddenMinutes = validPrintMinutes(Number(timeOverride));
+  const minutes = savedModelMinutes(data?.product, maxMinutes);
+  const overriddenMinutes = savedModelMinutes({ print_time: Number(timeOverride) }, maxMinutes);
   const minutesField = <Field label="quickMinutes" error={errors.minutes} type="number"
     min={1} max={maxMinutes} step={1} placeholder={minutes?.toString()} {...register('minutes')} />;
 
@@ -83,12 +82,18 @@ function ModelAssumptions({ model, quantity, control, register, errors, timeOver
     {data && !loading && !error && <>
       {choices.length === 0 && <p className="text-sm ui-text-secondary sm:col-span-2">{t('business.quickMissingBreakdown')}</p>}
       <QuickSaleFilaments choices={requiredChoices} onSelect={selectFilament} />
+      {warnings.length > 0 && <ul className="sm:col-span-2 text-sm ui-text-secondary">
+        {warnings.map(({ filament, status, grams }) => <li key={filament.id}>
+          {[filament.brand, filament.type, filament.color].filter(Boolean).join(' · ')} — {t(`materialEstimates.${status}`, { grams })}
+        </li>)}
+      </ul>}
       <p className="text-sm ui-text-secondary sm:col-span-2">
         {overriddenMinutes ? t('business.quickOverrideMinutes', { minutes: overriddenMinutes })
           : minutes ? t('business.quickSavedMinutes', { minutes }) : t('business.quickMissingMinutes')}
       </p>
       {!minutes && basis !== 'planned_mix' && minutesField}
       <PrinterEstimateBasis prefix="printerSettings." model={model} minutes={overriddenMinutes ?? minutes}
+        defaultPrinter={data.printers.find(printer => printer.is_default)} setValue={setValue}
         control={control} register={register} options={[
           ['', t('production.selectPrinter')], ...data.printers.map(printer => [printer.id, printer.name]),
         ]} errors={errors.printerSettings} changed={invalidate} />
@@ -101,26 +106,37 @@ function ModelAssumptions({ model, quantity, control, register, errors, timeOver
           <p className="ui-text-secondary sm:col-span-2">{t('business.quickModelAssumptions')}</p>
         </div>
       </details>
-      <button type="button" className="page-action page-action-secondary justify-self-start" disabled={!canEstimate} onClick={() => onMapping(data.product, quickSaleFilamentInputs(choices))}>
+      <button type="button" className="page-action page-action-secondary justify-self-start" disabled={!canEstimate || needsReview} onClick={() => onMapping(data.product, quickSaleFilamentInputs(choices))}>
         {t('business.quickPreview')}
       </button>
     </>}
   </>;
 }
 
-export default function QuickSaleEstimate({ context, quote, onQuote, onApply, finalTotal }) {
+export default function QuickSaleEstimate({ context, ready, fromStock, quote, onQuote, onApply, finalTotal }) {
   const { t } = useTranslation();
   const { model_id: model, stock_run_item_id: lot, quantity } = context;
-  const { control, register, watch, setError: setFieldError, handleSubmit, formState: { errors } } = useForm({
+  const { control, register, watch, getValues, setValue, setError: setFieldError, handleSubmit, formState: { errors } } = useForm({
     resolver: yupResolver(schema),
-    defaultValues: { source: lot ? 'manual' : 'model', manual: '', target: 'margin', rate: '', minutes: '', labor: 0, printerSettings: { printer_basis: '', printer_id: '', printer_mix: [] } },
+    context: { fromStock },
+    defaultValues: { source: fromStock ? 'manual' : 'model', manual: '', target: 'margin', rate: '', minutes: '', labor: 0, printerSettings: { printer_basis: '', printer_id: '', printer_mix: [] } },
   });
-  const [source, target, timeOverride, basis] = watch(['source', 'target', 'minutes', 'printerSettings.printer_basis']);
+  const [preferredSource, target, timeOverride, basis, labor] = watch(['source', 'target', 'minutes', 'printerSettings.printer_basis', 'labor']);
+  const source = fromStock ? 'manual' : preferredSource;
+  const [settingsModel, setSettingsModel] = useState(model);
+  const [mappings, setMappings] = useState({});
+  const needsReview = source === 'model' && settingsModel !== model
+    && Boolean(timeOverride || Number(labor) || basis === 'planned_mix');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const attempt = useRef(0);
 
-  useEffect(() => () => { attempt.current++; }, []);
+  const invalidateAttempt = useCallback(() => { attempt.current++; }, []);
+  useEffect(() => {
+    setBusy(false);
+    setError(null);
+    return invalidateAttempt;
+  }, [model, lot, quantity, fromStock, invalidateAttempt]);
 
   function invalidate() {
     attempt.current++;
@@ -129,13 +145,27 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     onQuote(null);
   }
 
-  const field = name => register(name, { onChange: invalidate });
+  function reviewModel(keep) {
+    if (!keep) {
+      setValue('minutes', '');
+      setValue('labor', 0);
+    }
+    for (const [index] of (getValues('printerSettings.printer_mix') ?? []).entries()) {
+      setValue(`printerSettings.printer_mix.${index}.compatible`, false);
+    }
+    setSettingsModel(model);
+    invalidate();
+  }
+  const field = name => register(name, { onChange: () => {
+    if (!needsReview && (name === 'minutes' || name === 'labor' || name.startsWith('printerSettings.'))) setSettingsModel(model);
+    invalidate();
+  } });
   const preview = (product, materialInputs) => handleSubmit(async values => {
-    const cost = { source: values.source };
+    const cost = { source };
     if (values.target) cost.target = { mode: values.target, value: values.rate };
-    if (values.source === 'manual') cost.manual_unit_cents = values.manual;
+    if (source === 'manual') cost.manual_unit_cents = values.manual;
     else {
-      const minutes = values.minutes ?? validPrintMinutes(product.print_time);
+      const minutes = values.minutes ?? savedModelMinutes(product, maxMinutes) ?? undefined;
       if (minutes === undefined && values.printerSettings.printer_basis !== 'planned_mix') {
         setFieldError('minutes', { type: 'required' }, { shouldFocus: true });
         return;
@@ -164,6 +194,7 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     }
   });
 
+  if (!ready) return <p role="status" className="text-sm ui-text-secondary">{t('business.quickChooseCostContext')}</p>;
   const pricing = quote?.pricing;
   const suggested = pricing?.suggested_unit_price_cents;
   const revenue = finalTotal || (suggested == null ? 0 : suggested * quantity);
@@ -173,7 +204,7 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
     <legend className="sr-only">{t('business.quickEstimate')}</legend>
     {lot && <p className="text-sm ui-text-secondary">{t('business.quickLotCostUnavailable')}</p>}
     <div className="grid gap-3 sm:grid-cols-2">
-      {!lot && <Field label="quickCostSource" options={[
+      {!fromStock && <Field label="quickCostSource" options={[
         ['model', t('business.quickModelCost')], ['manual', t('business.quickManualCost')],
       ]} {...field('source')} />}
       {source === 'manual' && <Field label="quickManualUnit" error={errors.manual} inputMode="decimal" {...field('manual')} />}
@@ -181,8 +212,12 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
         ['margin', t('business.quickMargin')], ['markup', t('business.quickMarkup')], ['', t('business.quickCostOnly')],
       ]} />
       {target && <Field label="quickTargetRate" error={errors.rate} inputMode="decimal" {...field('rate')} />}
-      {source === 'model' ? <ModelAssumptions model={model} quantity={quantity} control={control} register={field} errors={errors}
-        timeOverride={timeOverride} basis={basis} invalidate={invalidate} onMapping={(product, choices) => preview(product, choices)()} /> :
+      {needsReview && <MaterialEstimateConflict className="sm:col-span-2 text-sm ui-text-secondary"
+        message={t('business.reviewModelAssumptions')} replaceLabel={t('business.resetQuickSaleTimeAndLabor')} onKeep={() => reviewModel(true)} onReplace={() => reviewModel(false)} />}
+      {source === 'model' ? <ModelAssumptions key={model} model={model} quantity={quantity} control={control} register={field} setValue={setValue} errors={errors}
+        timeOverride={timeOverride} basis={basis} invalidate={invalidate} needsReview={needsReview} selections={mappings[model] ?? {}}
+        onSelect={(key, value) => setMappings(previous => ({ ...previous, [model]: { ...previous[model], [key]: value } }))}
+        onMapping={(product, choices) => { setSettingsModel(model); preview(product, choices)(); }} /> :
         <button type="button" className="page-action page-action-secondary self-end justify-self-start" onClick={() => preview()()}>
           {t('business.quickPreview')}
         </button>}

@@ -338,3 +338,34 @@ at terminal recording. Attribution to Business orders uses the run item cost
 share and stable ordinal ranges referenced by shipment and restock receipt.
 Finance shows inspected stock returns separately from the original dispatch
 cost. These records use additive SQLite columns and backup schema 25.
+
+
+## ARC-07 production context
+
+Budget loads saved model minutes, total material grams and included waste per
+unit when the user selects a model with an empty set of assumptions. Quantity
+changes leave the per-unit inputs in place. Quick Sale retains the entered
+price and estimation inputs across quantity changes and requires a fresh quote
+for the new quantity. Changing the model prompts the user to review retained
+estimates and reconfirm any weighted mix. The shared commercial controls offer
+the active default printer as an explicit choice. The canonical quote and
+production cost calculations continue to own financial results.
+
+Production stores one run estimate and can derive it from captured per-unit
+minutes and planned counts. If any item's time is unknown, the derived duration
+is unknown. Captured per-unit material contributions scale with planned
+quantities and preserve the saved filament mapping, stable material ID and
+known-zero waste. A user can pin the run's duration or material amounts with
+manual input. Changing a model or known plate layout can leave existing values
+in place after explicit review. Slicer minutes and grams apply to the imported
+plate. The 3MF layout parser supplies model labels and quantities, so operators
+can select catalogued models or provide the missing estimates manually.
+
+Core Production owns the bounded plate label, source model label and tool slot
+on the existing run, item and material records. Only display labels and numeric
+assumptions are saved. Workspaces with pre-ARC-07 records retain unknown
+provenance. Backup schema 26 adds these nullable SQLite columns and validates
+them before restoring the target. Schema 25 and older backups remain readable.
+To roll back after saving schema 26 data, stop the app, retain the upgraded data
+and restore the last compatible pre-upgrade archive with its corresponding
+binary. Any later edits are absent from that older archive.
