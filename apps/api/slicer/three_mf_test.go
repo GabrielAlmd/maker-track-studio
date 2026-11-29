@@ -48,3 +48,14 @@ func Test3MFRejectsMalformedAmbiguousOrUnsupportedMetadata(t *testing.T) {
 		t.Fatal("accepted corrupt zip")
 	}
 }
+
+func Test3MFNormalizesDisplayLabels(t *testing.T) {
+	raw := `<config><object id="2"><metadata key="name" value="  Bracket&#9;housing  "/></object><plate><metadata key="plater_id" value=" 1 "/>` + instanceXML + `</plate></config>`
+	plates, err := Parse3MF(archive(t, raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plates[0].SourceLabel != "3MF plate 1" || plates[0].Items[0].SourceModel != "Bracket housing" {
+		t.Fatalf("labels are unsuitable for persistence: %+v", plates[0])
+	}
+}

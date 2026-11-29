@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
+	"unicode"
 )
 
 var ErrUnsupported = errors.New("unsupported or invalid Bambu 3MF layout")
@@ -52,6 +54,15 @@ func value(rows []metadata, key string) string {
 	return ""
 }
 
+func displayLabel(raw string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, raw))
+}
+
 // Parse3MF supports model_settings.config layout only. Sliced weights/time are
 // deliberately unknown here: project presets and geometry are not estimates.
 func Parse3MF(data []byte) ([]Plate, error) {
@@ -92,9 +103,9 @@ func Parse3MF(data []byte) ([]Plate, error) {
 		if obj.ID == "" || names[obj.ID] != "" {
 			return nil, ErrUnsupported
 		}
-		name := value(obj.Metadata, "name")
+		name := displayLabel(value(obj.Metadata, "name"))
 		if name == "" {
-			name = "Object " + obj.ID
+			name = displayLabel("Object " + obj.ID)
 		}
 		if len(name) > 1000 {
 			return nil, ErrUnsupported
@@ -112,7 +123,11 @@ func Parse3MF(data []byte) ([]Plate, error) {
 		if len(p.Instances) == 0 || len(p.Instances) > 100 {
 			return nil, ErrUnsupported
 		}
-		plate := Plate{SourceLabel: "3MF plate " + id, Items: []Item{}, Materials: []any{}}
+		label := strings.NewReplacer("/", "-", `\`, "-").Replace(displayLabel(id))
+		if label == "" {
+			return nil, ErrUnsupported
+		}
+		plate := Plate{SourceLabel: "3MF plate " + label, Items: []Item{}, Materials: []any{}}
 		seen := map[string]bool{}
 		for _, i := range p.Instances {
 			obj := value(i.Metadata, "object_id")

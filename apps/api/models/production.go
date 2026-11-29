@@ -2,13 +2,18 @@ package models
 
 import (
 	"errors"
+	"math"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 const RunCostBackupSchema = 25
+const ProductionContextBackupSchema = 26
 
 // PrintRun is one physical attempt. LegacyReportedUnits never represents
 // verified accepted output and is retained separately during migration.
@@ -18,6 +23,8 @@ type PrintRun struct {
 	Status               string             `gorm:"not null" json:"status"`
 	Provenance           string             `gorm:"not null" json:"provenance"`
 	Revision             int64              `gorm:"not null" json:"revision"`
+	SourceLabel          string             `json:"source_label,omitempty"`
+	EstimatedTimeBasis   string             `json:"estimated_time_basis,omitempty"`
 	EstimatedTimeMinutes *int               `json:"estimated_time_minutes"`
 	PrintTimeMinutes     *int               `json:"print_time_minutes"`
 	LaborHours           float32            `json:"labor_hours"`
@@ -58,6 +65,8 @@ type PrintRunItem struct {
 	PrintRunID          uuid.UUID  `gorm:"type:uuid;not null;index" json:"print_run_id"`
 	ModelID             *uuid.UUID `gorm:"type:uuid" json:"model_id"`
 	ModelName           string     `json:"model_name"`
+	SourceModel         string     `json:"source_model,omitempty"`
+	ModelMinutesPerUnit *int       `json:"model_minutes_per_unit,omitempty"`
 	Planned             int64      `json:"planned"`
 	Attempted           int64      `json:"attempted"`
 	Accepted            int64      `json:"accepted"`
@@ -69,7 +78,82 @@ type PrintRunItem struct {
 func (r *PrintRun) BeforeCreate(_ *gorm.DB) error     { ensureUUID(&r.ID); return nil }
 func (r *PrintRunItem) BeforeCreate(_ *gorm.DB) error { ensureUUID(&r.ID); return nil }
 
+// ModelMaterialEstimate is the per-unit assumption captured when an operator
+// maps a catalogue estimate to a run material. Catalogue edits may outlive it.
+type ModelMaterialEstimate struct {
+	ModelID       uuid.UUID  `json:"model_id"`
+	RequirementID *uuid.UUID `json:"requirement_id,omitempty"`
+	GramsPerUnit  float64    `json:"grams_per_unit"`
+	WastePerUnit  *float64   `json:"waste_per_unit"`
+}
+
+func ValidModelMaterialEstimates(rows []ModelMaterialEstimate) bool {
+	if len(rows) > 100 {
+		return false
+	}
+	type key struct{ model, requirement uuid.UUID }
+	seen := make(map[key]bool, len(rows))
+	for _, row := range rows {
+		k := key{model: row.ModelID}
+		if row.RequirementID != nil {
+			k.requirement = *row.RequirementID
+			if k.requirement == uuid.Nil {
+				return false
+			}
+		}
+		if k.model == uuid.Nil || seen[k] || !(row.GramsPerUnit > 0 && row.GramsPerUnit <= 1e9) ||
+			row.WastePerUnit != nil && (math.IsNaN(*row.WastePerUnit) || *row.WastePerUnit < 0 || *row.WastePerUnit > row.GramsPerUnit) {
+			return false
+		}
+		seen[k] = true
+	}
+	return true
+}
+
+// ValidateProductionSourceLabel bounds display metadata from slicer summaries.
+func ValidateProductionSourceLabel(label string) bool {
+	return len(label) <= 1024 && utf8.ValidString(label) && strings.TrimSpace(label) == label && strings.IndexFunc(label, unicode.IsControl) == -1
+}
+
 func ValidatePrintRun(r PrintRun) error {
+	if !ValidateProductionSourceLabel(r.SourceLabel) || strings.ContainsAny(r.SourceLabel, `/\`) {
+		return errors.New("invalid slicer source label")
+	}
+	switch r.EstimatedTimeBasis {
+	case "":
+	case "manual":
+	case "slicer":
+		if r.SourceLabel == "" || r.EstimatedTimeMinutes == nil {
+			return errors.New("slicer duration requires source and minutes")
+		}
+	case "model":
+		var total int64
+		complete := len(r.Items) > 0
+		for _, item := range r.Items {
+			if item.ModelMinutesPerUnit == nil || item.Planned <= 0 || item.Planned > 1000000000 {
+				complete = false
+				continue
+			}
+			const limit = int64(1000000000)
+			minutes := int64(*item.ModelMinutesPerUnit)
+			if minutes < 1 || minutes > (limit-total)/item.Planned {
+				complete = false
+				continue
+			}
+			total += minutes * item.Planned
+		}
+		if complete && (r.EstimatedTimeMinutes == nil || int64(*r.EstimatedTimeMinutes) != total) || !complete && r.EstimatedTimeMinutes != nil {
+			return errors.New("model duration does not match planned units")
+		}
+	default:
+		return errors.New("invalid estimated time basis")
+	}
+	for _, item := range r.Items {
+		if !ValidateProductionSourceLabel(item.SourceModel) || item.SourceModel != "" && r.SourceLabel == "" ||
+			item.ModelMinutesPerUnit != nil && (*item.ModelMinutesPerUnit < 1 || *item.ModelMinutesPerUnit > 1000000000) {
+			return errors.New("invalid production item source")
+		}
+	}
 	if r.EstimatedTimeMinutes != nil && (*r.EstimatedTimeMinutes < 0 || *r.EstimatedTimeMinutes > 1000000000) {
 		return errors.New("invalid estimated duration")
 	}

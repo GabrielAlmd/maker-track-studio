@@ -26,7 +26,7 @@ const (
 	desktopDataFormatVersion = 1
 	// RecoveryBackupDirectoryKey is supplied only by the owning runtime.
 	RecoveryBackupDirectoryKey = "maker-track-recovery-backup-directory"
-	desktopDataSchemaVersion   = models.RunCostBackupSchema
+	desktopDataSchemaVersion   = models.ProductionContextBackupSchema
 	desktopDataMaxImportSize   = 64 << 20
 )
 
@@ -164,6 +164,13 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 		if manifest.SchemaVersion >= models.RunCostBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "cost") ||
 			!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "cost_weight")) {
 			c.JSON(400, gin.H{"error": "Backup is missing production cost evidence columns"})
+			return
+		}
+		if manifest.SchemaVersion >= models.ProductionContextBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "source_label") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "estimated_time_basis") || !sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "source_model") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "model_minutes_per_unit") || !sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "source_tool") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "model_estimate_sources")) {
+			c.JSON(400, gin.H{"error": "Backup is missing production estimate provenance columns"})
 			return
 		}
 		if manifest.SchemaVersion >= 23 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "product_url") ||

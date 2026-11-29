@@ -27,12 +27,14 @@ type PrintJobInput struct {
 }
 
 type PrintJobMaterialInput struct {
-	ID               *uuid.UUID `json:"id"`
-	FilamentID       uuid.UUID  `json:"filament_id"`
-	WeightUsed       float64    `json:"weight_used"`
-	EstimatedWeightG *float64   `json:"estimated_weight_g"`
-	WasteWeightG     *float64   `json:"waste_weight_g"`
-	MeasurementState string     `json:"measurement_state"`
+	ModelEstimateSources *[]models.ModelMaterialEstimate `json:"model_estimate_sources,omitempty"`
+	SourceTool           *int                            `json:"source_tool,omitempty"`
+	ID                   *uuid.UUID                      `json:"id"`
+	FilamentID           uuid.UUID                       `json:"filament_id"`
+	WeightUsed           float64                         `json:"weight_used"`
+	EstimatedWeightG     *float64                        `json:"estimated_weight_g"`
+	WasteWeightG         *float64                        `json:"waste_weight_g"`
+	MeasurementState     string                          `json:"measurement_state"`
 }
 
 var errPrintJobMaterialConflict = errors.New("print job material conflict")

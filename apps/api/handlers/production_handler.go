@@ -23,16 +23,19 @@ var errProductionConflict = errors.New("production revision, identity or lifecyc
 var errActualPrinter = errors.New("Select an active printer for this job. Use a separate job if production moves to another printer")
 
 type ProductionRunInput struct {
-	ID                   *uuid.UUID              `json:"id"`
-	Status               string                  `json:"status"`
-	EstimatedTimeMinutes *int                    `json:"estimated_time_minutes,omitempty"`
-	PrintTimeMinutes     *int                    `json:"print_time_minutes"`
-	LaborHours           float32                 `json:"labor_hours"`
-	Items                []models.PrintRunItem   `json:"items"`
-	Materials            []PrintJobMaterialInput `json:"materials"`
-	LaborRecorded        bool                    `json:"labor_recorded,omitempty"`
-	MaterialsComplete    bool                    `json:"materials_complete,omitempty"`
-	EqualAttempted       bool                    `json:"equal_attempted,omitempty"`
+	ID                        *uuid.UUID              `json:"id"`
+	Status                    string                  `json:"status"`
+	ReplaceEstimatedMaterials bool                    `json:"replace_estimated_materials,omitempty"`
+	SourceLabel               string                  `json:"source_label,omitempty"`
+	EstimatedTimeBasis        string                  `json:"estimated_time_basis,omitempty"`
+	EstimatedTimeMinutes      *int                    `json:"estimated_time_minutes,omitempty"`
+	PrintTimeMinutes          *int                    `json:"print_time_minutes"`
+	LaborHours                float32                 `json:"labor_hours"`
+	Items                     []models.PrintRunItem   `json:"items"`
+	Materials                 []PrintJobMaterialInput `json:"materials"`
+	LaborRecorded             bool                    `json:"labor_recorded,omitempty"`
+	MaterialsComplete         bool                    `json:"materials_complete,omitempty"`
+	EqualAttempted            bool                    `json:"equal_attempted,omitempty"`
 }
 
 type ProductionInput struct {
@@ -75,7 +78,7 @@ func loadProduction(db *gorm.DB, id uuid.UUID) (ProductionResponse, error) {
 		}
 		for _, m := range run.Materials {
 			id := m.ID
-			row.Materials = append(row.Materials, PrintJobMaterialInput{ID: &id, FilamentID: m.FilamentID, WeightUsed: m.WeightUsed, EstimatedWeightG: m.EstimatedWeightG, WasteWeightG: m.WasteWeightG, MeasurementState: m.MeasurementState})
+			row.Materials = append(row.Materials, PrintJobMaterialInput{ID: &id, ModelEstimateSources: m.ModelEstimateSources, SourceTool: m.SourceTool, FilamentID: m.FilamentID, WeightUsed: m.WeightUsed, EstimatedWeightG: m.EstimatedWeightG, WasteWeightG: m.WasteWeightG, MeasurementState: m.MeasurementState})
 		}
 		result.Runs = append(result.Runs, row)
 	}
@@ -134,7 +137,7 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 			return
 		}
 		for _, run := range input.Runs {
-			candidate := models.PrintRun{Status: run.Status, Provenance: "verified", Items: run.Items, EstimatedTimeMinutes: run.EstimatedTimeMinutes}
+			candidate := models.PrintRun{Status: run.Status, Provenance: "verified", Items: run.Items, EstimatedTimeMinutes: run.EstimatedTimeMinutes, SourceLabel: run.SourceLabel, EstimatedTimeBasis: run.EstimatedTimeBasis}
 			if run.Status == "planned" && (run.LaborHours != 0 || run.PrintTimeMinutes != nil) {
 				c.JSON(400, gin.H{"error": "Planned runs cannot contain actual time or labor"})
 				return
@@ -148,6 +151,11 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 				return
 			}
 			for _, m := range run.Materials {
+				if m.SourceTool != nil && (*m.SourceTool < 1 || *m.SourceTool > 100) ||
+					m.ModelEstimateSources != nil && (!models.ValidModelMaterialEstimates(*m.ModelEstimateSources) || m.SourceTool != nil && len(*m.ModelEstimateSources) != 0) {
+					c.JSON(400, gin.H{"error": "Invalid production material source"})
+					return
+				}
 				if _, err := inventory.Milligrams(m.WeightUsed, 1000); err != nil {
 					c.JSON(400, gin.H{"error": "Material grams exceed inventory range"})
 					return
@@ -220,7 +228,7 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 			job.ModelID = nil
 			job.PrintDate = input.PrintDate
 			for _, command := range input.Runs {
-				run := models.PrintRun{PrintJobID: job.ID, Status: command.Status, Provenance: "verified", PrintTimeMinutes: command.PrintTimeMinutes, EstimatedTimeMinutes: command.EstimatedTimeMinutes, LaborHours: command.LaborHours, Items: command.Items, Revision: 1}
+				run := models.PrintRun{PrintJobID: job.ID, Status: command.Status, Provenance: "verified", PrintTimeMinutes: command.PrintTimeMinutes, EstimatedTimeMinutes: command.EstimatedTimeMinutes, LaborHours: command.LaborHours, Items: command.Items, Revision: 1, SourceLabel: command.SourceLabel, EstimatedTimeBasis: command.EstimatedTimeBasis}
 				var prior models.PrintRun
 				if command.ID != nil {
 					var ok bool
@@ -231,6 +239,15 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 					run.ID = *command.ID
 					run.Revision = prior.Revision + 1
 					run.Cost = prior.Cost
+					if run.SourceLabel == "" {
+						run.SourceLabel = prior.SourceLabel
+					}
+					if prior.SourceLabel != "" && run.SourceLabel != prior.SourceLabel {
+						return errProductionConflict
+					}
+					if run.EstimatedTimeBasis == "" && reflect.DeepEqual(run.EstimatedTimeMinutes, prior.EstimatedTimeMinutes) {
+						run.EstimatedTimeBasis = prior.EstimatedTimeBasis
+					}
 				} else {
 					if command.Status != "planned" {
 						return errProductionConflict
@@ -261,6 +278,20 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 					}
 					itemSeen[item.ID] = true
 					item.PrintRunID = run.ID
+					if previous, ok := priorItems[item.ID]; ok {
+						if item.SourceModel == "" {
+							item.SourceModel = previous.SourceModel
+						}
+						if previous.SourceModel != "" && item.SourceModel != previous.SourceModel {
+							return errProductionConflict
+						}
+						if item.ModelMinutesPerUnit == nil && command.EstimatedTimeBasis == "" && reflect.DeepEqual(item.ModelID, previous.ModelID) {
+							item.ModelMinutesPerUnit = previous.ModelMinutesPerUnit
+						}
+						if prior.Status != "planned" && (item.SourceModel != previous.SourceModel || !reflect.DeepEqual(item.ModelMinutesPerUnit, previous.ModelMinutesPerUnit)) {
+							return errProductionConflict
+						}
+					}
 					if previous, ok := priorItems[item.ID]; ok && prior.Status == "planned" &&
 						(item.Planned < previous.Planned || !reflect.DeepEqual(item.ModelID, previous.ModelID)) {
 						if err := installed.CheckRunItemPlanChange(tx, previous, *item); err != nil {
@@ -291,6 +322,12 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 							}
 						}
 					}
+				}
+				if prior.ID != uuid.Nil && prior.Status != "planned" && (run.SourceLabel != prior.SourceLabel || run.EstimatedTimeBasis != prior.EstimatedTimeBasis) {
+					return errProductionConflict
+				}
+				if models.ValidatePrintRun(run) != nil {
+					return errProductionConflict
 				}
 				if prior.Status == "completed" || prior.Status == "failed" || prior.Status == "cancelled" {
 					run.Revision = prior.Revision
@@ -347,7 +384,7 @@ func WriteProduction(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 						return err
 					}
 				}
-				if err := saveRunMaterials(tx, job.ID, run, prior, command.Materials); err != nil {
+				if err := saveRunMaterials(tx, job.ID, run, prior, command.Materials, command.ReplaceEstimatedMaterials); err != nil {
 					return err
 				}
 				if prior.Status == "in_progress" && run.Status != "in_progress" && run.Cost != nil {
@@ -474,7 +511,7 @@ func finishRunCost(tx *gorm.DB, run *models.PrintRun, command ProductionRunInput
 	return tx.Model(run).Select("cost").Updates(run).Error
 }
 
-func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, rows []PrintJobMaterialInput) error {
+func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, rows []PrintJobMaterialInput, replaceEstimates bool) error {
 	if err := validatePrintJobMaterials(tx, &rows); err != nil {
 		return err
 	}
@@ -483,15 +520,33 @@ func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, 
 		old[m.ID] = m
 	}
 	seen := map[uuid.UUID]bool{}
+	tools := map[int]bool{}
 	for _, row := range rows {
-		m := models.PrintJobFilament{PrintJobID: jobID, PrintRunID: &run.ID, FilamentID: row.FilamentID, WeightUsed: row.WeightUsed, EstimatedWeightG: row.EstimatedWeightG, WasteWeightG: row.WasteWeightG, MeasurementState: row.MeasurementState}
+		m := models.PrintJobFilament{PrintJobID: jobID, PrintRunID: &run.ID, FilamentID: row.FilamentID, WeightUsed: row.WeightUsed, EstimatedWeightG: row.EstimatedWeightG, WasteWeightG: row.WasteWeightG, MeasurementState: row.MeasurementState, SourceTool: row.SourceTool, ModelEstimateSources: row.ModelEstimateSources}
 		if row.ID != nil {
 			previous, ok := old[*row.ID]
 			if !ok || seen[*row.ID] {
 				return errProductionConflict
 			}
 			m.ID = *row.ID
+			if m.ModelEstimateSources == nil {
+				pinned := prior.Status == "planned" && m.MeasurementState == "estimated" &&
+					(m.WeightUsed != previous.WeightUsed || !reflect.DeepEqual(m.WasteWeightG, previous.WasteWeightG) ||
+						!reflect.DeepEqual(m.EstimatedWeightG, previous.EstimatedWeightG))
+				if !pinned {
+					m.ModelEstimateSources = previous.ModelEstimateSources
+				}
+			}
+			if prior.Status != "planned" && !reflect.DeepEqual(m.ModelEstimateSources, previous.ModelEstimateSources) {
+				return errProductionConflict
+			}
 			m.CreatedAt = previous.CreatedAt
+			if m.SourceTool == nil {
+				m.SourceTool = previous.SourceTool
+			}
+			if (previous.SourceTool != nil || prior.Status != "planned") && !reflect.DeepEqual(m.SourceTool, previous.SourceTool) {
+				return errProductionConflict
+			}
 			if prior.Status != "planned" && previous.MeasurementState == "verified" && (m.MeasurementState != "verified" || m.FilamentID != previous.FilamentID || m.WeightUsed < previous.WeightUsed) {
 				return errProductionConflict
 			}
@@ -507,6 +562,16 @@ func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, 
 			if err := m.BeforeCreate(tx); err != nil {
 				return err
 			}
+		}
+		if m.ModelEstimateSources != nil && len(*m.ModelEstimateSources) > 0 && m.SourceTool != nil {
+			return errProductionConflict
+		}
+		if m.SourceTool != nil {
+			tool := *m.SourceTool
+			if tool < 1 || tool > 100 || run.SourceLabel == "" || tools[tool] {
+				return errProductionConflict
+			}
+			tools[tool] = true
 		}
 		seen[m.ID] = true
 		if prior.Status == "completed" || prior.Status == "failed" || prior.Status == "cancelled" {
@@ -525,9 +590,15 @@ func saveRunMaterials(tx *gorm.DB, jobID uuid.UUID, run, prior models.PrintRun, 
 			return err
 		}
 	}
-	for key := range old {
-		if !seen[key] {
+	for key, material := range old {
+		if seen[key] {
+			continue
+		}
+		if !replaceEstimates || prior.Status != "planned" || run.Status != "planned" && run.Status != "in_progress" || material.MeasurementState != "estimated" {
 			return errProductionConflict
+		}
+		if err := tx.Delete(&material).Error; err != nil {
+			return err
 		}
 	}
 	return nil

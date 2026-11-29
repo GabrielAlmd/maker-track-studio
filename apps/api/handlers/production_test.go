@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -297,5 +298,178 @@ func TestProductionOlderBackupRestoresUnknownEstimateAndRejectsFalseSchema19(t *
 		if result["runs"].([]any)[0].(map[string]any)["estimated_time_minutes"] != nil {
 			t.Fatal("fabricated estimate for older backup")
 		}
+	}
+}
+
+func TestProductionContextBackupAndLegacyClientUpdate(t *testing.T) {
+	source, db := setupDesktopTestRouter(t)
+	printer := addTestPrinter(t, source, "Synthetic workshop printer", "A1")
+	product := models.Model{Name: "Bracket", PrintTime: 12, MaterialWeight: 7}
+	filament := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Blue"}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&filament).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{
+		"operation_id": uuid.NewString(), "printer_id": printer.ID, "print_date": "2026-11-17T00:00:00Z",
+		"runs": []any{
+			map[string]any{"status": "planned", "source_label": "plate-one.gcode", "estimated_time_basis": "slicer", "estimated_time_minutes": 43,
+				"items":     []any{map[string]any{"model_id": product.ID, "planned": 2}},
+				"materials": []any{map[string]any{"filament_id": filament.ID, "weight_used": 22, "estimated_weight_g": 22, "source_tool": 3, "measurement_state": "estimated"}}},
+			map[string]any{"status": "planned", "source_label": "3MF plate 2", "estimated_time_basis": "model", "estimated_time_minutes": 36,
+				"items": []any{map[string]any{"source_model": "Bracket component", "model_id": product.ID, "model_minutes_per_unit": 12, "planned": 3}},
+				"materials": []any{map[string]any{"filament_id": filament.ID, "weight_used": 21, "estimated_weight_g": 21, "waste_weight_g": 0,
+					"measurement_state": "estimated", "model_estimate_sources": []any{map[string]any{"model_id": product.ID, "grams_per_unit": 7, "waste_per_unit": 0}}}}},
+		},
+	}
+	created := performRequest(t, source, http.MethodPost, "/v2/production/jobs", input)
+	if created.Code != 201 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+	backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
+	if backup.Code != 200 {
+		t.Fatal(backup.Body.String())
+	}
+	target, _ := setupDesktopTestRouter(t)
+	restored := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "production.zip", backup.Body.Bytes())
+	if restored.Code != 200 {
+		t.Fatalf("restore: %d %s", restored.Code, restored.Body.String())
+	}
+	replay := performRequest(t, target, http.MethodPost, "/v2/production/jobs", input)
+	if replay.Code != 201 || replay.Body.String() != created.Body.String() {
+		t.Fatalf("retry changed after restore: %d %s", replay.Code, replay.Body.String())
+	}
+	var saved map[string]any
+	decodeBody(t, created, &saved)
+	path := "/v2/production/jobs/" + saved["id"].(string)
+	loaded := performRequest(t, target, http.MethodGet, path, nil)
+	if loaded.Code != 200 {
+		t.Fatal(loaded.Body.String())
+	}
+	var read map[string]any
+	decodeBody(t, loaded, &read)
+	oldRuns := read["runs"].([]any)
+	for _, value := range oldRuns {
+		run := value.(map[string]any)
+		if run["source_label"] == nil || run["print_time_minutes"] != nil {
+			t.Fatalf("source or actual separation lost: %#v", run)
+		}
+		item := run["items"].([]any)[0].(map[string]any)
+		material := run["materials"].([]any)[0].(map[string]any)
+		if run["estimated_time_basis"] == "slicer" && material["source_tool"] != float64(3) ||
+			run["estimated_time_basis"] == "model" && (item["source_model"] != "Bracket component" ||
+				item["model_minutes_per_unit"] != float64(12) || material["waste_weight_g"] != float64(0) || material["model_estimate_sources"] == nil) {
+			t.Fatalf("estimate provenance lost: %#v", run)
+		}
+		delete(run, "source_label")
+		delete(run, "estimated_time_basis")
+		delete(item, "source_model")
+		delete(item, "model_minutes_per_unit")
+		delete(material, "source_tool")
+		delete(material, "model_estimate_sources")
+	}
+	legacyInput := map[string]any{"operation_id": uuid.NewString(), "expected_revision": read["revision"],
+		"printer_id": printer.ID, "print_date": input["print_date"], "runs": oldRuns}
+	updated := performRequest(t, target, http.MethodPut, path, legacyInput)
+	if updated.Code != 200 {
+		t.Fatalf("legacy edit: %d %s", updated.Code, updated.Body.String())
+	}
+	decodeBody(t, updated, &saved)
+	for _, value := range saved["runs"].([]any) {
+		if value.(map[string]any)["source_label"] == nil {
+			t.Fatalf("legacy client removed source metadata: %s", updated.Body.String())
+		}
+	}
+	for _, value := range oldRuns {
+		run := value.(map[string]any)
+		if run["estimated_time_minutes"] == float64(36) {
+			row := run["materials"].([]any)[0].(map[string]any)
+			row["weight_used"], row["estimated_weight_g"] = 25, 25
+		}
+	}
+	legacyInput["operation_id"] = uuid.NewString()
+	legacyInput["expected_revision"] = saved["revision"]
+	pinned := performRequest(t, target, http.MethodPut, path, legacyInput)
+	if pinned.Code != 200 {
+		t.Fatalf("legacy weight edit: %d %s", pinned.Code, pinned.Body.String())
+	}
+	decodeBody(t, pinned, &saved)
+	for _, value := range saved["runs"].([]any) {
+		run := value.(map[string]any)
+		if run["estimated_time_basis"] == "model" {
+			row := run["materials"].([]any)[0].(map[string]any)
+			if row["weight_used"] != float64(25) || row["model_estimate_sources"] != nil {
+				t.Fatalf("manual amount retains a scalable basis: %#v", row)
+			}
+		}
+	}
+}
+
+func TestProductionRejectsInvalidProvenance(t *testing.T) {
+	router, _, printer := setupTestRouterWithDefaultPrinter(t)
+	for name, run := range map[string]map[string]any{
+		"path":        {"source_label": "/tmp/plate.gcode"},
+		"large label": {"source_label": strings.Repeat("a", 1025)},
+		"bad minutes": {"estimated_time_basis": "model", "estimated_time_minutes": 24},
+		"no source":   {"estimated_time_basis": "slicer", "estimated_time_minutes": 43},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run["status"] = "planned"
+			run["items"] = []any{map[string]any{"planned": 2}}
+			run["materials"] = []any{}
+			input := map[string]any{"operation_id": uuid.NewString(), "printer_id": printer.ID,
+				"print_date": "2026-11-17T00:00:00Z", "runs": []any{run}}
+			result := performRequest(t, router, http.MethodPost, "/v2/production/jobs", input)
+			if result.Code != 400 {
+				t.Fatalf("wanted validation error: %d %s", result.Code, result.Body.String())
+			}
+		})
+	}
+}
+
+func TestProductionMaterialReplacementRequiresPlannedConfirmation(t *testing.T) {
+	router, db, printer := setupTestRouterWithDefaultPrinter(t)
+	filaments := []models.Filament{{Brand: "Synthetic", Type: "PLA", Color: "Blue"}, {Brand: "Synthetic", Type: "PETG", Color: "Red"}}
+	if err := db.Create(&filaments).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{
+		"operation_id": uuid.NewString(), "printer_id": printer.ID, "print_date": "2026-11-17T00:00:00Z",
+		"runs": []any{map[string]any{
+			"status": "planned", "items": []any{map[string]any{"planned": 1}},
+			"materials": []any{
+				map[string]any{"filament_id": filaments[0].ID, "weight_used": 5, "estimated_weight_g": 5, "measurement_state": "estimated"},
+				map[string]any{"filament_id": filaments[1].ID, "weight_used": 8, "estimated_weight_g": 8, "measurement_state": "estimated"},
+			},
+		}},
+	}
+	created := performRequest(t, router, http.MethodPost, "/v2/production/jobs", input)
+	if created.Code != 201 {
+		t.Fatal(created.Body.String())
+	}
+	var record map[string]any
+	decodeBody(t, created, &record)
+	path := "/v2/production/jobs/" + record["id"].(string)
+	run := record["runs"].([]any)[0].(map[string]any)
+	first := run["materials"].([]any)[0].(map[string]any)
+	run["materials"] = []any{first}
+	input["runs"] = []any{run}
+	input["expected_revision"] = record["revision"]
+	input["operation_id"] = uuid.NewString()
+	unconfirmed := performRequest(t, router, http.MethodPut, path, input)
+	if unconfirmed.Code != 409 {
+		t.Fatalf("unconfirmed replacement: %d %s", unconfirmed.Code, unconfirmed.Body.String())
+	}
+	run["replace_estimated_materials"] = true
+	saved := performRequest(t, router, http.MethodPut, path, input)
+	if saved.Code != 200 {
+		t.Fatalf("confirmed replacement: %d %s", saved.Code, saved.Body.String())
+	}
+	decodeBody(t, saved, &record)
+	materials := record["runs"].([]any)[0].(map[string]any)["materials"].([]any)
+	if len(materials) != 1 || materials[0].(map[string]any)["id"] != first["id"] {
+		t.Fatalf("material identity was lost: %s", saved.Body.String())
 	}
 }
