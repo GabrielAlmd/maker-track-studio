@@ -9,6 +9,8 @@ import { getPrinters } from '../../../services/printerService';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { getModels } from '../../../services/modelService';
 import { formatCurrencyFromCents } from '../../../utils/formatters';
+import { nullableNumber } from '../../../utils/numberValidation';
+import { FormError } from '../../../components/ui/FormFeedback';
 import { numberField, textField } from '../utils/businessValidation';
 import { EntityField, Field } from './BusinessFields';
 import PrinterEstimateBasis from './PrinterEstimateBasis';
@@ -24,8 +26,7 @@ const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Objec
 const material = yup.object({
   filament_id: yup.string().required(),
   weight_g: numberField(0, 1_000_000, false).moreThan(0),
-  waste_g: yup.number().nullable().transform((value, original) => original === '' ? null : value)
-    .min(0).max(yup.ref('weight_g')),
+  waste_g: nullableNumber().min(0).max(yup.ref('weight_g')),
 });
 const customerSchema = yup.object({
   name: textField(160, true), email: textField(254), phone: textField(64), address: textField(500), is_archived: yup.boolean(),
@@ -143,7 +144,7 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
       </> : Object.entries({ name: 160, email: 254, phone: 64, address: 500 }).map(([key, maxLength]) =>
         <Field key={key} label={key} multiline={key === 'address'} maxLength={maxLength} required={key === 'name'} {...register(key)} error={errors[key]} />)}
       {record && <label className="flex items-center gap-2"><input type="checkbox" {...register('is_archived')} />{t('sales.archived')}</label>}
-      {command.error && <p className="page-form-error" role="alert">{command.error}</p>}
+      <FormError>{command.error}</FormError>
       <button className="page-action" type="submit">{t('common.saveChanges')}</button>
     </fieldset>
   </form>;

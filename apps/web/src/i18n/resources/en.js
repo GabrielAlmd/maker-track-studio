@@ -324,7 +324,7 @@ export default {
     saved: 'Purchase recorded successfully', updated: 'Purchase updated successfully', saveError: 'Could not save purchase. Your existing data has not been changed.',
     confirmDelete: 'Delete this purchase record? This cannot be undone.', deleted: 'Purchase deleted', from: 'From', to: 'To', brand: 'Brand',
     filamentType: 'Filament type', minPrice: 'Min price', loadError: 'Could not load purchases', loading: 'Loading purchases', emptyHelp: 'Start recording your filament purchases.',
-    recordFirst: 'Record first purchase', priceHeading: 'Price', amountHeading: 'Amount (kg)', dateHeading: 'Date',
+    recordFirst: 'Record first purchase', priceHeading: 'Price', amountHeading: 'Amount (kg)', dateHeading: 'Date', numberExample: 'e.g. {{number}}',
   },
   purchaseDetails: { optionalDetails: 'Purchase details (optional)', productURL: 'Product URL (optional)', purchaseURL: 'Purchase URL', supplier: 'Supplier', reference: 'Supplier reference', reorder: 'Reorder', invalidURL: 'Enter a valid HTTP or HTTPS URL without credentials, up to 2,048 characters.', invalidText: 'Enter up to 200 characters without control characters.' },
   purchaseBatch: { selectExisting: 'Select an existing filament', help: 'Add each filament bought together, with its total price and quantity.', filamentNumber: 'Filament {{number}}', createFilament: 'Create new filament', averageHelp: 'Average price per kg is calculated from this line.', removeFilament: 'Remove filament {{number}}', addAnother: 'Add another filament', total: 'Total' },

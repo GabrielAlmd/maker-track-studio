@@ -1,6 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { materialStockStatus } from '../utils/productionEstimates';
 
+export function MaterialEstimateConflict({ className, onReplace }) {
+  const { t } = useTranslation();
+  return <div className={className} role="status">
+    <p>{t('materialEstimates.kept')}</p>
+    {onReplace && <button type="button" className="page-action page-action-secondary" onClick={onReplace}>
+      {t('materialEstimates.replace')}
+    </button>}
+  </div>;
+}
+
 export default function MaterialEstimateDetails({ row, rows, filaments, stock }) {
   const { t } = useTranslation();
   if (!row._sources) return null;

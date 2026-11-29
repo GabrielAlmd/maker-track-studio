@@ -7,6 +7,8 @@ vi.mock('../services/filamentTypeService', () => ({
 
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { afterEach } from 'vitest';
+import i18n from '../i18n';
 import Purchases from './Purchases';
 import * as filamentPurchaseService from '../services/filamentPurchaseService';
 import * as filamentService from '../services/filamentService';
@@ -38,6 +40,8 @@ describe('Purchases page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  afterEach(() => i18n.changeLanguage('en'));
 
   it('requests the next server page while keeping the filament lookup unpaginated (A05/B04)', async () => {
     filamentService.getFilaments.mockResolvedValue([]);
@@ -94,6 +98,30 @@ describe('Purchases page', () => {
     expect(await screen.findByText('Filament is required')).toBeInTheDocument();
     expect(screen.getByText('Price must be a number')).toBeInTheDocument();
     expect(screen.getByText('Amount must be a number')).toBeInTheDocument();
+  });
+
+  it('announces localized numeric errors while retaining the selected filament and quantity', async () => {
+    await i18n.changeLanguage('pt-PT');
+    filamentPurchaseService.getFilamentPurchases.mockResolvedValue(apiPage([]));
+    filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Test', type: 'PLA', color: 'Jade' }]);
+    const user = userEvent.setup();
+    render(<Purchases />);
+    await user.click(await screen.findByRole('button', { name: 'Registar a primeira compra' }));
+    const filament = screen.getByRole('combobox', { name: 'Filamento', exact: true });
+    await user.type(filament, 'Jade{Enter}');
+    const amount = screen.getByRole('spinbutton', { name: 'Quantidade (kg)' });
+    await user.type(amount, '1.125');
+    await user.type(screen.getByLabelText('Data da compra'), '2026-09-18');
+    await user.click(screen.getAllByRole('button', { name: 'Registar compra', exact: true }).at(-1));
+
+    const price = screen.getByRole('spinbutton', { name: 'Preço (€)' });
+    expect(await screen.findByText('O preço tem de ser um número')).toHaveAttribute('role', 'alert');
+    expect(price).toHaveAccessibleDescription('O preço tem de ser um número');
+    expect(price).toHaveFocus();
+    expect(price).toHaveAttribute('placeholder', 'p. ex. 24,99');
+    expect(filament).toHaveValue('Test PLA — Jade');
+    expect(amount).toHaveValue(1.125);
+    expect(filamentPurchaseService.createFilamentPurchaseBatch).not.toHaveBeenCalled();
   });
 
   it('submits valid purchase payload', async () => {

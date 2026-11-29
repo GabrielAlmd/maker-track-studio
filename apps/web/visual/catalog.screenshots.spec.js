@@ -256,6 +256,13 @@ const scenarios = [
     await model.fill('Modular Enclosure');
     await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
     await expect(dialog.getByText('Modular Enclosure × 1 · PETG / Ocean Blue')).toBeVisible();
+    const filament = dialog.getByRole('combobox', { name: 'Filament', exact: true }).nth(1);
+    await expect(filament).toHaveValue('Bambu Lab PETG — Ocean Blue');
+    await filament.fill('Ocean Blue');
+    await filament.press('Enter');
+    await expect(filament).toHaveValue('Bambu Lab PETG — Ocean Blue');
+    await expect(filament).toBeFocused();
+    await expect(filament).toBeInViewport();
     await expect(dialog.getByText('Estimates do not represent recorded consumption.', { exact: false })).toBeVisible();
   } },
   { slug: 'print-jobs', route: 'print-jobs', prepare: ready.printJobs },
@@ -703,6 +710,31 @@ const scenarios = [
       expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 576);
     },
   })),
+  {
+    slug: 'purchases-validation-pt', route: 'purchases', locale: 'pt-PT', viewport: { width: 390, height: 844 },
+    prepare: async (page) => {
+      await ready.purchases(page);
+      await page.getByRole('button', { name: 'Registar compra' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Data da compra').fill('2026-09-18');
+      const filament = dialog.getByRole('combobox', { name: 'Filamento', exact: true });
+      await filament.fill('matte black');
+      await filament.press('Enter');
+      await expect(filament).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(filament).toBeFocused();
+      await dialog.getByLabel('Quantidade (kg)').fill('1.125');
+      const submit = dialog.getByRole('button', { name: 'Registar compra' });
+      await submit.click();
+      const price = dialog.getByLabel('Preço (€)');
+      await expect(price).toBeFocused();
+      await expect(price).toHaveAttribute('placeholder', 'p. ex. 24,99');
+      await expect(price).toHaveAccessibleDescription('O preço tem de ser um número');
+      await expect(dialog.getByLabel('Quantidade (kg)')).toHaveValue('1.125');
+      await submit.scrollIntoViewIfNeeded();
+      await expect(price).toBeInViewport();
+      await expect(submit).toBeInViewport();
+    },
+  },
   {
     slug: 'purchases-edit', route: 'purchases', prepare: async (page) => {
       await ready.purchases(page);

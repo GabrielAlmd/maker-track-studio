@@ -7,10 +7,13 @@ import { useTranslation } from 'react-i18next';
 import api from '../services/api';
 import { readSlicerFiles } from '../utils/slicerImport';
 import Modal from './ui/Modal';
-import MaterialEstimateDetails from './MaterialEstimateDetails';
+import FilamentSelect from './FilamentSelect';
+import MaterialEstimateDetails, { MaterialEstimateConflict } from './MaterialEstimateDetails';
+import { FieldError, FormError } from './ui/FormFeedback';
 import { useEstimateStock } from '../hooks/useEstimateStock';
 import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
 import { formatCurrencyFromCents } from '../utils/formatters';
+import { nullableNumber } from '../utils/numberValidation';
 
 const count = yup.number().integer().min(0).max(1000000000).required();
 const schema = t => yup.object({
@@ -26,8 +29,7 @@ const schema = t => yup.object({
       planned: count.min(1), attempted: count, accepted: count, rejected: count,
       cost_weight: yup.number().integer().min(0).max(1e9).transform((value, raw) => raw === '' ? undefined : value),
     })),
-    materials: yup.array().max(100).of(yup.object({ filament_id: yup.string().required(t('validation.selectFilamentRows')), weight_used: yup.number().positive().max(1e9).required(), waste_weight_g: yup.number().min(0).max(1e9).nullable()
-      .transform((v, raw) => raw === '' ? null : v)
+    materials: yup.array().max(100).of(yup.object({ filament_id: yup.string().required(t('validation.selectFilamentRows')), weight_used: yup.number().positive().max(1e9).required(), waste_weight_g: nullableNumber().min(0).max(1e9)
       .test('within-total', t('validation.wasteWithinTotal'), function (value) {
         return value == null || value <= Number(this.parent.weight_used);
       }) })).test('duplicates', t('validation.duplicateFilament'), rows => {
@@ -101,21 +103,18 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
         <input type="checkbox" {...register(`${base}.equal_attempted`)} />{t('production.equalAttempted')}
       </label>}
     </div>}
-    {conflict && <div className="text-sm ui-text-muted" role="status">
-      <p>{t('materialEstimates.kept')}</p>
-      {canReplace && <button type="button" className="page-action page-action-secondary" onClick={() => updateEstimates(true)}>
-        {t('materialEstimates.replace')}
-      </button>}
-    </div>}
-    {errors?.materials?.message && <p role="alert" className="ui-text-danger">{errors.materials.message}</p>}
+    {conflict && <MaterialEstimateConflict className="text-sm ui-text-muted"
+      onReplace={canReplace ? () => updateEstimates(true) : undefined} />}
+    <FieldError className="ui-text-danger">{errors?.materials?.message}</FieldError>
     {materials.fields.map((material, n) => {
       const name = `${base}.materials.${n}`;
       const markOverride = () => { overrides.current = true; };
       return <div key={material.formKey} className="grid grid-cols-2 gap-3">
         {material.source_tool && <p className="col-span-2 text-sm ui-text-muted">{t('slicer.tool', { number: material.source_tool })}</p>}
-        <div className="col-span-2"><FormSelect label={t('production.filament')} control={control} name={`${name}.filament_id`}
-          options={filaments.filter(f => !f.archived || f.id === material.filament_id)} clearLabel={t('production.selectFilament')} required
-          disabled={terminal} onSelect={markOverride} getLabel={f => [f.brand, f.type].join(' ') + ' — ' + f.color} /></div>
+        <div className="col-span-2"><FormSelect component={FilamentSelect} label={t('production.filament')}
+          control={control} name={`${name}.filament_id`} filaments={filaments} retainedId={material.filament_id}
+          clearLabel={t('production.selectFilament')} required disabled={terminal} onSelect={markOverride}
+          aria-describedby={errors?.materials?.[n]?.filament_id ? `${name}-filament-error` : undefined} /></div>
         <label>{t('production.grams')}<input className={fieldClass} type="number" min="0.001" max="1000000000" step="0.001"
           {...register(`${name}.weight_used`, { onChange: markOverride })} /></label>
         <label>{t('production.waste')}<input className={fieldClass} type="number" min="0" max="1000000000" step="0.001"
@@ -135,7 +134,7 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
           markOverride();
           materials.remove(n);
         }}>{t('printJobs.removeFilament')}</button>}
-        {errors?.materials?.[n]?.filament_id && <p role="alert" className="col-span-2 ui-text-danger">{errors.materials[n].filament_id.message}</p>}
+        <FieldError id={`${name}-filament-error`} className="col-span-2 ui-text-danger">{errors?.materials?.[n]?.filament_id?.message}</FieldError>
         <MaterialEstimateDetails row={materialRows[n] ?? material} rows={materialRows} filaments={filaments} stock={stock} />
       </div>;
     })}
@@ -229,13 +228,13 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
   const started = initial.some(run => run.cost_snapshot || ['in_progress', 'completed', 'failed'].includes(run.status));
   const startsFirst = !started && (watch('runs') ?? []).some((run, index) => initial[index]?.status === 'planned' && run.status === 'in_progress');
   return <Modal title={t(job ? 'production.runs' : 'production.plan')} onClose={onClose} size="wide">
-    {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
+    {error && <div className="mb-4"><FormError>{error}</FormError></div>}
     {loading ? <p role="status">{t('production.loading')}</p> : <form onSubmit={handleSubmit(submit)} className="space-y-5">
       <section className="rounded-xl border ui-border-subtle p-4 space-y-2">
         <label className="block font-semibold">{t('slicer.title')}<input className={fieldClass} type="file" accept=".gcode,.3mf" multiple disabled={importing || isSubmitting} onChange={importFiles} /></label>
         <p className="text-sm ui-text-muted">{t('slicer.help')}</p>
         {importing && <p role="status">{t('slicer.reading')}</p>}
-        {importError && <p role="alert" className="text-red-600">{importError}</p>}
+        <FormError>{importError}</FormError>
         {imported && <p role="status" className="text-sm ui-text-muted">{t('slicer.review')}</p>}
       </section>
       <div className="block"><FormSelect label={t('production.printer')} control={control} name={'printer_id'}

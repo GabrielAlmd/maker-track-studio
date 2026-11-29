@@ -88,6 +88,22 @@ function renderDashboard(salesOrders = false) {
 }
 
 describe('Dashboard page', () => {
+  it('shows authoritative component cents and distinguishes zero, legacy and unavailable data', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        components_cents: { material_cents: 123, energy_cents: 0 },
+        total_wear_cost: null,
+      },
+    });
+    renderDashboard();
+    const breakdown = await screen.findByRole('region', { name: 'Cost Breakdown' });
+    expect(within(breakdown).getAllByRole('definition').map(row => row.textContent)).toEqual([
+      '€1.23', '€0.00', 'Not calculated', '€15.00',
+    ]);
+  });
+
   it('keeps the exact last cent in a large production total', async () => {
     getDashboardSummary.mockResolvedValue({
       ...summary,

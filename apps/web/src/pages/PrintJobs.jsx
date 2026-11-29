@@ -1,7 +1,8 @@
 import FormSelect from '../components/ui/FormSelect';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import { StockWarningList } from '../components/StockWarnings';
-import MaterialEstimateDetails from '../components/MaterialEstimateDetails';
+import MaterialEstimateDetails, { MaterialEstimateConflict } from '../components/MaterialEstimateDetails';
+import { FormError } from '../components/ui/FormFeedback';
 import { useEstimateStock } from '../hooks/useEstimateStock';
 import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
 import ProductionModal from '../components/ProductionModal';
@@ -35,6 +36,7 @@ import { getPrinters } from '../services/printerService';
 import { useTranslation } from 'react-i18next';
 import FilamentSelect from '../components/FilamentSelect';
 import ModelSelect from '../components/ModelSelect';
+import { nullableNumber } from '../utils/numberValidation';
 
 const printJobSchema = (t) => yup.object({
   printer_id: yup.string().required(t('validation.printerRequired')),
@@ -52,13 +54,10 @@ const printJobSchema = (t) => yup.object({
     .test('finite', t('validation.laborNumber'), (value) => value == null || Number.isFinite(value))
     .min(0, t('validation.nonNegative'))
     .required(t('validation.laborRequired')),
-  print_time_minutes: yup
-    .number()
+  print_time_minutes: nullableNumber()
     .typeError(t('validation.printTimeNumber'))
     .integer(t('validation.wholeNumber'))
-    .positive(t('validation.positive'))
-    .nullable()
-    .transform((v, orig) => (orig === '' ? null : v)),
+    .positive(t('validation.positive')),
 });
 
 function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers, onClose, onSaved, onModelCreated }) {
@@ -186,8 +185,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         weight_used: yup.number().typeError(t('validation.filamentWeightNumber'))
           .positive(t('validation.filamentWeightPositive')).required(t('validation.filamentWeightRequired'))
           .test('finite', t('validation.filamentWeightFinite'), Number.isFinite),
-        waste_weight_g: yup.number().transform((value, original) => original === '' ? null : value)
-          .nullable().min(0, t('validation.nonNegative'))
+        waste_weight_g: nullableNumber().min(0, t('validation.nonNegative'))
           .test('within-total', t('validation.wasteWithinTotal'), function (value) { return value == null || value <= Number(this.parent.weight_used); }),
       })).max(100).validate(filamentRows);
       const materialRows = combineMappedEstimates(filamentRows, 2);
@@ -230,7 +228,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
   return (
     <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={onClose} size="wide">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+        <FormError>{submitError}</FormError>
         <div>
           <label htmlFor="print-job-printer" className="block text-sm font-medium ui-text-secondary mb-1">{requiredLabel(t('printJobs.printer'))}</label>
           <FormSelect id="print-job-printer" name="printer_id" control={control} required
@@ -343,13 +341,9 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
           {filamentRows.length === 0 && (
             <p className="text-xs ui-text-muted italic">{t('printJobs.noFilamentsYet')}</p>
           )}
-          {estimateConflict && <div className="mb-2 text-xs ui-text-muted" role="status">
-            <p>{t('materialEstimates.kept')}</p>
-            {!isEdit && watch('model_id') && <button type="button" className="page-action page-action-secondary"
-              onClick={() => applyModelDefaults(getValues('model_id'), getValues('units_printed'), false, undefined, true)}>
-              {t('materialEstimates.replace')}
-            </button>}
-          </div>}
+          {estimateConflict && <MaterialEstimateConflict className="mb-2 text-xs ui-text-muted"
+            onReplace={!isEdit && watch('model_id') ?
+              () => applyModelDefaults(getValues('model_id'), getValues('units_printed'), false, undefined, true) : undefined} />}
           <div className="space-y-2">
             {filamentRows.map((row, index) => (
               <div key={row.id ?? index} className="flex flex-wrap gap-2 items-center">

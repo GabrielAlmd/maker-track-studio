@@ -324,7 +324,7 @@ export default {
     saved: 'Compra registada com sucesso', updated: 'Compra atualizada com sucesso', saveError: 'Não foi possível guardar a compra. Os dados existentes não foram alterados.',
     confirmDelete: 'Eliminar este registo de compra? Esta ação não pode ser anulada.', deleted: 'Compra eliminada', from: 'De', to: 'Até', brand: 'Marca',
     filamentType: 'Tipo de filamento', minPrice: 'Preço mínimo', loadError: 'Não foi possível carregar as compras', loading: 'A carregar compras', emptyHelp: 'Comece a registar as suas compras de filamento.',
-    recordFirst: 'Registar a primeira compra', priceHeading: 'Preço', amountHeading: 'Quantidade (kg)', dateHeading: 'Data',
+    recordFirst: 'Registar a primeira compra', priceHeading: 'Preço', amountHeading: 'Quantidade (kg)', dateHeading: 'Data', numberExample: 'p. ex. {{number}}',
   },
   purchaseDetails: { optionalDetails: 'Dados da compra (opcionais)', productURL: 'URL do produto (opcional)', purchaseURL: 'URL da compra', supplier: 'Fornecedor', reference: 'Referência do fornecedor', reorder: 'Voltar a encomendar', invalidURL: 'Introduza um URL HTTP ou HTTPS válido, sem credenciais, até 2 048 caracteres.', invalidText: 'Introduza até 200 caracteres sem caracteres de controlo.' },
   purchaseBatch: { selectExisting: 'Selecionar um filamento existente', help: 'Adicione cada filamento comprado em conjunto, com o preço total e a quantidade.', filamentNumber: 'Filamento {{number}}', createFilament: 'Criar novo filamento', averageHelp: 'O preço médio por kg é calculado a partir desta linha.', removeFilament: 'Remover filamento {{number}}', addAnother: 'Adicionar outro filamento', total: 'Total' },

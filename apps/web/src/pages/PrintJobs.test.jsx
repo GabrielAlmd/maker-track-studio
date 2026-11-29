@@ -168,6 +168,7 @@ describe('PrintJobs page', () => {
     const [black, blue] = screen.getAllByPlaceholderText('g');
     expect(black).toHaveValue(13);
     expect(blue).toHaveValue(4);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Waste g 1' }), { target: { value: '0' } });
     fireEvent.change(blue, { target: { value: '6' } });
     fireEvent.change(document.querySelector('input[name="units_printed"]'), { target: { value: '2' } });
     expect(screen.getByText(/Material rows were kept/)).toBeVisible();
@@ -176,10 +177,11 @@ describe('PrintJobs page', () => {
     await user.click(screen.getByRole('button', { name: /create print job/i }));
     await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
       filaments: [
-        expect.objectContaining({ filament_id: 'f1', weight_used: 13, estimated_weight_g: 13, measurement_state: 'estimated' }),
+        expect.objectContaining({ filament_id: 'f1', weight_used: 13, estimated_weight_g: 13, waste_weight_g: 0, measurement_state: 'estimated' }),
         expect.objectContaining({ filament_id: 'f2', weight_used: 6, estimated_weight_g: 6, measurement_state: 'estimated' }),
       ],
     })));
+    expect(printJobService.createPrintJob.mock.lastCall[0].filaments[1]).not.toHaveProperty('waste_weight_g');
   });
 
   it('submits manually entered two-decimal filament weight unchanged', async () => {

@@ -1,10 +1,12 @@
-import PurchaseDetailsFields from '../components/PurchaseDetailsFields';
+import PurchaseDetailsFields, { PurchaseAmountField, PurchasePriceField } from '../components/PurchaseDetailsFields';
+import { FieldError, FormError } from '../components/ui/FormFeedback';
+import FormSelect from '../components/ui/FormSelect';
 import ReorderLink from '../components/ReorderLink';
-import { purchaseDetailsSchema } from '../utils/purchaseDetails';
+import { purchaseAmountSchema, purchaseDetailsSchema, purchasePriceSchema } from '../utils/purchaseDetails';
 import PageHeader from '../components/ui/PageHeader';
 import { EmptyState, InlineError, TableSkeleton } from '../components/ui/PageState';
 import { useCallback, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
@@ -31,16 +33,8 @@ import FilamentSelect from '../components/FilamentSelect';
 const purchaseSchema = (t) => yup.object({
   ...purchaseDetailsSchema(t),
   filament_id: yup.string().required(t('validation.filamentRequired')),
-  price: yup
-    .number()
-    .typeError(t('validation.priceNumber'))
-    .positive(t('validation.pricePositive'))
-    .required(t('validation.priceRequired')),
-  amount: yup
-    .number()
-    .typeError(t('validation.amountNumber'))
-    .positive(t('validation.amountPositive'))
-    .required(t('validation.amountRequired')),
+  price: purchasePriceSchema(t),
+  amount: purchaseAmountSchema(t),
   purchase_date: yup.string().required(t('validation.purchaseDateRequired')),
 });
 
@@ -93,55 +87,16 @@ function PurchaseModal({ purchase, filaments, onClose, onSaved }) {
   return (
     <Modal title={t(isEdit ? 'purchases.edit' : 'purchases.new')} onClose={onClose} size="wide">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+          <FormError>{submitError}</FormError>
           <div>
             <label htmlFor="purchase-filament" className="block text-sm font-medium ui-text-secondary mb-1">{t('purchases.filament')}</label>
-            <Controller
-              name="filament_id"
-              control={control}
-              render={({ field }) => (
-                <FilamentSelect
-                  id="purchase-filament"
-                  {...field} required
-                  filaments={filaments}
-                  aria-label={t('purchases.filament')}
-                  invalid={!!errors.filament_id}
-                />
-              )}
-            />
-            {errors.filament_id && (
-              <p className="ui-text-danger text-xs mt-1">{errors.filament_id.message}</p>
-            )}
+            <FormSelect component={FilamentSelect} id="purchase-filament" control={control} name="filament_id"
+              required filaments={filaments} aria-describedby={errors.filament_id ? 'purchase-filament-error' : undefined} />
+            <FieldError id="purchase-filament-error">{errors.filament_id?.message}</FieldError>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="purchase-price" className="block text-sm font-medium ui-text-secondary mb-1">{t('purchases.price')}</label>
-              <input
-                type="number"
-                step="0.01"
-                id="purchase-price"
-                min="0.01"
-                max={Number.MAX_SAFE_INTEGER}
-                {...register('price')}
-                className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-                placeholder="e.g. 24.99"
-              />
-              {errors.price && <p className="ui-text-danger text-xs mt-1">{errors.price.message}</p>}
-            </div>
-            <div>
-              <label htmlFor="purchase-amount" className="block text-sm font-medium ui-text-secondary mb-1">{t('purchases.amount')}</label>
-              <input
-                type="number"
-                step="0.001"
-                id="purchase-amount"
-                min="0.001"
-                max={Number.MAX_SAFE_INTEGER}
-                {...register('amount')}
-                className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-                placeholder="e.g. 1"
-              />
-              {errors.amount && <p className="ui-text-danger text-xs mt-1">{errors.amount.message}</p>}
-            </div>
+            <PurchasePriceField error={errors.price} {...register('price')} />
+            <PurchaseAmountField error={errors.amount} {...register('amount')} />
           </div>
           <div>
             <label htmlFor="purchase-date" className="block text-sm font-medium ui-text-secondary mb-1">{t('purchases.purchaseDate')}</label>

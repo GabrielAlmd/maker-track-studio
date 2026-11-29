@@ -1,9 +1,11 @@
-import { PurchaseDetailField } from '../components/PurchaseDetailsFields';
+import FormSelect from '../components/ui/FormSelect';
+import { FormError } from '../components/ui/FormFeedback';
+import { PurchaseDetailField, PurchasePriceField } from '../components/PurchaseDetailsFields';
 import ReorderLink from '../components/ReorderLink';
-import { purchaseURLSchema } from '../utils/purchaseDetails';
+import { purchasePriceSchema, purchaseURLSchema } from '../utils/purchaseDetails';
 import PageHeader from '../components/ui/PageHeader';
 import { useCallback, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
@@ -36,11 +38,7 @@ const filamentSchema = (t) => yup.object({
   brand: yup.string().required(t('validation.brandRequired')),
   type: yup.string().required(t('validation.typeRequired')),
   color: yup.string().required(t('validation.colorRequired')),
-  avg_price: yup
-    .number()
-    .typeError(t('validation.priceNumber'))
-    .positive(t('validation.pricePositive'))
-    .required(t('validation.priceRequired')),
+  avg_price: purchasePriceSchema(t),
   personal_score: yup
     .number()
     .typeError(t('validation.scoreNumber'))
@@ -96,12 +94,10 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
   return (
     <Modal title={t(isEdit ? 'filaments.editTitle' : 'filaments.addTitle')} onClose={onClose}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+          <FormError>{submitError}</FormError>
           <div>
             <label htmlFor="filament-brand" className="block text-sm font-medium ui-text-secondary mb-1">{t('filaments.brand')}</label>
-            <Controller name="brand" control={control} render={({ field }) => (
-              <BrandSelect required id="filament-brand" {...field} brands={brands} invalid={!!errors.brand} />
-            )} />
+            <FormSelect component={BrandSelect} required id="filament-brand" control={control} name="brand" brands={brands} />
             {errors.brand && <p className="ui-text-danger text-xs mt-1">{errors.brand.message}</p>}
           </div>
           <div>
@@ -122,24 +118,8 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
             {errors.color && <p className="ui-text-danger text-xs mt-1">{errors.color.message}</p>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="filament-average-price" className="block text-sm font-medium ui-text-secondary mb-1">
-                {t('filaments.averagePriceLong')}
-              </label>
-              <input
-                id="filament-average-price"
-                type="number"
-                min="0.01"
-                max={Number.MAX_SAFE_INTEGER}
-                step="0.01"
-                {...register('avg_price')}
-                className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-                placeholder="e.g. 22.99"
-              />
-              {errors.avg_price && (
-                <p className="ui-text-danger text-xs mt-1">{errors.avg_price.message}</p>
-              )}
-            </div>
+            <PurchasePriceField label="filaments.averagePriceLong" example={22.99}
+              error={errors.avg_price} {...register('avg_price')} />
             <div>
               <label htmlFor="filament-personal-score" className="block text-sm font-medium ui-text-secondary mb-1">
                 {t('filaments.personalScore')}
