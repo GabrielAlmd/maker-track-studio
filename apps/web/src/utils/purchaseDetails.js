@@ -26,3 +26,13 @@ export const purchaseDetailsSchema = (t) => ({
   supplier_reference: supplierSchema(t),
   purchase_url: purchaseURLSchema(t),
 });
+
+export function purchasePriceSchema(t) {
+  return yup.number().typeError(t('validation.priceNumber'))
+    .positive(t('validation.pricePositive')).required(t('validation.priceRequired'));
+}
+
+export function purchaseAmountSchema(t) {
+  return yup.number().typeError(t('validation.amountNumber'))
+    .positive(t('validation.amountPositive')).required(t('validation.amountRequired'));
+}

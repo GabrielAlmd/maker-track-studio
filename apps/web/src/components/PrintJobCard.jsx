@@ -5,6 +5,7 @@ import { getPrintJobCost } from '../services/printJobService';
 import { printJobCardContributions } from '../modules';
 import { useFeatures } from '../contexts/featureState';
 import { filamentName, modelName } from './printJobDisplay';
+import { productionCostRows } from './productionCostRows';
 import { VALUE_FALLBACKS, formatProductionCost, formatDate, formatDuration, formatNumber, formatWeight, toFiniteNumber } from '../utils/formatters';
 import { useTranslation } from 'react-i18next';
 
@@ -19,14 +20,14 @@ function CostBreakdown({ jobId }) {
     <div>
       <h3 className="text-sm font-semibold ui-text-primary mb-3">{t(cost.basis === 'actual' ? 'production.actualCost' : 'dashboard.costBreakdown')}</h3>
       <dl className="space-y-2 text-sm">
-        {[
-          [t('dashboard.filament'), cost.components_cents?.material_cents, cost.filament_cost], [t('dashboard.electricity'), cost.components_cents?.energy_cents, cost.electricity_cost],
-          [t('dashboard.machineWear'), cost.components_cents?.wear_cents, cost.wear_cost], [t('dashboard.labor'), cost.components_cents?.labor_cents, cost.labor_cost], [t('printJobCard.total'), cost.components_cents?.total_cents, cost.total_cost],
-        ].map(([label, cents, euros]) => (
-          <div key={label} className={`flex justify-between gap-4 ${label === t('printJobCard.total') ? 'border-t ui-border-subtle pt-2 font-semibold' : 'ui-text-secondary'}`}>
+        {productionCostRows(t, cost.components_cents, cost).map(([label, cents, euros]) => (
+          <div key={label} className="flex justify-between gap-4 ui-text-secondary">
             <dt>{label}</dt><dd className="tabular-nums">{formatProductionCost(cents, euros)}</dd>
           </div>
         ))}
+        <div className="flex justify-between gap-4 border-t ui-border-subtle pt-2 font-semibold">
+          <dt>{t('printJobCard.total')}</dt><dd className="tabular-nums">{formatProductionCost(cost.components_cents?.total_cents, cost.total_cost)}</dd>
+        </div>
       </dl>
     </div>
   );

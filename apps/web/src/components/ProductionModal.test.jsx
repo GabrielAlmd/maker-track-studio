@@ -91,6 +91,36 @@ it('saves a planned run and reuses its operation ID after a lost response', asyn
   expect(api.request.mock.calls[1][0].data.operation_id).toBe(api.request.mock.calls[0][0].data.operation_id);
 });
 
+it('retains the original archived filament in its saved run and preserves zero waste', async () => {
+  const user = userEvent.setup();
+  const savedJob = { revision: 4, runs: [{
+    id: 'run-1', status: 'planned', labor_hours: 0, estimated_time_minutes: null, print_time_minutes: null,
+    items: [{ model_id: 'm1', planned: 1, attempted: 0, accepted: 0, rejected: 0 }],
+    materials: [{ id: 'material-1', filament_id: 'archived', weight_used: 6, waste_weight_g: 0, measurement_state: 'estimated' }],
+  }] };
+  api.get.mockImplementation(async path => ({ data: path === '/v2/production/jobs/job-1' ? savedJob : [] }));
+  api.request.mockResolvedValue({});
+  render(<ProductionModal job={{ id: 'job-1', printer_id: 'printer-1', print_date: '2026-09-18' }}
+    printers={printers} models={models} filaments={[
+      { id: 'archived', brand: 'Test', type: 'PLA', color: 'Black', archived: true },
+      { id: 'active', brand: 'Test', type: 'PLA', color: 'White' },
+      { id: 'other', brand: 'Test', type: 'PLA', color: 'Orange', archived: true },
+    ]} onClose={vi.fn()} onSaved={vi.fn()} />);
+  const filament = await screen.findByRole('combobox', { name: 'Filament', exact: true });
+  expect(filament).toHaveValue('Test PLA — Black');
+  await user.click(filament);
+  expect(screen.queryByRole('option', { name: /Orange/ })).not.toBeInTheDocument();
+  await user.type(filament, 'White{Enter}');
+  expect(filament).toHaveValue('Test PLA — White');
+  await user.type(filament, 'Black{Enter}');
+  expect(filament).toHaveValue('Test PLA — Black');
+  await user.click(screen.getByRole('button', { name: 'Save production' }));
+  await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+  expect(api.request.mock.calls[0][0].data).toMatchObject({
+    expected_revision: 4, runs: [{ id: 'run-1', materials: [{ filament_id: 'archived', weight_used: 6, waste_weight_g: 0 }] }],
+  });
+});
+
 it('blocks fractional unit counts before sending a request', async () => {
   render(<ProductionModal printers={printers} onClose={() => {}} onSaved={() => {}} />);
   fireEvent.change(screen.getByLabelText('planned'), { target: { value: '1.5' } });

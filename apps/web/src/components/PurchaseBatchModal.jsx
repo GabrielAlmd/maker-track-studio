@@ -1,12 +1,14 @@
-import PurchaseDetailsFields, { PurchaseDetailField } from './PurchaseDetailsFields';
-import { purchaseDetailsSchema, purchaseURLSchema } from '../utils/purchaseDetails';
+import FormSelect from './ui/FormSelect';
+import { FieldError } from './ui/FormFeedback';
+import PurchaseDetailsFields, { PurchaseAmountField, PurchaseDetailField, PurchasePriceField } from './PurchaseDetailsFields';
+import { purchaseAmountSchema, purchaseDetailsSchema, purchasePriceSchema, purchaseURLSchema } from '../utils/purchaseDetails';
 import { useState } from 'react';
 import { useApi } from '../hooks/useApi';
 import { getFilamentTypes } from '../services/filamentTypeService';
 import FilamentTypesManager from './FilamentTypesManager';
 import FilamentTypeSelect from './FilamentTypeSelect';
 import FilamentTypeCatalog from './FilamentTypeCatalog';
-import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
@@ -39,8 +41,8 @@ const batchSchema = (t) => yup.object({
     brand: newField(t('filaments.brand'), t),
     type: newField(t('filaments.type'), t),
     color: newField(t('filaments.color'), t),
-    price: yup.number().typeError(t('validation.priceNumber')).positive(t('validation.pricePositive')).max(Number.MAX_SAFE_INTEGER).required(),
-    amount: yup.number().typeError(t('validation.amountNumber')).positive(t('validation.amountPositive')).max(Number.MAX_SAFE_INTEGER).required(),
+    price: purchasePriceSchema(t).max(Number.MAX_SAFE_INTEGER),
+    amount: purchaseAmountSchema(t).max(Number.MAX_SAFE_INTEGER),
   })).min(1).max(100),
 });
 const emptyLine = () => ({ filament_id: '', is_new: false, price: '', amount: '', brand: '', type: '', color: '' });
@@ -105,9 +107,8 @@ export default function PurchaseBatchModal({ filaments, filamentsLoading, filame
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor={`purchase-brand-${field.id}`} className="mb-1 block text-sm font-medium ui-text-secondary">{t('filaments.brand')}</label>
-                      <Controller name={`items.${index}.brand`} control={control} render={({ field: brandField }) => (
-                        <BrandSelect required id={`purchase-brand-${field.id}`} {...brandField} brands={brands || []} invalid={!!errors.items?.[index]?.brand} />
-                      )} />
+                      <FormSelect component={BrandSelect} required id={`purchase-brand-${field.id}`}
+                        control={control} name={`items.${index}.brand`} brands={brands || []} />
                     </div>
                     <label className="block text-sm font-medium ui-text-secondary">
                       <span className="mb-1 block">{t('filaments.color')}</span>
@@ -138,28 +139,18 @@ export default function PurchaseBatchModal({ filaments, filamentsLoading, filame
                       <Plus className="h-3 w-3" /> {t('purchaseBatch.createFilament')}
                     </button>
                   </div>
-                  <Controller
-                    name={`items.${index}.filament_id`}
-                    control={control}
-                    render={({ field: filamentField }) => (
-                      <FilamentSelect id={`purchase-filament-${field.id}`} {...filamentField} required
-                        filaments={filaments} invalid={!!errors.items?.[index]?.filament_id} />
-                    )}
-                  />
+                  <FormSelect component={FilamentSelect} id={`purchase-filament-${field.id}`} control={control}
+                    name={`items.${index}.filament_id`} required filaments={filaments}
+                    aria-describedby={errors.items?.[index]?.filament_id ? `purchase-filament-${field.id}-error` : undefined} />
+                  <FieldError id={`purchase-filament-${field.id}-error`}>{errors.items?.[index]?.filament_id?.message}</FieldError>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm font-medium ui-text-secondary">
-                  <span className="mb-1 block">{t('purchases.price')}</span>
-                  <input type="number" min="0.01" max={Number.MAX_SAFE_INTEGER} step="0.01" placeholder="e.g. 24.99" {...register(`items.${index}.price`)} className={inputClass} />
-                </label>
-                <label className="block text-sm font-medium ui-text-secondary">
-                  <span className="mb-1 block">{t('purchases.amount')}</span>
-                  <input type="number" min="0.001" max={Number.MAX_SAFE_INTEGER} step="0.001" placeholder="e.g. 1" {...register(`items.${index}.amount`)} className={inputClass} />
-                </label>
+                <PurchasePriceField error={errors.items?.[index]?.price} {...register(`items.${index}.price`)} />
+                <PurchaseAmountField error={errors.items?.[index]?.amount} {...register(`items.${index}.amount`)} />
               </div>
               <PurchaseDetailsFields register={register} errors={errors.items?.[index]} prefix={`items.${index}.`} />
-              {Object.entries(errors.items?.[index] || {}).filter(([name]) => !['supplier', 'supplier_reference', 'purchase_url', 'product_url'].includes(name)).map(([name, error]) => <p key={name} role="alert" className="ui-text-danger text-xs">{error.message}</p>)}
+              {Object.entries(errors.items?.[index] || {}).filter(([name]) => ['brand', 'color', 'type'].includes(name)).map(([name, error]) => <FieldError key={name}>{error.message}</FieldError>)}
               {fields.length > 1 && <button type="button" onClick={() => remove(index)} className="text-sm ui-text-danger">{t('purchaseBatch.removeFilament', { number: index + 1 })}</button>}
             </fieldset>
           ))}

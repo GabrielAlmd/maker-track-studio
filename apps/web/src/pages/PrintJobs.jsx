@@ -1,7 +1,8 @@
 import FormSelect from '../components/ui/FormSelect';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import { StockWarningList } from '../components/StockWarnings';
-import MaterialEstimateDetails from '../components/MaterialEstimateDetails';
+import MaterialEstimateDetails, { MaterialEstimateConflict } from '../components/MaterialEstimateDetails';
+import { FormError } from '../components/ui/FormFeedback';
 import { useEstimateStock } from '../hooks/useEstimateStock';
 import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
 import ProductionModal from '../components/ProductionModal';
@@ -230,7 +231,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
   return (
     <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={onClose} size="wide">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+        <FormError>{submitError}</FormError>
         <div>
           <label htmlFor="print-job-printer" className="block text-sm font-medium ui-text-secondary mb-1">{requiredLabel(t('printJobs.printer'))}</label>
           <FormSelect id="print-job-printer" name="printer_id" control={control} required
@@ -343,13 +344,9 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
           {filamentRows.length === 0 && (
             <p className="text-xs ui-text-muted italic">{t('printJobs.noFilamentsYet')}</p>
           )}
-          {estimateConflict && <div className="mb-2 text-xs ui-text-muted" role="status">
-            <p>{t('materialEstimates.kept')}</p>
-            {!isEdit && watch('model_id') && <button type="button" className="page-action page-action-secondary"
-              onClick={() => applyModelDefaults(getValues('model_id'), getValues('units_printed'), false, undefined, true)}>
-              {t('materialEstimates.replace')}
-            </button>}
-          </div>}
+          {estimateConflict && <MaterialEstimateConflict className="mb-2 text-xs ui-text-muted"
+            onReplace={!isEdit && watch('model_id') ?
+              () => applyModelDefaults(getValues('model_id'), getValues('units_printed'), false, undefined, true) : undefined} />}
           <div className="space-y-2">
             {filamentRows.map((row, index) => (
               <div key={row.id ?? index} className="flex flex-wrap gap-2 items-center">

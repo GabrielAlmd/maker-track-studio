@@ -1,4 +1,5 @@
 import StockWarnings from '../components/StockWarnings';
+import { productionCostRows } from '../components/productionCostRows';
 import PageHeader from '../components/ui/PageHeader';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -38,12 +39,12 @@ function costPresentation(stats, t) {
 
 function CostBreakdown({ stats, formatCost }) {
   const { t } = useTranslation();
-  const rows = [
-    [t('dashboard.filament'), stats?.components_cents?.material_cents, stats?.total_filament_cost],
-    [t('dashboard.electricity'), stats?.components_cents?.energy_cents, stats?.total_electricity_cost],
-    [t('dashboard.machineWear'), stats?.components_cents?.wear_cents, stats?.total_wear_cost],
-    [t('dashboard.labor'), stats?.components_cents?.labor_cents, stats?.total_labor_cost],
-  ];
+  const rows = productionCostRows(t, stats?.components_cents, {
+    filament_cost: stats?.total_filament_cost,
+    electricity_cost: stats?.total_electricity_cost,
+    wear_cost: stats?.total_wear_cost,
+    labor_cost: stats?.total_labor_cost,
+  });
   return <section className="dashboard-secondary-panel" aria-labelledby="cost-breakdown-title">
     <div className="dashboard-panel-header">
       <h2 id="cost-breakdown-title">{t('dashboard.costBreakdown')}</h2>

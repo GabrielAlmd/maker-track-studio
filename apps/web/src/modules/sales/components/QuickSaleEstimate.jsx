@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import * as yup from 'yup';
 import { useApi } from '../../../hooks/useApi';
+import { FormError } from '../../../components/ui/FormFeedback';
 import { getFilaments } from '../../../services/filamentService';
 import { getMaterials } from '../../../services/inventoryService';
 import { getModel } from '../../../services/modelService';
@@ -186,7 +187,7 @@ export default function QuickSaleEstimate({ context, quote, onQuote, onApply, fi
           {t('business.quickPreview')}
         </button>}
     </div>
-    {error && <p role="alert" className="page-form-error">{t(`business.${error}`)}</p>}
+    <FormError>{error && t(`business.${error}`)}</FormError>
     {busy && <p role="status" className="text-sm">{t('business.quickLoadingCost')}</p>}
     {pricing && <div className="space-y-2 text-sm" aria-live="polite">
       {pricing.production && <p>{t(`business.${basis === 'planned_mix' ? 'plannedPrinterMix' : basis === 'global' ? 'quickAppCosts' : 'machineEstimate'}`)}

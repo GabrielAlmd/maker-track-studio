@@ -9,10 +9,10 @@ import { createModel, updateModel } from '../services/modelService';
 import { useTranslation } from 'react-i18next';
 import { ModelMaterialsEditor } from './ModelMaterials';
 import { maxModelGrams, maxRequirements, summarizeModelMaterials } from '../utils/modelMaterials';
+import { nullableNumber } from '../utils/numberValidation';
 
-const optionalNumber = (message) => yup.number().nullable().transform((value, original) => original === '' ? null : value).typeError(message);
 const modelSchema = (t) => {
-  const grams = (message) => optionalNumber(message).min(0, t('validation.nonNegative')).max(maxModelGrams, t('modelMaterials.invalidTotal'));
+  const grams = (message) => nullableNumber().typeError(message).min(0, t('validation.nonNegative')).max(maxModelGrams, t('modelMaterials.invalidTotal'));
   return yup.object({
     name: yup.string().required(t('validation.nameRequired')),
     image_url: yup.string().url(t('validation.validUrl')).nullable().transform((v) => v || null),

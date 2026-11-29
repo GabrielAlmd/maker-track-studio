@@ -29,6 +29,7 @@ The catalogue covers:
 - Quick Sale with an explicit workspace cost basis and a weighted reference from two physical printers, actual costs for a Print Job, and dispatched costs and returned stock in order Finance;
 - the Dashboard and Print Jobs list at 390px width, plus the narrow Add Print Job dialog;
 - the Portuguese (Portugal) new Order workflow, including the optional Sales Channel state;
+- the narrow Portuguese (Portugal) Purchase form with keyboard filament selection and a focused price validation error;
 - Quick Sale model-based markup with an explicitly selected filament color;
 - Quick Sale stock dispatch with a manual cost, margin suggestion and applied unit price;
 - a confirmed proposal order with accepted terms, a customer PO and discounted revenue;
