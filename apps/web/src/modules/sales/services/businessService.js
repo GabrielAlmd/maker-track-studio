@@ -22,18 +22,19 @@ export async function allCustomers() {
 }
 
 export async function listQuickSaleStock(modelId, quantity, page, lotId) {
-  const { data } = await api.get(`${root}/quick-sales/stock/${modelId}`, { params: { quantity, page, lot_id: lotId } });
+  const { data } = await api.get(`${root}/quick-sales/stock/${modelId}`, { params: { quantity, page, lot_id: lotId }, localizedError: true });
   return data;
 }
 
 export async function getRecord(path, revision) {
-  const { data } = await api.get(`${root}/${path}`, { params: { revision } });
+  const { data } = await api.get(`${root}/${path}`, { params: { revision }, localizedError: path.endsWith('/fulfilment') });
   return data;
 }
 
 export async function saveRecord(path, payload, method = 'post') {
-  const config = path === 'quick-sales/estimate' ? { inlineErrorCode: 'cost_settings_unavailable' } : undefined;
-  const { data } = await api[method](`${root}/${path}`, payload, config);
+  const localizedError = ['quick-sales/estimate', 'quick-sales'].includes(path) ||
+    path.endsWith('/fulfilment') || path.endsWith('/cancel-remainder');
+  const { data } = await api[method](`${root}/${path}`, payload, { localizedError });
   return data;
 }
 

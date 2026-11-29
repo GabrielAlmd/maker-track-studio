@@ -96,7 +96,7 @@ describe('Sales Order workflow', () => {
 
     fireEvent.change(panel.getByLabelText('Allocated'), { target: { value: '1' } });
     await user.click(panel.getByRole('button', { name: 'Save production plan' }));
-    expect(await panel.findByText(/remaining verified accepted units/)).toBeInTheDocument();
+    expect(await panel.findByText(/quantities exceed available capacity/)).toBeInTheDocument();
     expect(panel.getByLabelText('Allocated')).toHaveValue(1);
     await user.click(panel.getByRole('button', { name: 'Save production plan' }));
     await waitFor(() => expect(panel.getByRole('button', { name: 'Save production plan' })).toBeDisabled());

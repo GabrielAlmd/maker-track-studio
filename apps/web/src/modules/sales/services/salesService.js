@@ -76,13 +76,13 @@ export const getPrintJobAllocations = async (id) => {
 };
 
 export const getOrderProduction = async (id) => {
-  const { data } = await api.get(`/v2/business/orders/${id}/production`);
+  const { data } = await api.get(`/v2/business/orders/${id}/production`, { localizedError: true });
   return data;
 };
 
 export const getOrderProductionSources = async (id, lineId, after) => {
   const { data } = await api.get(`/v2/business/orders/${id}/production/sources`, {
-    params: { line_id: lineId, after },
+    params: { line_id: lineId, after }, localizedError: true,
   });
   return data;
 };
@@ -90,18 +90,18 @@ export const getOrderProductionSources = async (id, lineId, after) => {
 export const saveOrderProduction = async (id, revision, links) => {
   const { data } = await api.put(`/v2/business/orders/${id}/production`, {
     expected_revision: revision, links,
-  });
+  }, { localizedError: true });
   return data;
 };
 
 export const getOrderProductionPlan = async (orderId, lineId) => {
-  const { data } = await api.get(`/v2/business/orders/${orderId}/production/lines/${lineId}/plan`);
+  const { data } = await api.get(`/v2/business/orders/${orderId}/production/lines/${lineId}/plan`, { localizedError: true });
   return data;
 };
 
 export const createOrderProductionJob = async (plan, production) => {
   const { data } = await api.post(`/v2/business/orders/${plan.order_id}/production/lines/${plan.line_id}/jobs`, {
     expected_revision: plan.revision, production,
-  });
+  }, { localizedError: true });
   return data;
 };

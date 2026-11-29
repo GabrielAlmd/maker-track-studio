@@ -106,6 +106,9 @@ export default {
     weightLimit: "Total weight for a filament cannot exceed 1,000,000,000 g.",
   },
   production: {
+    loadError: 'Could not load production. Close and try again.',
+    saveConflict: 'Production changed or the transition is unavailable. Reopen the job to load its current state.',
+    saveError: 'Could not save production. Your changes are still here.',
     reviewPrinterEstimates: 'The planned printer changed. Review the plate times and material estimates for this printer.',
     modelMinutes: 'Estimated from saved minutes per unit and the planned quantities.',
     missingModelMaterials: 'Some selected models have no material estimates. Add the missing amounts before relying on the run estimate.',

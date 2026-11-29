@@ -108,8 +108,7 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
       toast.success(t('sales.production.saved'));
       onLinksSaved?.();
     } catch (error) {
-      const detail = error?.response?.data?.error;
-      setSaveError(error?.response?.status === 409 && typeof detail === 'string' ? detail : t('sales.production.saveError'));
+      setSaveError(t(error?.response?.status === 409 ? 'sales.production.linkConflict' : 'sales.production.saveError'));
     }
   }
 

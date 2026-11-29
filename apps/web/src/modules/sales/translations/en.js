@@ -299,6 +299,7 @@ export default {
       planMixedPlate: 'The accepted estimate covers a mixed plate. This job uses available model defaults for one model. Review the plate time and materials.',
       planPrinterUnavailable: 'The quoted printer is unavailable. Select an active printer.',
       discardPlan: 'Discard changes to this production job?',
+      linkConflict: 'Production changed or the quantities exceed available capacity. Review the plan and quantities before retrying.',
       orderStatus: 'Order production: {{status}}', refresh: 'Refresh production',
       states: { not_started: 'Not started', planned: 'Planned', in_progress: 'In progress', complete: 'Complete', cancelled: 'Cancelled' },
       title: 'Production plan', required: 'Required', planned: 'Planned', accepted: 'Accepted', allocated: 'Allocated', outstanding: 'Outstanding',

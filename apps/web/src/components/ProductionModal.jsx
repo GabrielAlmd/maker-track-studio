@@ -17,7 +17,7 @@ import { nullableNumber } from '../utils/numberValidation';
 
 const count = yup.number().integer().min(0).max(1000000000).required();
 const schema = (t, plan) => yup.object({
-  printer_id: yup.string().required('Select a printer'),
+  printer_id: yup.string().required(t('production.selectPrinter')),
   actual_printer_id: yup.string(),
   print_date: yup.string().required(),
   runs: yup.array().min(1).max(100).of(yup.object({
@@ -288,14 +288,14 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   useEffect(() => {
     if (!job) return;
     let active = true;
-    api.get(`/v2/production/jobs/${job.id}`).then(({ data }) => {
+    api.get(`/v2/production/jobs/${job.id}`, { localizedError: true }).then(({ data }) => {
       if (!active) return;
       setInitial(data.runs);
       reset({ printer_id: data.printer_id || job.printer_id || '', print_date: job.print_date.slice(0, 10), expected_revision: data.revision, runs: data.runs });
       setLoading(false);
-    }).catch(() => { if (active) { setError('Unable to load production. Close and try again.'); } });
+    }).catch(() => { if (active) { setError(t('production.loadError')); } });
     return () => { active = false; };
-  }, [job, reset]);
+  }, [job, reset, t]);
   const importFiles = async event => {
     const files = [...event.target.files];
     event.target.value = '';
@@ -344,15 +344,13 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
       setError('');
       const data = { ...body, operation_id: retry.current.operation_id };
       if (savePlan) await savePlan(data);
-      else await api.request({ method: job ? 'put' : 'post', url: job ? `/v2/production/jobs/${job.id}` : '/v2/production/jobs', data });
+      else await api.request({ method: job ? 'put' : 'post', url: job ? `/v2/production/jobs/${job.id}` : '/v2/production/jobs', data, localizedError: true });
       onSaved();
     } catch (failure) {
-      const detail = failure.response?.data?.error;
       const changed = failure.response?.status === 409;
       if (plan) setConflict(changed);
       setError(plan ? t(changed ? 'sales.production.planConflict' : 'sales.production.planSaveError')
-        : changed ? 'This production changed or the requested transition is not allowed. Reopen the job to load its current state.'
-          : (typeof detail === 'string' ? detail : '') || 'Unable to save production. Your changes are still here.');
+        : t(changed ? 'production.saveConflict' : 'production.saveError'));
     }
   };
   async function reviewCurrentDemand() {

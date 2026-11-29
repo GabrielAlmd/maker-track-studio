@@ -670,8 +670,9 @@ const scenarios = [
       await expect(page.getByRole('button', { name: 'Save production plan' })).toBeDisabled();
     },
   },
-  {
-    slug: 'sales-order-create-production', route: 'sales/formal?section=production', fullPage: true,
+  ...[false, true].map(portuguese => ({
+    slug: portuguese ? 'sales-order-production-conflict-pt' : 'sales-order-create-production',
+    locale: portuguese ? 'pt-PT' : 'en', route: 'sales/formal?section=production', fullPage: true,
     setup: async page => {
       await page.route('**/api/v2/business/orders/formal/fulfilment', route => route.fulfill({ json: {
         status: 'unfulfilled', cancelled: false, can_cancel: true, lines: [],
@@ -688,6 +689,19 @@ const scenarios = [
       } }));
     },
     prepare: async page => {
+      if (portuguese) {
+        await page.route('**/production/lines/soi1/jobs', route => route.fulfill({
+          status: 409, json: { error: 'The production plan has changed' },
+        }));
+        await page.getByRole('button', { name: 'Criar produção' }).click();
+        const editor = page.getByRole('dialog', { name: 'Criar produção' });
+        await editor.getByRole('button', { name: 'Guardar produção' }).click();
+        await expect(editor.getByRole('alert')).toContainText('A encomenda ou uma referência de produção mudou.');
+        await expect(editor.getByRole('button', { name: 'Rever quantidade por planear' })).toBeVisible();
+        await expect(page.getByText('The production plan has changed')).toHaveCount(0);
+        await expect(editor.locator('[name="runs.0.items.0.planned"]')).toHaveValue('2');
+        return;
+      }
       await page.getByRole('button', { name: 'Create production' }).click();
       const editor = page.getByRole('dialog', { name: 'Create production' });
       await expect(editor.getByText(/Modular Enclosure · 2 units to plan/)).toBeVisible();
@@ -704,7 +718,7 @@ const scenarios = [
       await editor.getByRole('heading', { name: 'Create production' }).focus();
       await editor.getByText(/Modular Enclosure · 2 units to plan/).scrollIntoViewIfNeeded();
     },
-  },
+  })),
   {
     slug: 'sales-order-completed', route: 'sales/so2?section=financials', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'DIRECT-031' })).toBeVisible();

@@ -299,6 +299,7 @@ export default {
       planMixedPlate: 'A estimativa aceite refere-se a uma placa mista. Este trabalho usa os dados disponíveis do modelo. Reveja o tempo e os materiais da placa.',
       planPrinterUnavailable: 'A impressora da estimativa está indisponível. Selecione uma impressora ativa.',
       discardPlan: 'Descartar as alterações a este trabalho de produção?',
+      linkConflict: 'A produção mudou ou as quantidades excedem a capacidade disponível. Reveja o plano e as quantidades antes de tentar novamente.',
       orderStatus: 'Produção da encomenda: {{status}}', refresh: 'Atualizar produção',
       states: { not_started: 'Por iniciar', planned: 'Planeada', in_progress: 'Em curso', complete: 'Concluída', cancelled: 'Cancelada' },
       title: 'Plano de produção', required: 'Necessárias', planned: 'Planeadas', accepted: 'Aceites', allocated: 'Atribuídas', outstanding: 'Em falta',
