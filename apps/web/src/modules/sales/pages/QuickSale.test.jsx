@@ -207,3 +207,27 @@ it('uses a manual fallback for stock and requires a new lot and estimate after a
     quantity: 2, stock_run_item_id: lot, unit_price_cents: 700, cost: undefined, estimate_token: undefined,
   }), undefined));
 });
+
+it('keeps assumptions and entered price after quantity changes and requires a new quote', async () => {
+  const user = await start();
+  await user.click(screen.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }));
+  await user.selectOptions(await screen.findByLabelText('Printer cost basis'), 'global');
+  await user.click(screen.getByText('Adjust cost assumptions', { exact: true }));
+  await user.type(screen.getByLabelText('Print minutes per unit'), '22');
+  await user.type(screen.getByLabelText('Target (%)'), '40');
+  await user.type(screen.getByLabelText('Unit price (EUR)'), '9.10');
+  const preview = await screen.findByRole('button', { name: 'Calculate estimate' });
+  await user.click(preview);
+  await screen.findByRole('button', { name: 'Apply suggested price' });
+  await user.clear(screen.getByLabelText('Quantity'));
+  await user.type(screen.getByLabelText('Quantity'), '4');
+  expect(screen.getByLabelText('Target (%)')).toHaveValue('40');
+  expect(screen.getByLabelText('Print minutes per unit')).toHaveValue(22);
+  expect(screen.getByLabelText('Unit price (EUR)')).toHaveValue('9.10');
+  expect(screen.getByRole('button', { name: 'Confirm sale' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Calculate estimate' }));
+  await screen.findByRole('button', { name: 'Apply suggested price' });
+  expect(saveRecord).toHaveBeenLastCalledWith('quick-sales/estimate', expect.objectContaining({
+    quantity: 4, cost: expect.objectContaining({ minutes_per_unit: 22, printer_basis: 'global' }),
+  }));
+});

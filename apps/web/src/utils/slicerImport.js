@@ -48,7 +48,9 @@ export async function readSlicerFiles(files) {
       results.push(...data.plates);
       continue;
     }
-    results.push({ ...parseSlicerGcode(await file.text()), source_label: file.name });
+    const label = file.name.split(/[\\/]/).at(-1).trim();
+    if (!label || /\p{Cc}/u.test(label) || new TextEncoder().encode(label).length > 1024) throw invalid();
+    results.push({ ...parseSlicerGcode(await file.text()), source_label: label });
   }
   return results;
 }

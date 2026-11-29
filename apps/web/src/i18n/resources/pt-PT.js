@@ -90,6 +90,7 @@ export default {
     help: "Introduza o total contado na prateleira e o motivo da correção.",
   },
   materialEstimates: {
+    reviewKeep: 'Manter estimativas atuais',
     loading: "A carregar o catálogo de filamentos…",
     source: "{{model}} × {{quantity}} · {{material}}",
     legacy: "{{model}} × {{quantity}} · Estimativa agregada antiga. Material e cor desconhecidos.",
@@ -105,6 +106,11 @@ export default {
     weightLimit: "O peso total por filamento não pode exceder 1 000 000 000 g.",
   },
   production: {
+    modelMinutes: 'Estimado a partir dos minutos guardados por unidade e das quantidades planeadas.',
+    missingModelMaterials: 'Alguns modelos selecionados não têm estimativas de material. Adicione as quantidades em falta antes de usar a estimativa.',
+    missingModelMinutes: 'Tempo indisponível. Selecione modelos com tempos guardados para todos os itens ou introduza a estimativa da execução.',
+    slicerMinutes: 'O tempo do slicer aplica-se a esta placa. Alterar a quantidade não altera esse tempo.',
+    keepTime: 'Reveja o tempo fixo da execução após alterar o modelo ou a quantidade planeada.',
     confirmActualPrinter: 'Confirmo que a impressora utilizada é compatível com o trabalho',
     actualPrinter: 'Impressora utilizada',
     usePlannedPrinter: 'Usar a impressora planeada',

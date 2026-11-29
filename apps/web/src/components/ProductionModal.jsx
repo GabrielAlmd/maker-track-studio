@@ -11,7 +11,7 @@ import FilamentSelect from './FilamentSelect';
 import MaterialEstimateDetails, { MaterialEstimateConflict } from './MaterialEstimateDetails';
 import { FieldError, FormError } from './ui/FormFeedback';
 import { useEstimateStock } from '../hooks/useEstimateStock';
-import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
+import { combineMappedEstimates, estimateRunMaterials, estimateRunMinutes, modelMaterialSources, savedModelMinutes, scaleModelMaterials } from '../utils/productionEstimates';
 import { formatCurrencyFromCents } from '../utils/formatters';
 import { nullableNumber } from '../utils/numberValidation';
 
@@ -22,6 +22,7 @@ const schema = t => yup.object({
   print_date: yup.string().required(),
   runs: yup.array().min(1).max(100).of(yup.object({
     status: yup.string().oneOf(['planned', 'in_progress', 'completed', 'failed', 'cancelled']).required(),
+    needs_estimate_review: yup.boolean().oneOf([false]),
     labor_hours: yup.number().min(0).max(1000000).required(),
     estimated_time_minutes: count.nullable().transform((v, raw) => raw === '' ? null : v),
     print_time_minutes: count.nullable().transform((v, raw) => raw === '' ? null : v),
@@ -52,25 +53,90 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
   const status = watch(`${base}.status`);
   const sourceLabel = watch(`${base}.source_label`);
   const materialRows = watch(`${base}.materials`) ?? [];
-  const overrides = useRef(Boolean(initial?.materials?.length || sourceLabel));
-  const [conflict, setConflict] = useState(false);
-  const canReplace = !initial?.materials?.length;
-  const updateEstimates = (replace = false) => {
+  const overrides = useRef(Boolean(initial?.materials?.length || materialRows.some(row => row.source_tool)));
+  const mappingOverrides = useRef(new Map());
+  const conflict = watch(`${base}.needs_estimate_review`);
+  const timeBasis = watch(`${base}.estimated_time_basis`);
+  const time = watch(`${base}.estimated_time_minutes`);
+  const selectedItems = watch(`${base}.items`);
+  const selectedModelIDs = selectedItems?.map(item => item.model_id);
+  const hasMissingMaterials = selectedItems?.some(item => {
+    const model = models.find(candidate => candidate.id === item.model_id);
+    return model && !model.material_requirements?.length && !(model.material_weight > 0 || model.waste_material > 0);
+  });
+  const plannedAmounts = useRef(new Map(items.fields.map((item, index) => [index, Number(item.planned)])));
+  const review = needed => setValue(`${base}.needs_estimate_review`, needed, { shouldValidate: true });
+  const updateEstimates = ({ replace = false, modelChanged = false, reviewChange = true } = {}) => {
     if (status !== 'planned') return;
-    if (overrides.current && !replace) {
-      setConflict(true);
-      return;
+    const currentItems = getValues(`${base}.items`);
+    const currentBasis = getValues(`${base}.estimated_time_basis`);
+    const existingTime = getValues(`${base}.estimated_time_minutes`);
+    const keepTime = currentBasis !== 'model' && (currentBasis || (initial && existingTime != null));
+    if (!keepTime) {
+      if (!currentBasis && initial) currentItems.forEach((item, index) => {
+        if (item.model_minutes_per_unit == null) {
+          const minutes = savedModelMinutes(models.find(model => model.id === item.model_id));
+          setValue(`${base}.items.${index}.model_minutes_per_unit`, minutes);
+        }
+      });
+      setValue(`${base}.estimated_time_basis`, 'model');
+      setValue(`${base}.estimated_time_minutes`, estimateRunMinutes(getValues(`${base}.items`)));
     }
-    materials.replace(estimateRunMaterials(getValues(`${base}.items`), models, filaments, stock));
-    overrides.current = false;
-    setConflict(false);
+    const keepMaterials = !replace && (overrides.current || modelChanged && mappingOverrides.current.size > 0);
+    let hasFixedMaterials = keepMaterials;
+    if (keepMaterials && !modelChanged) {
+      hasFixedMaterials = false;
+      getValues(`${base}.materials`).forEach((row, index) => {
+        const scaled = scaleModelMaterials(modelMaterialSources(row), currentItems);
+        if (!scaled) {
+          hasFixedMaterials = true;
+          return;
+        }
+        for (const [field, value] of Object.entries(scaled)) setValue(`${base}.materials.${index}.${field}`, value);
+      });
+    }
+    if (!keepMaterials) {
+      const existing = initial?.materials?.length ? getValues(`${base}.materials`) : [];
+      const estimates = estimateRunMaterials(currentItems, models, filaments, stock, 3, mappingOverrides.current);
+      if (existing.length) {
+        const byFilament = new Map(existing.filter(row => row.id && !row.source_tool).map(row => [row.filament_id, row.id]));
+        for (const estimate of estimates) {
+          const id = byFilament.get(estimate.filament_id);
+          if (id) estimate.id = id;
+        }
+      }
+      if (replace && initial?.materials?.length) setValue(`${base}.replace_estimated_materials`, true);
+      materials.replace(estimates);
+      overrides.current = false;
+    }
+    if (replace) review(false);
+    else if (reviewChange && (keepTime || hasFixedMaterials)) review(true);
   };
+  const selectModel = (itemIndex, modelID) => {
+    if (status !== 'planned' || (selectedModelIDs?.[itemIndex] ?? '') === (modelID ?? '')) return;
+    setValue(`${base}.items.${itemIndex}.model_minutes_per_unit`, savedModelMinutes(models.find(model => model.id === modelID)));
+    updateEstimates({ modelChanged: true });
+  };
+  function keepEstimates() {
+    getValues(`${base}.materials`).forEach((row, index) => {
+      const sources = modelMaterialSources(row);
+      if (sources?.length && !scaleModelMaterials(sources, getValues(`${base}.items`))) {
+        setValue(`${base}.materials.${index}.model_estimate_sources`, []);
+      }
+    });
+    review(false);
+  }
   const terminal = isTerminal(initial?.status);
   const statuses = terminal ? [initial.status] : initial?.status === 'in_progress' ? ['in_progress', 'completed', 'failed', 'cancelled'] : initial ? ['planned', 'in_progress', 'cancelled'] : ['planned'];
   return <fieldset className="rounded-xl border ui-border-subtle p-4 space-y-4" disabled={terminal}>
     <legend className="px-2 font-semibold">{t('production.run')} {index + 1}</legend>
     {sourceLabel && <p className="text-sm ui-text-muted">{t('slicer.imported')}: {sourceLabel}</p>}
-    <label className="block">{t('slicer.minutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" {...register(`${base}.estimated_time_minutes`)} /></label>
+    <label className="block">{t('slicer.minutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" readOnly={status !== 'planned'} {...register(`${base}.estimated_time_minutes`, {
+      onChange: () => { if (status === 'planned') setValue(`${base}.estimated_time_basis`, 'manual'); },
+    })} /></label>
+    {timeBasis === 'model' && <p className="text-sm ui-text-muted">{t(time == null ? 'production.missingModelMinutes' : 'production.modelMinutes')}</p>}
+    {timeBasis === 'slicer' && <p className="text-sm ui-text-muted">{t('production.slicerMinutes')}</p>
+    }
     <label className="block">{t('production.status')}<select className={fieldClass} {...register(`${base}.status`)}>{statuses.map(value => <option key={value} value={value}>{t(`production.${value}`)}</option>)}</select></label>
     {terminal && <p className="text-sm ui-text-muted">{t('production.terminal')}</p>}
     {initial?.cost_snapshot && <p className="text-sm ui-text-secondary">
@@ -84,13 +150,20 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
     </div>}
     {items.fields.map((item, n) => <div key={item.formKey} className="grid grid-cols-2 gap-3">
       {item.source_model && <p className="col-span-2 text-sm ui-text-muted">{t('slicer.imported')}: {item.source_model}</p>}
-      <div className="col-span-2"><FormSelect label={t('production.model')} control={control} disabled={terminal || filamentsLoading} name={`${base}.items.${n}.model_id`}
-        options={models} onSelect={() => updateEstimates()} clearLabel={t('production.uncatalogued')} /></div>
-      {['planned', 'attempted', 'accepted', 'rejected'].map(name => <label key={name} className="capitalize">{t(`production.${name}`)}<input className={fieldClass} type="number" min={name === 'planned' ? 1 : 0} max={1000000000} step="1" {...register(`${base}.items.${n}.${name}`, name === 'planned' ? { onChange: () => updateEstimates() } : undefined)} /></label>)}
+      <div className="col-span-2"><FormSelect label={t('production.model')} control={control} disabled={status !== 'planned' || filamentsLoading} name={`${base}.items.${n}.model_id`}
+        options={models} onSelect={value => selectModel(n, value)} clearLabel={t('production.uncatalogued')} /></div>
+      {['planned', 'attempted', 'accepted', 'rejected'].map(name => <label key={name} className="capitalize">{t(`production.${name}`)}<input className={fieldClass} readOnly={name === 'planned' && status !== 'planned'} type="number" min={name === 'planned' ? 1 : 0} max={1000000000} step="1" {...register(`${base}.items.${n}.${name}`, name === 'planned' ? { onChange: event => {
+        const quantity = Number(event.target.value);
+        if (Number.isSafeInteger(quantity) && quantity > 0) {
+          const previous = plannedAmounts.current.get(n);
+          plannedAmounts.current.set(n, quantity);
+          updateEstimates({ reviewChange: Boolean(previous && previous !== quantity || item.source_model) });
+        } else if (getValues(`${base}.estimated_time_basis`) === 'model') setValue(`${base}.estimated_time_minutes`, null);
+      } } : undefined)} /></label>)}
       {items.fields.length > 1 && <label>{t('production.costWeight')}<input className={fieldClass} type="number"
         min="0" max="1000000000" step="1" {...register(`${base}.items.${n}.cost_weight`)} /></label>}
     </div>)}
-    {(!initial || initial.status === 'planned') && <button type="button" className="page-action page-action-secondary" onClick={() => items.append(newItem())}>{t('production.addModel')}</button>}
+    {(!initial || initial.status === 'planned') && <button type="button" className="page-action page-action-secondary" onClick={() => { items.append(newItem()); updateEstimates(); }}>{t('production.addModel')}</button>}
     <p className="text-sm ui-text-muted">{t('production.quantities')}</p>
     {status !== 'planned' && <div className="grid grid-cols-2 gap-3">
       <label>{t('production.actualMinutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" {...register(`${base}.print_time_minutes`)} /></label>
@@ -103,22 +176,32 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
         <input type="checkbox" {...register(`${base}.equal_attempted`)} />{t('production.equalAttempted')}
       </label>}
     </div>}
+    {hasMissingMaterials && <p className="text-sm ui-text-muted">{t('production.missingModelMaterials')}</p>}
     {conflict && <MaterialEstimateConflict className="text-sm ui-text-muted"
-      onReplace={canReplace ? () => updateEstimates(true) : undefined} />}
+      message={!overrides.current && !mappingOverrides.current.size ? t('production.keepTime') : undefined}
+      onKeep={keepEstimates} onReplace={status === 'planned' && (overrides.current || mappingOverrides.current.size) ? () => updateEstimates({ replace: true }) : undefined} />}
     <FieldError className="ui-text-danger">{errors?.materials?.message}</FieldError>
     {materials.fields.map((material, n) => {
       const name = `${base}.materials.${n}`;
       const markOverride = () => { overrides.current = true; };
+      const pinWeight = () => {
+        markOverride();
+        if (status === 'planned' && modelMaterialSources(getValues(name))?.length) setValue(`${name}.model_estimate_sources`, []);
+      };
       return <div key={material.formKey} className="grid grid-cols-2 gap-3">
         {material.source_tool && <p className="col-span-2 text-sm ui-text-muted">{t('slicer.tool', { number: material.source_tool })}</p>}
         <div className="col-span-2"><FormSelect component={FilamentSelect} label={t('production.filament')}
           control={control} name={`${name}.filament_id`} filaments={filaments} retainedId={material.filament_id}
-          clearLabel={t('production.selectFilament')} required disabled={terminal} onSelect={markOverride}
+          clearLabel={t('production.selectFilament')} required disabled={terminal} onSelect={value => {
+            if (materialRows[n]?._sources && !overrides.current) {
+              for (const source of materialRows[n]._sources) mappingOverrides.current.set(source.key, value);
+            } else markOverride();
+          }}
           aria-describedby={errors?.materials?.[n]?.filament_id ? `${name}-filament-error` : undefined} /></div>
         <label>{t('production.grams')}<input className={fieldClass} type="number" min="0.001" max="1000000000" step="0.001"
-          {...register(`${name}.weight_used`, { onChange: markOverride })} /></label>
+          {...register(`${name}.weight_used`, { onChange: pinWeight })} /></label>
         <label>{t('production.waste')}<input className={fieldClass} type="number" min="0" max="1000000000" step="0.001"
-          {...register(`${name}.waste_weight_g`, { onChange: markOverride })} /></label>
+          {...register(`${name}.waste_weight_g`, { onChange: pinWeight })} /></label>
         <label>{t('production.measurement')}<select className={fieldClass} {...register(`${name}.measurement_state`, {
           onChange: event => {
             markOverride();
@@ -135,7 +218,7 @@ function RunFields({ index, control, register, watch, getValues, setValue, error
           materials.remove(n);
         }}>{t('printJobs.removeFilament')}</button>}
         <FieldError id={`${name}-filament-error`} className="col-span-2 ui-text-danger">{errors?.materials?.[n]?.filament_id?.message}</FieldError>
-        <MaterialEstimateDetails row={materialRows[n] ?? material} rows={materialRows} filaments={filaments} stock={stock} />
+        <MaterialEstimateDetails row={materialRows[n] ?? material} rows={materialRows} filaments={filaments} stock={stock} showStock={Boolean(sourceLabel || initial?.materials?.length)} />
       </div>;
     })}
     <button type="button" className="page-action page-action-secondary" onClick={() => {
@@ -182,7 +265,7 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
     try {
       const parsed = await readSlicerFiles(files);
       if (watch('runs').length + parsed.length > 100) throw new Error();
-      runs.append(parsed.map(plate => ({ ...newRun(), ...plate, items: plate.items?.map(item => ({ ...newItem(), ...item })) || [{ ...newItem(), planned: '' }] })));
+      runs.append(parsed.map(plate => ({ ...newRun(), ...plate, estimated_time_basis: plate.estimated_time_minutes == null ? undefined : 'slicer', items: plate.items?.map(item => ({ ...newItem(), ...item })) || [{ ...newItem(), planned: '' }] })));
       setImported(true);
     } catch { setImportError(t('slicer.invalid')); }
     finally { setImporting(false); }
@@ -194,20 +277,17 @@ export default function ProductionModal({ job, models = [], filaments = [], fila
       print_date: new Date(values.print_date).toISOString(),
       runs: values.runs.map((run, index) => {
         const input = { ...run };
-        delete input.source_label;
+        delete input.needs_estimate_review;
         delete input.cost_snapshot;
         delete input.actual_cost;
         return {
           ...input,
-          items: run.items.map(row => {
-            const item = { ...row, model_id: row.model_id || null };
-            delete item.source_model;
-            return item;
-          }),
+          items: run.items.map(row => ({ ...row, model_id: row.model_id || null })),
           materials: combineMappedEstimates(run.materials ?? []).map(row => {
             const material = { ...row };
-            delete material.source_tool;
+            const sources = modelMaterialSources(row);
             delete material._sources;
+            if (sources) material.model_estimate_sources = sources;
             return {
               ...material,
               estimated_weight_g: material.measurement_state === 'estimated' && !isTerminal(initial[index]?.status)

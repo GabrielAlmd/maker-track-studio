@@ -558,3 +558,43 @@ func seedKnownGlobalMachineAndWasteRates(t *testing.T, db *gorm.DB) {
 		}
 	}
 }
+
+func TestModelEstimateParityWithPartialWasteAndFineWeights(t *testing.T) {
+	router, db := setupDesktopTestRouter(t)
+	seedKnownGlobalMachineAndWasteRates(t, db)
+	if err := db.Model(&models.AppConfig{}).Where("key = ?", "filament_waste_factor").Update("value", "2").Error; err != nil {
+		t.Fatal(err)
+	}
+	legacyOrderRequest[map[string]bool](t, router, "PUT", "/features", map[string]bool{"sales_orders": true}, 200)
+	filament := models.Filament{Brand: "Synthetic", Type: "PLA", Color: "Blue", AvgPrice: 20}
+	if err := db.Create(&filament).Error; err != nil {
+		t.Fatal(err)
+	}
+	model := requestModel(t, router, "POST", "/models", gin.H{
+		"name": "Two tool slots", "print_time": 1,
+		"material_requirements": []gin.H{
+			{"material_type": "PLA", "color": "Blue", "part_weight_g": 1.2344, "waste_weight_g": 5, "source_tool": 1},
+			{"material_type": "PLA", "color": "Blue", "part_weight_g": 10, "source_tool": 3},
+		},
+	}, 201)
+	command := budgetCommand()
+	waste := 5.0
+	const quantity = 100_000
+	command.Items = []budget.ItemInput{{ModelID: &model.ID, Quantity: quantity, Assumptions: budget.Assumptions{
+		PrinterBasis: "global", PrintTimeMinutes: 1, Materials: []budget.MaterialInput{{FilamentID: filament.ID, WeightG: 16.2344, WasteG: &waste}},
+	}}}
+	saved := businessRequest[budget.Record](t, router, "POST", businessBudgets, command, 201)
+	quote := businessRequest[budget.QuickSaleEstimateResult](t, router, "POST", quickSales+"/estimate", budget.QuickSaleEstimateRequest{
+		ModelID: model.ID, Quantity: quantity, Cost: budget.QuickSaleEstimateInput{
+			Source: "model", PrinterBasis: "global", MinutesPerUnit: 1,
+			FilamentMapping: map[uuid.UUID]uuid.UUID{
+				model.MaterialRequirements[0].ID: filament.ID, model.MaterialRequirements[1].ID: filament.ID,
+			},
+		},
+	}, 200)
+	// (11.2344g × 2 + 5g) × 100,000 × €20/1,000g = €54,937.60.
+	const expectedLineCents = 5_493_760
+	if saved.EstimatedCostCents != expectedLineCents || quote.TotalCostCents != expectedLineCents {
+		t.Fatalf("budget %d quick sale %d, want %d cents", saved.EstimatedCostCents, quote.TotalCostCents, expectedLineCents)
+	}
+}

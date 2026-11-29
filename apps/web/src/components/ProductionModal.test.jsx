@@ -9,8 +9,8 @@ const printers = [{ id: 'printer-1', name: 'Workshop', is_default: true }];
 
 const material = { id: 'r1', material_type: 'PLA', color: 'Black', part_weight_g: 5 };
 const models = [
-  { id: 'm1', name: 'Bracket', material_requirements: [material] },
-  { id: 'm2', name: 'Cover', material_requirements: [{ ...material, part_weight_g: 2 }] },
+  { id: 'm1', name: 'Bracket', print_time: 18, material_requirements: [material] },
+  { id: 'm2', name: 'Cover', print_time: 11, material_requirements: [{ ...material, part_weight_g: 2 }] },
   { id: 'm3', name: 'Spacer', material_requirements: [{ ...material, color: 'Orange' }] },
 ];
 
@@ -41,6 +41,7 @@ it('aggregates mixed models per plate and submits estimates through the producti
   await user.click(first.getByRole('button', { name: 'Add model' }));
   await chooseModel(user, first, 'Cover', 1);
   expect(first.getByLabelText('Total grams')).toHaveValue(17);
+  expect(first.getByLabelText('Estimated time (minutes)')).toHaveValue(65);
   expect(first.getByText('Bracket × 3 · PLA / Black')).toBeVisible();
   expect(first.getByText('Cover × 1 · PLA / Black')).toBeVisible();
 
@@ -55,9 +56,10 @@ it('aggregates mixed models per plate and submits estimates through the producti
   await user.click(screen.getByRole('button', { name: 'Save production' }));
   await waitFor(() => expect(api.request).toHaveBeenCalled());
   const { runs } = api.request.mock.calls[0][0].data;
-  expect(runs.map(run => run.materials)).toEqual([17, 5].map(weight => [{
+  expect(runs.map(run => run.estimated_time_minutes)).toEqual([65, null]);
+  expect(runs.map(run => run.materials)).toEqual([17, 5].map(weight => [expect.objectContaining({
     filament_id: 'f1', weight_used: weight, estimated_weight_g: weight, waste_weight_g: null, measurement_state: 'estimated',
-  }]));
+  })]));
 });
 
 it('keeps imported plate grams and duration when selecting a model and changing the quantity', async () => {
@@ -152,8 +154,9 @@ it('appends imported estimates, preserves manual runs and requires review before
   expect(imported.estimated_time_minutes).toBe(2);
   expect(imported.print_time_minutes).toBeNull();
   expect(imported.materials[0]).toMatchObject({ weight_used: 15, estimated_weight_g: 15, measurement_state: 'estimated', waste_weight_g: null });
-  expect(imported.source_label).toBeUndefined();
-  expect(imported.materials[0].source_tool).toBeUndefined();
+  expect(imported.source_label).toBe('plate.gcode');
+  expect(imported.estimated_time_basis).toBe('slicer');
+  expect(imported.materials[0].source_tool).toBe(1);
 });
 
 it('leaves the form unchanged when any imported plate is malformed', async () => {
@@ -162,4 +165,62 @@ it('leaves the form unchanged when any imported plate is malformed', async () =>
   await screen.findByRole('alert');
   expect(screen.getAllByLabelText('planned')).toHaveLength(1);
   expect(api.request).not.toHaveBeenCalled();
+});
+
+it('scales reopened model assumptions with captured inputs and preserves row IDs and zero waste', async () => {
+  api.get.mockImplementation(async path => ({ data: path.startsWith('/v2/production/jobs/') ? {
+    revision: 3, printer_id: 'printer-1', runs: [{
+      id: 'run-1', status: 'planned', labor_hours: 0, estimated_time_minutes: 26, estimated_time_basis: 'model', print_time_minutes: null,
+      items: [{ id: 'item-1', model_id: 'm1', model_minutes_per_unit: 13, planned: 2, attempted: 0, accepted: 0, rejected: 0 }],
+      materials: [{
+        id: 'material-1', filament_id: 'f1', weight_used: 14, waste_weight_g: 0, measurement_state: 'estimated',
+        model_estimate_sources: [{ model_id: 'm1', requirement_id: 'r1', grams_per_unit: 7, waste_per_unit: 0 }],
+      }],
+    }],
+  } : [] }));
+  render(<ProductionModal job={{ id: 'job-1', printer_id: 'printer-1', print_date: '2026-09-18' }}
+    printers={printers} models={models} filaments={[{ id: 'f1', type: 'PLA', color: 'Black' }]}
+    onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('planned'), { target: { value: '4' } });
+  expect(screen.getByLabelText('Estimated time (minutes)')).toHaveValue(52);
+  expect(screen.getByLabelText('Total grams')).toHaveValue(28);
+  fireEvent.click(screen.getByRole('button', { name: 'Save production' }));
+  await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+  expect(api.request.mock.calls[0][0].data.runs[0]).toMatchObject({
+    estimated_time_minutes: 52, print_time_minutes: null,
+    items: [{ id: 'item-1', model_id: 'm1', model_minutes_per_unit: 13, planned: 4 }],
+    materials: [{ id: 'material-1', filament_id: 'f1', weight_used: 28, waste_weight_g: 0 }],
+  });
+});
+
+it('holds a manual material amount while scaling the other model-derived row', async () => {
+  const user = userEvent.setup();
+  render(<ProductionModal models={[{ id: 'mixed', name: 'Mixed', print_time: 24, material_requirements: [
+    { id: 'pla', material_type: 'PLA', color: 'Black', part_weight_g: 5 },
+    { id: 'petg', material_type: 'PETG', color: 'Red', part_weight_g: 7, waste_weight_g: 1 },
+  ] }]} filaments={[
+    { id: 'f1', type: 'PLA', color: 'Black' },
+    { id: 'f2', type: 'PETG', color: 'Red' },
+  ]} printers={printers} onClose={vi.fn()} onSaved={vi.fn()} />);
+  const run = within(screen.getByRole('group', { name: 'Run 1' }));
+  await chooseModel(user, run, 'Mixed');
+  fireEvent.change(run.getAllByLabelText('Total grams')[0], { target: { value: '6' } });
+  fireEvent.change(run.getByLabelText('planned'), { target: { value: '3' } });
+  expect(run.getAllByLabelText('Total grams').map(input => input.value)).toEqual(['6', '24']);
+  expect(run.getByLabelText('Estimated time (minutes)')).toHaveValue(72);
+  expect(run.getByRole('button', { name: 'Keep current estimates' })).toBeVisible();
+});
+
+it('requires a new review when an uncatalogued G-code plate quantity is edited again', async () => {
+  render(<ProductionModal printers={printers} onClose={vi.fn()} onSaved={vi.fn()} />);
+  const text = '; estimated printing time (normal mode) = 41m';
+  fireEvent.change(screen.getByLabelText('Import slicer estimates'), {
+    target: { files: [{ name: 'plate.gcode', size: text.length, text: async () => text }] },
+  });
+  const run = within(await screen.findByRole('group', { name: 'Run 2' }));
+  fireEvent.change(run.getByLabelText('planned'), { target: { value: '2' } });
+  expect(run.queryByRole('button', { name: 'Keep current estimates' })).toBeNull();
+  fireEvent.change(run.getByLabelText('planned'), { target: { value: '5' } });
+  expect(run.getByRole('button', { name: 'Keep current estimates' })).toBeVisible();
+  expect(run.getByLabelText('Estimated time (minutes)')).toHaveValue(41);
 });

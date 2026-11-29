@@ -30,7 +30,7 @@ The catalogue covers:
 - the Dashboard and Print Jobs list at 390px width, plus the narrow Add Print Job dialog;
 - the Portuguese (Portugal) new Order workflow, including the optional Sales Channel state;
 - the narrow Portuguese (Portugal) Purchase form with keyboard filament selection and a focused price validation error;
-- Quick Sale model-based markup with an explicitly selected filament color;
+- Budget model defaults and a confirmed default printer, Production model and slicer estimates, and Quick Sale model-based markup that retains a chosen filament across quantity changes;
 - Quick Sale stock dispatch with a manual cost, margin suggestion and applied unit price;
 - a confirmed proposal order with accepted terms, a customer PO and discounted revenue;
 - backup file selection;

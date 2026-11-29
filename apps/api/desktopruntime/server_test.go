@@ -133,8 +133,10 @@ func TestProductionEstimateUpgradeIsAdditiveAndRepeatable(t *testing.T) {
 	if err = db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Migrator().DropColumn(&models.PrintRun{}, "estimated_time_minutes"); err != nil {
-		t.Fatal(err)
+	for _, column := range []string{"estimated_time_minutes", "estimated_time_basis", "source_label"} {
+		if err = db.Migrator().DropColumn(&models.PrintRun{}, column); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i := 0; i < 2; i++ {
 		conn, e := db.DB()
@@ -152,13 +154,16 @@ func TestProductionEstimateUpgradeIsAdditiveAndRepeatable(t *testing.T) {
 		if err = db.First(&stored, "id = ?", run.ID).Error; err != nil {
 			t.Fatal(err)
 		}
-		if i == 0 && stored.EstimatedTimeMinutes != nil {
-			t.Fatal("upgrade fabricated estimate")
+		if i == 0 && (stored.EstimatedTimeMinutes != nil || stored.EstimatedTimeBasis != "" || stored.SourceLabel != "") {
+			t.Fatal("upgrade fabricated estimate provenance")
 		}
-		if i == 1 && (stored.EstimatedTimeMinutes == nil || *stored.EstimatedTimeMinutes != 17) {
-			t.Fatal("repeated startup lost estimate")
+		if i == 1 && (stored.EstimatedTimeMinutes == nil || *stored.EstimatedTimeMinutes != 17 ||
+			stored.EstimatedTimeBasis != "slicer" || stored.SourceLabel != "synthetic-plate.gcode") {
+			t.Fatal("repeated startup lost estimate provenance")
 		}
-		if err = db.Model(&stored).Update("estimated_time_minutes", 17).Error; err != nil {
+		if err = db.Model(&stored).Updates(map[string]any{
+			"estimated_time_minutes": 17, "estimated_time_basis": "slicer", "source_label": "synthetic-plate.gcode",
+		}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

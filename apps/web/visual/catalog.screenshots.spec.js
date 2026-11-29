@@ -246,6 +246,7 @@ const scenarios = [
     await firstPlate.getByLabel('planned', { exact: true }).fill('2');
     await expect(firstPlate.getByText('Imported tool 3 — map to a filament')).toBeVisible();
     await expect(firstPlate.getByRole('status')).toContainText('Material rows were kept.');
+    await expect(firstPlate.getByText('Slicer time applies to this plate. Quantity changes do not resize it.')).toBeVisible();
   } },
   { slug: 'print-jobs-plan', route: 'print-jobs', prepare: async (page) => {
     await ready.printJobs(page);
@@ -256,6 +257,7 @@ const scenarios = [
     await model.fill('Modular Enclosure');
     await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
     await expect(dialog.getByText('Modular Enclosure × 1 · PETG / Ocean Blue')).toBeVisible();
+    await expect(dialog.getByLabel('Estimated time (minutes)')).toHaveValue('245');
     const filament = dialog.getByRole('combobox', { name: 'Filament', exact: true }).nth(1);
     await expect(filament).toHaveValue('Bambu Lab PETG — Ocean Blue');
     await filament.fill('Ocean Blue');
@@ -447,6 +449,21 @@ const scenarios = [
     },
   },
   {
+    slug: 'business-budget-model-defaults', route: 'business/budgets/new', fullPage: true,
+    prepare: async page => {
+      await page.getByLabel('Title', { exact: true }).fill('Workshop enclosure estimate');
+      await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
+      await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('3');
+      await expect(page.getByLabel('Print minutes per unit')).toHaveValue('245');
+      await expect(page.getByLabel('Grams per unit').first()).toHaveValue('74.6');
+      await expect(page.getByLabel('Grams per unit').last()).toHaveValue('16');
+      await page.getByLabel('Printer cost basis').selectOption('machine');
+      await page.getByRole('button', { name: 'Use default printer · A1 – Workshop' }).click();
+      await expect(page.getByRole('combobox', { name: 'Printer profile' })).toHaveValue('A1 – Workshop');
+    },
+  },
+  {
     slug: 'business-quick-sale-model-pricing', route: 'business/orders/quick-sale', fullPage: true,
     prepare: async (page) => {
       await page.route('**/api/models/m1', route => route.fulfill({ json: models[0] }));
@@ -489,6 +506,13 @@ const scenarios = [
       await calculate.click();
       await page.getByRole('button', { name: 'Apply suggested price' }).click();
       await expect(page.getByText('Sale total €12.36', { exact: true })).toBeVisible();
+      await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
+      await page.getByLabel('Quantity').fill('4');
+      await expect(page.getByLabel('Target (%)')).toHaveValue('40');
+      await expect(page.getByRole('combobox', { name: 'Filament for PETG — Ocean Blue' })).toHaveValue(/Midnight Blue/);
+      await expect(page.getByRole('button', { name: 'Confirm sale' })).toBeDisabled();
+      await page.getByLabel('Quantity').fill('3');
+      await calculate.click();
       await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
       await expect(page.getByText('Error: Error 409')).toHaveCount(0);
     },

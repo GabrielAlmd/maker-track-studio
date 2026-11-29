@@ -90,6 +90,7 @@ export default {
     help: "Enter the total counted on the shelf and the reason for the correction.",
   },
   materialEstimates: {
+    reviewKeep: 'Keep current estimates',
     loading: "Loading filament catalogue…",
     source: "{{model}} × {{quantity}} · {{material}}",
     legacy: "{{model}} × {{quantity}} · Legacy aggregate estimate. Material and color are unknown.",
@@ -105,6 +106,11 @@ export default {
     weightLimit: "Total weight for a filament cannot exceed 1,000,000,000 g.",
   },
   production: {
+    modelMinutes: 'Estimated from saved minutes per unit and the planned quantities.',
+    missingModelMaterials: 'Some selected models have no material estimates. Add the missing amounts before relying on the run estimate.',
+    missingModelMinutes: 'Run time is unavailable. Select models with saved times for all items or enter the run estimate.',
+    slicerMinutes: 'Slicer time applies to this plate. Quantity changes do not resize it.',
+    keepTime: 'Review the fixed run time after changing the model or planned quantity.',
     confirmActualPrinter: 'I confirm the actual printer can run the selected work',
     actualPrinter: 'Actual printer',
     usePlannedPrinter: 'Use planned printer',
