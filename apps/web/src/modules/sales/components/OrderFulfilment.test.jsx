@@ -29,7 +29,7 @@ it('ships against the selected hold and reuses the operation ID after an uncerta
   expect(saveRecord.mock.calls[1]).toEqual(saveRecord.mock.calls[0]);
 });
 
-it('keeps a drafted fulfilment event tied to its lot when allocations refresh', async () => {
+it('keeps a drafted fulfilment event tied to its lot after refresh failure and retry', async () => {
   vi.clearAllMocks();
   const first = {
     allocation_id: 'allocation-a', name: 'First lot', run_item_id: 'run-a', revision: 4,
@@ -37,16 +37,19 @@ it('keeps a drafted fulfilment event tied to its lot when allocations refresh', 
   };
   const second = { ...first, allocation_id: 'allocation-b', name: 'Second lot', run_item_id: 'run-b' };
   const loaded = { status: 'unfulfilled', can_cancel: true, lines: [first, second] };
-  getRecord.mockResolvedValueOnce(loaded).mockResolvedValue({ ...loaded, lines: [second] });
+  getRecord.mockResolvedValueOnce(loaded).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ ...loaded, lines: [second] });
   saveRecord.mockResolvedValue({ sequence: 5 });
   const { rerender } = render(<OrderFulfilment id="order" allocationRevision={1} />);
   const user = userEvent.setup();
   expect(await screen.findByRole('combobox')).toHaveValue('Reserve · First lot · allocati (2)');
   await user.type(screen.getByLabelText('Reason or shipment reference'), 'Order 101');
   rerender(<OrderFulfilment id="order" allocationRevision={2} />);
+  const submit = screen.getByRole('button', { name: 'Record event' });
+  expect(submit).toBeDisabled();
+  await user.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText(/selected action is no longer available/)).toBeVisible();
   expect(screen.getByLabelText('Reason or shipment reference')).toHaveValue('Order 101');
-  const submit = screen.getByRole('button', { name: 'Record event' });
   expect(submit).toBeDisabled();
   await user.click(submit);
   expect(saveRecord).not.toHaveBeenCalled();

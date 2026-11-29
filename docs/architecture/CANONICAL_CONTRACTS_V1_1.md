@@ -396,6 +396,8 @@ uses a matching per-piece quote when available. Reassignment with other
 estimate bases keeps the entered values and requires the operator to review
 them. A fulfilment draft keeps its selected action on allocation refresh. If
 the action becomes unavailable, the operator chooses a new action explicitly.
+A failed refresh keeps the draft available and pauses stock writes until retry
+loads current allocations.
 
 Quick Sale retains compatible cost assumptions and the selling price when
 quantity or stock lot changes. A stale estimate requires fresh calculation.

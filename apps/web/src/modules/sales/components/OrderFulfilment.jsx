@@ -29,7 +29,7 @@ function actionsFor(doc) {
 
 const actionKey = action => action.kind + ':' + action.reference;
 
-function FulfilmentForm({ path, doc, refresh, onCancelled }) {
+function FulfilmentForm({ path, doc, refresh, onCancelled, locked }) {
   const { t } = useTranslation();
   const command = useBusinessCommand();
   const actions = actionsFor(doc);
@@ -43,7 +43,7 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
   });
 
   async function save(values) {
-    if (!selected) return;
+    if (locked || !selected) return;
     const result = await command.run(path, {
       ...values, allocation_id: selected.line.allocation_id, reference: selected.reference,
       expected_revision: selected.line.revision, kind: selected.kind,
@@ -52,7 +52,7 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
   }
 
   async function cancel() {
-    if (window.confirm(t('shipping.confirmCancel')) &&
+    if (!locked && window.confirm(t('shipping.confirmCancel')) &&
       await command.run(path.replace('/fulfilment', '/cancel-remainder'), {}, 'put')) onCancelled();
   }
 
@@ -72,13 +72,13 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
         getLabel={action => `${t(`shipping.${action.kind}`)} · ${action.line.name} · ${action.reference.slice(0, 8)} (${action.max})`} /></div>
       <label>{t('shipping.units')}<input type="number" className="block w-24" min="1" max={selected?.max} step="1" required {...register('units')} /></label>
       <label>{t('shipping.reason')}<input className="block" required maxLength={512} {...register('reason')} /></label>
-      <button className="page-action" disabled={command.busy || !selected}>{t('shipping.record')}</button>
+      <button className="page-action" disabled={locked || command.busy || !selected}>{t('shipping.record')}</button>
       {key && !selected && <p role="alert" className="w-full text-sm ui-text-secondary">{t('shipping.actionUnavailable')}</p>}
       {Object.keys(errors).length > 0 && <p role="alert">{t('business.invalid')}</p>}
     </form> : <p className="mt-3 text-sm ui-text-muted">{t('shipping.noActions')}</p>}
     <div className="mt-4 flex flex-wrap gap-2">
-      <button type="button" className="page-action page-action-secondary" disabled={command.busy} onClick={refresh}>{t('shipping.refresh')}</button>
-      {doc.can_cancel && <button type="button" className="page-action page-action-secondary ui-text-danger" disabled={command.busy} onClick={cancel}>{t('shipping.cancel')}</button>}
+      <button type="button" className="page-action page-action-secondary" disabled={locked || command.busy} onClick={refresh}>{t('shipping.refresh')}</button>
+      {doc.can_cancel && <button type="button" className="page-action page-action-secondary ui-text-danger" disabled={locked || command.busy} onClick={cancel}>{t('shipping.cancel')}</button>}
     </div>
     {command.error && <p role="alert" className="page-form-error">{command.error}</p>}
   </>;
@@ -87,19 +87,30 @@ function FulfilmentForm({ path, doc, refresh, onCancelled }) {
 export default function OrderFulfilment({ id, allocationRevision, onCancelled }) {
   const { t } = useTranslation();
   const path = `orders/${id}/fulfilment`;
-  const [doc, setDoc] = useState(null);
-  const [error, setError] = useState(false);
+  const [view, setView] = useState(null);
   const [request, setRequest] = useState(0);
-  function refresh() { setDoc(null); setError(false); setRequest((n) => n + 1); }
+  const key = JSON.stringify([path, request, allocationRevision]);
+  const pending = view?.key !== key;
+  const failed = !pending && view.failed;
+  const doc = view?.path === path ? view.doc : null;
+  function retry() { setRequest(previous => previous + 1); }
+  function refresh() { setView(null); retry(); }
+
   useEffect(() => {
     let current = true;
-    getRecord(path).then((result) => { if (current) setDoc(result); })
-      .catch(() => { if (current) setError(true); });
+    getRecord(path)
+      .then((doc) => { if (current) setView({ key, path, doc, failed: false }); })
+      .catch(() => {
+        if (current) setView(previous => ({
+          key, path, doc: previous?.path === path ? previous.doc : null, failed: true,
+        }));
+      });
     return () => { current = false; };
-  }, [path, request, allocationRevision]);
+  }, [path, key]);
   return <section className="page-panel p-5 sm:p-6">
     <h2 className="text-lg font-semibold">{t('shipping.title')}</h2>
-    {error ? <InlineError title={t('shipping.loadError')} onRetry={refresh} />
-      : doc ? <FulfilmentForm path={path} doc={doc} refresh={refresh} onCancelled={onCancelled} /> : <LoadingState />}
+    {failed && <InlineError title={t('shipping.loadError')} onRetry={retry} />}
+    {doc ? <FulfilmentForm path={path} doc={doc} refresh={refresh} onCancelled={onCancelled} locked={pending || failed} />
+      : !failed && <LoadingState />}
   </section>;
 }
