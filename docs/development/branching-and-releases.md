@@ -27,7 +27,7 @@ flowchart LR
    changes, compatibility impact and validation. Fetch `main`, verify the
    resulting squash commit and its checks, and create an annotated
    `vMAJOR.MINOR.PATCH` tag on that commit;
-   prerelease suffixes are supported. Push the tag only after authorization.
+   push the tag only after authorization.
 4. Monitor Desktop CI and Release. It builds artifacts from the tagged commit,
    scans and publishes the same self-hosted image archives, then publishes the
    GitHub release. Verify checksums, Windows installer and archive, Linux archive,
@@ -55,6 +55,12 @@ Retain prior artifacts and backups for rollback; follow SELF_HOSTED for data
 rollback. Restrict tag creation and deletion to trusted maintainers: tag-based
 workflows execute the workflow definition in the tagged commit, so ancestry
 checks alone cannot prevent a malicious tagger from altering that workflow.
+
+## Desktop previews
+
+A maintainer may authorize a protected annotated `vMAJOR.MINOR.PATCH-rc.N`, `-beta.N` or `-alpha.N` tag on a validated commit already on `develop`. Stable tags require `main` ancestry. The tag core must match the configured Wails version. The gate resolves the tag to its commit, verifies the checkout and actual ancestry, and requires a protected ref in the official repository before signing. All applicable tagged quality, native desktop, browser and Self-Hosted validation must pass.
+
+The workflow verifies exact uploaded asset sizes and digests while the release is a draft. It publishes previews with the prerelease flag and latest disabled. Only stable tags publish container images and release image evidence. A failed draft upload requires maintainer inspection before retry. Protect tag creation, update and deletion for `v*`, restrict bypass to release maintainers and enable immutable releases before authorizing publication. Review these settings directly since an in-tag workflow cannot protect itself against a malicious tag creator.
 
 ## Urgent fixes
 

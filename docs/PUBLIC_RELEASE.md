@@ -1,20 +1,8 @@
 # Release qualification
 
-Maker Track Studio is open source under the MIT License. The published
-first release is `v1.0.0`. The next patch, `v1.0.1`, covers the Windows/Linux Desktop application and
-the optional LAN-only Self-Hosted distribution.
+Maker Track Studio is open source under the MIT License. The published v1.0.1 patch covers Windows/Linux Desktop and the optional LAN-only Self-Hosted distribution. The historical [v1.0.1 readiness record](RELEASE_READINESS_1.0.1.md) and [release notes](RELEASE_NOTES_1.0.1.md) describe that patch.
 
-## Release status
-
-The v1.0.1 patch is not published yet. Its version tag, installers,
-archives and container images must not be treated as available until they are
-published by the project's official GitHub Releases and GHCR locations. A
-successful source build or CI run alone does not qualify a release.
-
-Track evidence in the [v1.0.1 readiness record](RELEASE_READINESS_1.0.1.md).
-See the [draft release notes](RELEASE_NOTES_1.0.1.md) for the patch scope.
-
-Before publishing `v1.0.1`, maintainers must record evidence for these gates:
+For each candidate, maintainers must record evidence for these gates:
 
 - Windows and Linux Desktop packaging and smoke tests on clean systems.
 - Native Linux AMD64 and ARM64 Self-Hosted image, browser and runtime checks.
@@ -84,3 +72,8 @@ for trusted LANs behind its authenticated HTTPS reverse proxy. Public Internet
 hosting, router port forwarding, automatic cloud synchronization and multiple
 servers sharing one SQLite database are unsupported. See [LAN security](LAN_SECURITY.md)
 and [SQLite recovery](SQLITE_RECOVERY.md) before deploying or upgrading.
+
+
+## Updater qualification
+
+Use the [desktop update contract](architecture/DESKTOP_UPDATES.md) and [distribution guide](../apps/desktop/README-DISTRIBUTION.md). Exercise the published v1.0.1 installer and archive against the candidate packages. Verify language, original IDs, historical terms, clean exit, restart, backup and recovery in a separate workspace. Record Windows security prompt, cancellation and locked-directory behavior on a supported system. Require effective tag governance, the documented protected branch checks and final candidate approval. The manual installation policy applies even if CI optionally signs Windows assets.
