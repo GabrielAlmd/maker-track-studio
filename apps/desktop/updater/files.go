@@ -18,22 +18,31 @@ type storage struct {
 }
 
 func openStorage(dir string) (*storage, error) {
-	if !filepath.IsAbs(dir) {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, errors.New("storage")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
+	// Inspect components directly: Windows may spell a real directory with
+	// different case or an 8.3 alias when resolving it.
+	for path := filepath.Clean(dir); ; path = filepath.Dir(path) {
+		info, err := os.Lstat(path)
+		if err == nil && !info.IsDir() {
+			return nil, errors.New("unsafe update directory")
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		if filepath.Dir(path) == path {
+			break
+		}
 	}
-	resolved, err := filepath.EvalSymlinks(dir)
-	if err != nil || resolved != dir {
-		return nil, errors.New("storage")
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
 		return nil, err
 	}
 	if err := secureDirectory(dir); err != nil {
-		root.Close()
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		return nil, err
 	}
 	// Keep the lock inode across restarts. Two workspaces may share one user profile.

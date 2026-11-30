@@ -2,8 +2,10 @@ package updater
 
 import (
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func freeSpace(dir string, size int64) error {
@@ -25,6 +27,26 @@ func secureDirectory(dir string) error {
 	if err != nil {
 		return err
 	}
+	// Elevated Windows tokens may default new objects' owner to the
+	// Administrators group. Assign the actual user and private inheritable
+	// DACL at creation, before staging any settings or downloads.
+	sid := user.User.Sid.String()
+	acl, err := windows.SecurityDescriptorFromString("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")")
+	if err != nil {
+		return err
+	}
+	name, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	attrs := windows.SecurityAttributes{SecurityDescriptor: acl}
+	attrs.Length = uint32(unsafe.Sizeof(attrs))
+	if err = windows.CreateDirectory(name, &attrs); err == nil {
+		return nil
+	}
+	if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		return err
+	}
 	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
 		return err
@@ -32,10 +54,6 @@ func secureDirectory(dir string) error {
 	owner, _, err := sd.Owner()
 	if err != nil || !owner.Equals(user.User.Sid) {
 		return errors.New("storage")
-	}
-	acl, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;" + user.User.Sid.String() + ")")
-	if err != nil {
-		return err
 	}
 	dacl, _, err := acl.DACL()
 	if err != nil {

@@ -17,11 +17,14 @@ func freeSpace(dir string, size int64) error {
 	return nil
 }
 func secureDirectory(dir string) error {
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
 	st, err := os.Lstat(dir)
 	if err != nil {
 		return err
 	}
-	if st.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || st.Mode().Perm()&0077 != 0 {
+	if !st.IsDir() || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || st.Mode().Perm()&0077 != 0 {
 		return errors.New("storage")
 	}
 	return nil
