@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -321,7 +322,8 @@ func TestRuntimeCrossModuleCostAndStockConservation(t *testing.T) {
 		if repeated := businessRequest[budget.OrderRevision](t, router, "POST", businessOrders, confirmation, 201); !reflect.DeepEqual(order, repeated) {
 			t.Fatalf("confirmation replay: %+v", repeated)
 		}
-		frozenProposal := businessRequest[budget.Proposal](t, router, "GET", proposalPath+"?revision=2", nil, 200)
+		proposalRevision := proposalPath + "?revision=" + strconv.FormatInt(issued.Revision, 10)
+		frozenProposal := businessRequest[budget.Proposal](t, router, "GET", proposalRevision, nil, 200)
 		if !reflect.DeepEqual(issued, frozenProposal) {
 			t.Fatalf("original issued proposal changed: %+v", frozenProposal)
 		}
@@ -445,13 +447,16 @@ func recordRegressionRun(t *testing.T, router http.Handler, planned, actual uuid
 		Runs:      []core.ProductionRunInput{{Status: "planned", Items: items}},
 	}
 	job := legacyOrderRequest[core.ProductionResponse](t, router, "POST", productionJobs, input, 201)
+	if len(job.Runs) != 1 || len(job.Runs[0].Items) != len(outcomes) {
+		t.Fatalf("planned run or items missing: %+v", job)
+	}
 	path := productionJobs + "/" + job.ID.String()
 	run := &input.Runs[0]
 	run.ID, run.Items, run.Status = &job.Runs[0].ID, job.Runs[0].Items, "in_progress"
 	input.OperationID, input.ExpectedRevision, input.ActualPrinterID = uuid.New(), job.Revision, &actual
 	started := legacyOrderRequest[core.ProductionResponse](t, router, "PUT", path, input, 200)
-	if started.Runs[0].ActualCost != nil || started.Runs[0].Cost == nil || started.Runs[0].Cost.PrinterID != actual {
-		t.Fatalf("in-progress cost: %+v", started.Runs[0])
+	if len(started.Runs) != 1 || started.Runs[0].ActualCost != nil || started.Runs[0].Cost == nil || started.Runs[0].Cost.PrinterID != actual {
+		t.Fatalf("in-progress cost: %+v", started)
 	}
 	if afterStart != nil {
 		afterStart()
@@ -467,6 +472,9 @@ func recordRegressionRun(t *testing.T, router http.Handler, planned, actual uuid
 		}
 	}
 	complete := legacyOrderRequest[core.ProductionResponse](t, router, "PUT", path, input, 200)
+	if len(complete.Runs) != 1 || len(complete.Runs[0].Items) != len(outcomes) {
+		t.Fatalf("completed run or items missing: %+v", complete)
+	}
 	if repeated := legacyOrderRequest[core.ProductionResponse](t, router, "PUT", path, input, 200); !reflect.DeepEqual(complete, repeated) {
 		t.Fatalf("production replay: %+v", repeated)
 	}
