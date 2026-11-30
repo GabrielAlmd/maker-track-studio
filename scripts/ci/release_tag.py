@@ -20,6 +20,8 @@ def validate(tag, sha, protected, repository):
     branch = "develop" if match[4] else "main"
     def commit(ref):
         return subprocess.check_output(["git", "rev-parse", "--verify", ref + "^{commit}"], text=True).strip()
+    if subprocess.check_output(["git", "cat-file", "-t", "refs/tags/" + tag], text=True).strip() != "tag":
+        raise ValueError("annotated release tag required")
     if not re.fullmatch("[a-f0-9]{40}", sha) or commit("refs/tags/" + tag) != commit(sha) or commit(sha) != commit("HEAD"):
         raise ValueError("tag, event and checkout differ")
     subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + branch], check=True)

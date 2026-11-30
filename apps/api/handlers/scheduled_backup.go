@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var managedBackupName = regexp.MustCompile(`^maker-track-backup-[0-9]{8}T[0-9]{6}\.[0-9]{9}Z-[0-9]+\.zip$`)
@@ -124,7 +125,7 @@ func VerifyUpgradeBackup(ctx context.Context, path string, installed *modules.Re
 		return err
 	}
 	defer os.Remove(file)
-	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		return err
 	}

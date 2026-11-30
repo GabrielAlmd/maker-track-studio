@@ -46,20 +46,19 @@ type record struct {
 	Target, Backup                  string
 }
 type Manager struct {
-	workspace string
-	mu        sync.Mutex
-	store     *storage
-	github    *github
-	ctx       context.Context
-	stop      context.CancelFunc
-	cancel    context.CancelFunc
-	workers   sync.WaitGroup
-	stale     bool
-	saved     record
-	state     Status
-	current   *Candidate
-	sum       string
-	closed    bool
+	mu      sync.Mutex
+	store   *storage
+	github  *github
+	ctx     context.Context
+	stop    context.CancelFunc
+	cancel  context.CancelFunc
+	workers sync.WaitGroup
+	stale   bool
+	saved   record
+	state   Status
+	current *Candidate
+	sum     string
+	closed  bool
 }
 
 func Open(parent context.Context, dir, installed, workspace, dist string) (*Manager, error) {
@@ -68,7 +67,7 @@ func Open(parent context.Context, dir, installed, workspace, dist string) (*Mana
 		return nil, errors.New("storage")
 	}
 	ctx, stop := context.WithCancel(parent)
-	m := &Manager{workspace: workspace, store: s, github: newGithub(), ctx: ctx, stop: stop, saved: record{Preferences: Preferences{"stable", "notify", "daily"}}, state: Status{Installed: installed, Distribution: dist, Phase: "idle"}}
+	m := &Manager{store: s, github: newGithub(), ctx: ctx, stop: stop, saved: record{Preferences: Preferences{"stable", "notify", "daily"}}, state: Status{Installed: installed, Distribution: dist, Phase: "idle"}}
 	fail := func() (*Manager, error) { s.close(); stop(); return nil, errors.New("storage") }
 	info, err := s.root.Lstat("settings.json")
 	if err == nil {
@@ -356,7 +355,7 @@ func (m *Manager) fetch(ctx context.Context, c Candidate) error {
 
 // Prepare runs only from the explicit manual handoff, after the draft-close
 // check. The callback freezes the owned workspace through normal shutdown.
-func (m *Manager) Prepare(backup func(string, func(string) error) error) error {
+func (m *Manager) Prepare(backup func(string, func(string, string) error) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || m.cancel != nil || m.state.Phase != "verified" || m.current == nil {
@@ -367,9 +366,9 @@ func (m *Manager) Prepare(backup func(string, func(string) error) error) error {
 		m.failed(err)
 		return err
 	}
-	err := backup(m.store.root.Name(), func(path string) error {
+	err := backup(m.store.root.Name(), func(path, workspace string) error {
 		r := m.saved
-		r.Workspace = m.workspace
+		r.Workspace = workspace
 		r.CleanShutdown = false
 		r.Target = c.Tag
 		r.Backup = path

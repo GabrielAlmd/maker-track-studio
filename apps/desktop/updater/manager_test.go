@@ -115,10 +115,12 @@ func TestAutomationConsentAndManualHandoff(t *testing.T) {
 			if s.Path == "" || m.saved.Target != "" {
 				t.Fatal(s)
 			}
-			if err := m.Prepare(func(string, func(string) error) error { return errors.New("backup failed") }); err == nil || m.saved.Target != "" {
+			if err := m.Prepare(func(string, func(string, string) error) error { return errors.New("backup failed") }); err == nil || m.saved.Target != "" {
 				t.Fatal("failed backup armed handoff")
 			}
-			if err := m.Prepare(func(_ string, save func(string) error) error { return save("synthetic-backup.zip") }); err != nil {
+			if err := m.Prepare(func(_ string, save func(string, string) error) error {
+				return save("synthetic-backup.zip", "synthetic-store")
+			}); err != nil {
 				t.Fatal(err)
 			}
 			clean := mode != "exit"
@@ -155,7 +157,7 @@ func TestTamperAndCancellation(t *testing.T) {
 	if err := os.WriteFile(s.Path, []byte("changed bytes"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Prepare(func(string, func(string) error) error { t.Fatal("tampered file handed off"); return nil }); err == nil {
+	if err := m.Prepare(func(string, func(string, string) error) error { t.Fatal("tampered file handed off"); return nil }); err == nil {
 		t.Fatal("tamper accepted")
 	}
 	started := make(chan struct{})
@@ -311,5 +313,29 @@ func TestExclusiveStagingAndInterruptedDownload(t *testing.T) {
 	}
 	if err := m.Set(Preferences{"stable", "exit", "daily"}, false); err == nil {
 		t.Fatal("unattended mode without consent")
+	}
+}
+
+func TestZIPDirectoryBounds(t *testing.T) {
+	for _, tc := range []struct {
+		count, comment int
+		valid          bool
+	}{
+		{4, 0, true}, {6, 0, false}, {4, 20000, false},
+	} {
+		var payload bytes.Buffer
+		archive := zip.NewWriter(&payload)
+		for i := 0; i < tc.count; i++ {
+			_, err := archive.CreateHeader(&zip.FileHeader{Name: fmt.Sprintf("file%d", i), Comment: strings.Repeat("x", tc.comment)})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := archive.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := boundedZipDirectory(bytes.NewReader(payload.Bytes()), int64(payload.Len())); got != tc.valid {
+			t.Fatalf("count=%d comment=%d accepted=%v", tc.count, tc.comment, got)
+		}
 	}
 }

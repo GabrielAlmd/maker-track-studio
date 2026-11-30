@@ -75,7 +75,7 @@ func (r *Runtime) Backup(ctx context.Context, directory string, retention int) e
 
 // PrepareManualUpgrade is native-only. Reject new workspace operations before
 // waiting for active work. On failure the same running application can resume.
-func (r *Runtime) PrepareManualUpgrade(ctx context.Context, directory string, record func(string) error) (err error) {
+func (r *Runtime) PrepareManualUpgrade(ctx context.Context, directory string, record func(string, string) error) (err error) {
 	if !r.preparingUpdate.CompareAndSwap(false, true) {
 		return fmt.Errorf("upgrade already pending")
 	}
@@ -110,7 +110,11 @@ func (r *Runtime) PrepareManualUpgrade(ctx context.Context, directory string, re
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	return record(path)
+	workspace, err := r.UpgradeIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	return record(path, workspace)
 }
 
 // UpgradeIdentity reads the migrated workspace's existing installation identity.

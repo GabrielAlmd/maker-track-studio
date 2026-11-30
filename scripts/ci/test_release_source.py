@@ -32,12 +32,12 @@ class ReleaseTests(unittest.TestCase):
             git("commit", "-qm", "develop", "--allow-empty")
             head = git("rev-parse", "HEAD")
             git("update-ref", "refs/remotes/origin/develop", head)
-            git("tag", "v1.1.0")
+            git("tag", "-a", "v1.1.0", "-m", "release")
             with self.assertRaises(subprocess.CalledProcessError):
                 validate("v1.1.0", head, "true", official)
             for level in ["alpha", "beta", "rc"]:
                 tag = "v1.1.0-" + level + ".1"
-                git("tag", tag)
+                git("tag", "-a", tag, "-m", "release")
                 self.assertEqual(validate(tag, head, "true", official), "preview")
             for tag, sha, rule, repo_name in [(tag, stable, "true", official), (tag, head, "false", official),
                     (tag, head, "true", "elsewhere/fork"), ("v1.0.0-rc.01", head, "true", official),
@@ -45,7 +45,7 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate(tag, sha, rule, repo_name)
             git("commit", "-qm", "feature", "--allow-empty")
-            git("tag", "v1.1.0-beta.2")
+            git("tag", "-a", "v1.1.0-beta.2", "-m", "release")
             with self.assertRaises(subprocess.CalledProcessError):
                 validate("v1.1.0-beta.2", git("rev-parse", "HEAD"), "true", official)
 

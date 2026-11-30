@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -40,6 +41,9 @@ func validateArchive(file *os.File, name string) error {
 	if win {
 		info, err := file.Stat()
 		if err != nil {
+			return bad
+		}
+		if !boundedZipDirectory(file, info.Size()) {
 			return bad
 		}
 		archive, err := zip.NewReader(file, info.Size())
@@ -107,4 +111,25 @@ func validateArchive(file *os.File, name string) error {
 		return bad
 	}
 	return nil
+}
+
+// Our packages use a classic single-disk directory without an archive comment.
+func boundedZipDirectory(file io.ReaderAt, size int64) bool {
+	const footerSize = 22
+	var footer [footerSize]byte
+	if size < footerSize || size > maxPackage {
+		return false
+	}
+	if _, err := file.ReadAt(footer[:], size-footerSize); err != nil {
+		return false
+	}
+	u16 := binary.LittleEndian.Uint16
+	u32 := binary.LittleEndian.Uint32
+	entries := u16(footer[10:12])
+	length := int64(u32(footer[12:16]))
+	start := int64(u32(footer[16:20]))
+	return u32(footer[:4]) == 0x06054b50 && u32(footer[4:8]) == 0 &&
+		entries >= 4 && entries <= 5 && u16(footer[8:10]) == entries &&
+		u16(footer[20:]) == 0 && length > 0 && length <= 16<<10 &&
+		start+length == size-footerSize
 }

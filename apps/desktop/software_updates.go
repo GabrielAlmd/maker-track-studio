@@ -140,7 +140,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if m == nil || r == nil {
 		return true
 	}
-	err := m.Prepare(func(dir string, record func(string) error) error {
+	err := m.Prepare(func(dir string, record func(string, string) error) error {
 		bound, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		return r.PrepareManualUpgrade(bound, dir, record)

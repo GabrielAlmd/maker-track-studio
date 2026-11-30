@@ -17,7 +17,7 @@ func TestManualUpgradeDrainsAndRecovers(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	go func() {
-		result <- r.PrepareManualUpgrade(t.Context(), dir, func(path string) error {
+		result <- r.PrepareManualUpgrade(t.Context(), dir, func(path, workspace string) error {
 			if _, e := os.Stat(path); e != nil {
 				return e
 			}
@@ -44,7 +44,7 @@ func TestManualUpgradeDrainsAndRecovers(t *testing.T) {
 		t.Fatal("workspace remained frozen")
 	}
 	<-r.gate
-	if err := r.PrepareManualUpgrade(t.Context(), dir, func(string) error { return nil }); err != nil {
+	if err := r.PrepareManualUpgrade(t.Context(), dir, func(string, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.acquire(t.Context()); err == nil {
