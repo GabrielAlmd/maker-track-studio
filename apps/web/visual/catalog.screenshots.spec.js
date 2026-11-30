@@ -93,6 +93,43 @@ const scenarios = [
     },
   })),
   {
+    slug: 'inventory-purchase-history', route: 'inventory',
+    setup: async page => {
+      await page.route('**/api/filaments', route => route.fulfill({
+        json: filaments.map(filament => filament.id === 'f1'
+          ? { ...filament, purchases: [{ ...filament.purchases[0], amount: 0.1255, price: 24.995 }] }
+          : filament),
+      }));
+    },
+    prepare: async page => {
+      await page.getByRole('button', { name: 'Record new purchase for Bambu Lab PLA — Matte Black' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('combobox', { name: 'Filament', exact: true })).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(dialog.getByText('Workshop Supply · PLA-MB-1')).toBeVisible();
+      await dialog.getByRole('button', { name: 'Fill blank details and quantity' }).click();
+      await dialog.getByRole('button', { name: 'Use previous total price' }).click();
+      const price = dialog.getByLabel('Price (€)');
+      await expect(price).toHaveValue('24.995');
+      await expect(price).toBeFocused();
+      await expect(dialog.getByLabel('Amount (kg)')).toHaveValue('0.1255');
+      for (const field of [price, dialog.getByLabel('Amount (kg)')]) {
+        expect(await field.evaluate(input => input.validity.valid)).toBe(true);
+      }
+      await expect(dialog.getByLabel('Purchase Date')).toHaveValue('');
+    },
+  },
+  {
+    slug: 'inventory-count-operator', route: 'inventory',
+    prepare: async page => {
+      await page.evaluate(() => localStorage.setItem('maker-track-studio-count-operator', 'Workshop operator'));
+      await page.getByRole('button', { name: 'Details for Bambu Lab PLA — Matte Black' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByLabel('Operator', { exact: true })).toHaveValue('Workshop operator');
+      await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue('');
+      await expect(dialog.getByRole('button', { name: 'Clear remembered operator' })).toBeVisible();
+    },
+  },
+  {
     slug: 'inventory-finished-goods', route: 'inventory', fullPage: true,
     prepare: async page => {
       await page.getByRole('button', { name: 'Finished goods', exact: true }).click();
@@ -838,6 +875,7 @@ const scenarios = [
       await filament.press('Enter');
       await expect(filament).toHaveValue('Bambu Lab PLA — Matte Black');
       await expect(filament).toBeFocused();
+      await expect(dialog.getByText(/Última compra em .*24,99/)).toBeVisible();
       await dialog.getByLabel('Quantidade (kg)').fill('1.125');
       const submit = dialog.getByRole('button', { name: 'Registar compra' });
       await submit.click();

@@ -12,9 +12,9 @@ export const models = [
 ];
 
 export const filaments = [
-  { id: 'f1', brand: 'Bambu Lab', type: 'PLA', color: 'Matte Black', product_url: 'https://catalog.example.test/matte-black', avg_price: 24.99, personal_score: 5, times_used: 48, purchases: [{ id: 'fp1' }] },
-  { id: 'f2', brand: 'Bambu Lab', type: 'PETG', color: 'Ocean Blue', avg_price: 29.5, personal_score: 4, times_used: 21, purchases: [{ id: 'fp2' }] },
-  { id: 'f3', brand: 'Prusament', type: 'PLA', color: 'Galaxy Silver', avg_price: 31.9, personal_score: 5, times_used: 34, purchases: [{ id: 'fp3' }] },
+  { id: 'f1', brand: 'Bambu Lab', type: 'PLA', color: 'Matte Black', product_url: 'https://catalog.example.test/matte-black', avg_price: 24.99, personal_score: 5, times_used: 48 },
+  { id: 'f2', brand: 'Bambu Lab', type: 'PETG', color: 'Ocean Blue', avg_price: 29.5, personal_score: 4, times_used: 21 },
+  { id: 'f3', brand: 'Prusament', type: 'PLA', color: 'Galaxy Silver', avg_price: 31.9, personal_score: 5, times_used: 34 },
 ];
 
 export const printJobs = [
@@ -37,6 +37,8 @@ export const purchases = [
   { id: 'p2', filament_id: 'f2', filament: filaments[1], price: 59, amount: 2, purchase_date: '2026-09-08T00:00:00.000Z' },
   { id: 'p3', filament_id: 'f3', filament: filaments[2], price: 31.9, amount: 1, purchase_date: '2026-08-29T00:00:00.000Z' },
 ];
+for (const { filament, ...purchase } of purchases) filament.purchases = [purchase];
+
 
 const migrationSchema = {
   sections: [

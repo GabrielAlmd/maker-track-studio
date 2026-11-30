@@ -301,3 +301,69 @@ describe('Purchases page', () => {
     });
   });
 });
+
+it('uses the latest exact history per line and blocks a copied total after its supplier changes', async () => {
+  const purchaseDate = '2026-09-12T00:00:00.000Z';
+  const prior = { id: 'latest', filament_id: 'f1', price: 24.99, amount: 1, supplier: 'Workshop Supply',
+    supplier_reference: 'PLA-1', purchase_url: 'https://shop.example.test/pla-1', purchase_date: purchaseDate };
+  const filaments = [
+    { id: 'f1', brand: 'Prusa', type: 'PLA', color: 'Orange', purchases: [
+      { ...prior, id: 'older', supplier: 'Former shop', supplier_reference: 'FORMER-1', purchase_date: '2026-09-01T00:00:00Z' },
+      { ...prior, id: 'different', filament_id: 'f2', purchase_date: '2026-10-01T00:00:00Z' }, prior,
+    ] },
+    { id: 'f2', brand: 'Prusa', type: 'PLA', color: 'Blue' },
+  ];
+  filamentService.getFilaments.mockResolvedValue(filaments);
+  filamentPurchaseService.getFilamentPurchases.mockResolvedValue(apiPage([]));
+  filamentPurchaseService.createFilamentPurchaseBatch.mockResolvedValue([]);
+  filamentPurchaseService.createFilamentPurchaseBatch.mockClear();
+  const user = userEvent.setup();
+  render(<Purchases />);
+  await user.click(await screen.findByRole('button', { name: 'Record first purchase' }));
+  const choose = async (index, color) => {
+    const input = screen.getAllByRole('combobox', { name: 'Filament', exact: true })[index];
+    await user.type(input, color);
+    await user.click(screen.getByRole('option', { name: `Prusa PLA — ${color}` }));
+  };
+  await choose(0, 'Orange');
+  expect(screen.getByText('Workshop Supply · PLA-1')).toBeVisible();
+  expect(screen.queryByText('Former shop · FORMER-1')).not.toBeInTheDocument();
+  const firstSupplier = screen.getByLabelText('Supplier', { exact: true });
+  await user.type(firstSupplier, 'Former shop');
+  expect(screen.getByText('Former shop · FORMER-1')).toBeVisible();
+  await user.clear(firstSupplier);
+  await user.click(screen.getByRole('button', { name: 'Fill blank details and quantity' }));
+  await user.click(screen.getByRole('button', { name: 'Use previous total price' }));
+  await user.click(screen.getByRole('button', { name: 'Use previous date for this batch' }));
+  await user.click(screen.getByRole('button', { name: 'Add another filament' }));
+  await choose(1, 'Blue');
+  expect(screen.getByText('No previous purchase for this filament.')).toBeVisible();
+  const prices = screen.getAllByLabelText('Price (€)');
+  const amounts = screen.getAllByLabelText('Amount (kg)');
+  const suppliers = screen.getAllByLabelText('Supplier', { exact: true });
+  await user.type(prices[1], '37');
+  await user.type(amounts[1], '2');
+  await user.type(suppliers[1], 'Another supplier');
+  await user.clear(suppliers[0]);
+  await user.type(suppliers[0], 'New supplier');
+  const submit = screen.getByRole('dialog').querySelector('button[type=submit]');
+  await user.click(submit);
+  expect(filamentPurchaseService.createFilamentPurchaseBatch).not.toHaveBeenCalled();
+
+  // Correct the acquisition details and enter the new quote independently for line one.
+  await user.clear(screen.getAllByLabelText('Supplier reference', { exact: true })[0]);
+  await user.clear(screen.getAllByLabelText('Purchase URL', { exact: true })[0]);
+  await user.clear(prices[0]);
+  await user.type(prices[0], '29.5');
+  await user.click(submit);
+  expect(filamentPurchaseService.createFilamentPurchaseBatch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Confirm current supplier details' }));
+  await user.click(submit);
+  await waitFor(() => expect(filamentPurchaseService.createFilamentPurchaseBatch).toHaveBeenCalledWith(expect.objectContaining({
+    purchase_date: purchaseDate,
+    items: [
+      { filament_id: 'f1', price: 29.5, amount: 1, supplier: 'New supplier', supplier_reference: '', purchase_url: '' },
+      { filament_id: 'f2', price: 37, amount: 2, supplier: 'Another supplier', supplier_reference: '', purchase_url: '' },
+    ],
+  })));
+});

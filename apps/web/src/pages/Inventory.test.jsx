@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { vi, it, expect, beforeEach, afterEach } from 'vitest';
 import i18n from '../i18n';
 import Inventory from './Inventory';
+import { getFilaments, getFilamentBrands } from '../services/filamentService';
+import { getFilamentTypes } from '../services/filamentTypeService';
+
+vi.mock('../services/filamentService', () => ({ getFilaments: vi.fn(), getFilamentBrands: vi.fn() }));
+vi.mock('../services/filamentTypeService', () => ({ getFilamentTypes: vi.fn() }));
 import { getFinishedGoods, getMaterialPage, getMovements, postCount, setThreshold } from '../services/inventoryService';
 vi.mock('../services/inventoryService', async (original) => ({ ...await original(), getFinishedGoods: vi.fn(), getMaterialPage: vi.fn(), getMovements: vi.fn(), postCount: vi.fn(), setThreshold: vi.fn() }));
 const item = { id: 'f1', brand: 'Test', type: 'PLA', color: 'Blue', threshold_mg: 1000, balance: { verified: false, on_hand: 2000, available: 2000, revision: 4 } };
@@ -12,7 +17,7 @@ const red = { ...item, id: 'f2', color: 'Red' };
 const redDetails = 'Details for Test PLA — Red';
 const movement = (sequence, reason) => ({ sequence, kind: 'count', quantity: 12500, reason, actor: 'Synthetic operator', created_at: '2026-09-18T09:00:00Z' });
 
-beforeEach(() => { vi.clearAllMocks(); getFinishedGoods.mockResolvedValue([]); getMaterialPage.mockResolvedValue(page([item])); getMovements.mockResolvedValue([]); postCount.mockResolvedValue({}); setThreshold.mockResolvedValue({}); });
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); getFinishedGoods.mockResolvedValue([]); getMaterialPage.mockResolvedValue(page([item])); getMovements.mockResolvedValue([]); postCount.mockResolvedValue({}); setThreshold.mockResolvedValue({}); });
 it('shows unknown rather than a confirmed balance and validates physical counts', async () => {
  const user = userEvent.setup(); render(<Inventory />);
  await user.click(await screen.findByRole('button', { name: blue }));
@@ -148,4 +153,46 @@ it('validates a threshold in grams and submits integer milligrams', async () => 
   await user.type(threshold, '12.501');
   await user.click(save);
   await waitFor(() => expect(setThreshold).toHaveBeenCalledWith('f1', 12501));
+});
+
+it('remembers an opted-in operator after a successful count and keeps the next reason explicit', async () => {
+  const user = userEvent.setup();
+  const app = render(<Inventory />);
+  await user.click(await screen.findByRole('button', { name: blue }));
+  await user.type(screen.getByLabelText('Counted grams'), '0');
+  await user.type(screen.getByLabelText('Reason'), 'Empty shelf');
+  await user.type(screen.getByLabelText('Operator'), 'Workshop operator');
+  await user.click(screen.getByLabelText('Remember operator on this device'));
+  await user.click(screen.getByRole('button', { name: 'Record count' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(postCount).toHaveBeenCalledWith(expect.objectContaining({ counted_quantity: 0, actor: 'Workshop operator', reason: 'Empty shelf' }));
+
+  app.unmount();
+  render(<Inventory />);
+  await user.click(await screen.findByRole('button', { name: blue }));
+  expect(screen.getByLabelText('Operator')).toHaveValue('Workshop operator');
+  expect(screen.getByLabelText('Reason')).toHaveValue('');
+  await user.clear(screen.getByLabelText('Operator'));
+  await user.type(screen.getByLabelText('Operator'), 'Substitute');
+  await user.type(screen.getByLabelText('Counted grams'), '5');
+  await user.type(screen.getByLabelText('Reason'), 'Second shelf');
+  await user.click(screen.getByRole('button', { name: 'Record count' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(postCount).toHaveBeenLastCalledWith(expect.objectContaining({ actor: 'Substitute', reason: 'Second shelf' }));
+  await user.click(await screen.findByRole('button', { name: blue }));
+  expect(screen.getByLabelText('Operator')).toHaveValue('Workshop operator');
+});
+
+it('opens a purchase for the exact stock item and hides the action on archived stock', async () => {
+  getMaterialPage.mockResolvedValue(page([item, { ...red, archived: true }]));
+  getFilaments.mockResolvedValue([item, red]);
+  getFilamentBrands.mockResolvedValue(['Test']);
+  getFilamentTypes.mockResolvedValue(['PLA']);
+  const user = userEvent.setup();
+  render(<Inventory />);
+  await user.click(await screen.findByRole('button', { name: 'Record new purchase for Test PLA — Blue' }));
+  expect(await screen.findByText('No previous purchase for this filament.')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Filament', exact: true })).toHaveValue('Test PLA — Blue');
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Record new purchase for Test PLA — Red' })).not.toBeInTheDocument();
 });

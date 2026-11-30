@@ -1,3 +1,4 @@
+import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
 import FormSelect from '../components/ui/FormSelect';
 import { FormError } from '../components/ui/FormFeedback';
 import { PurchaseDetailField, PurchasePriceField } from '../components/PurchaseDetailsFields';
@@ -201,6 +202,7 @@ function Filaments() {
   const brandCatalog = useApi(getFilamentBrands);
   const { data: types, loading: typesLoading, error: typesError, refetch: refetchTypes } = catalog;
   const [modalOpen, setModalOpen] = useState(false);
+  const [purchaseFilament, setPurchaseFilament] = useState(null);
   const [editingFilament, setEditingFilament] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [collapsedBrands, setCollapsedBrands] = useState({});
@@ -257,6 +259,8 @@ function Filaments() {
   return (
     <div>
       {managingTypes && <FilamentTypesManager types={types || []} onClose={() => setManagingTypes(false)} onSaved={() => { setManagingTypes(false); refetchTypes(); }} />}
+      {purchaseFilament && <ContextualPurchaseModal filament={purchaseFilament} onClose={() => setPurchaseFilament(null)}
+        onSaved={() => { setPurchaseFilament(null); refetch(); brandCatalog.refetch(); }} />}
       {modalOpen && (
         <FilamentModal
           filament={editingFilament}
@@ -327,7 +331,12 @@ function Filaments() {
                           </td>
                           <th scope="row" className="min-w-36 px-5 py-3 font-semibold ui-text-primary">
                             {f.color}
-                            {f.product_url && <div className="text-xs font-normal"><ReorderLink url={f.product_url} /></div>}
+                            <div className="flex flex-wrap gap-x-3 text-xs font-normal">
+                              {f.product_url && <ReorderLink url={f.product_url} />}
+                              {!f.archived && <button className="ui-text-primary-action underline"
+                                aria-label={t('purchaseHistory.recordFor', { name: `${brand} ${f.type} — ${f.color}` })}
+                                onClick={() => setPurchaseFilament(f)}>{t('purchases.new')}</button>}
+                            </div>
                           </th>
                           <td className="w-40 whitespace-nowrap px-5 py-3 font-semibold tabular-nums ui-text-primary">
                             {Array.isArray(f.purchases) && f.purchases.length === 0

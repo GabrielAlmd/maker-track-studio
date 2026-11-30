@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useState } from 'react';
+import PurchaseBatchModal from '../components/PurchaseBatchModal';
 import Modal from '../components/ui/Modal';
 import api from '../services/api';
 import DraftProvider from './DraftProvider';
@@ -194,4 +195,32 @@ it('checks the old commit payload before storing a newly edited draft', async ()
   expect(await screen.findByText(/Links must be complete/)).toBeVisible();
   expect(localStorage.getItem(key)).toBeNull();
   expect(input).toHaveValue('public-value');
+});
+
+it('recovers a contextual batch draft from Purchases when its initial filament is archived', async () => {
+  const user = userEvent.setup();
+  const filament = { id: 'f1', brand: 'Workshop', type: 'PLA', color: 'Black' };
+  const openPurchase = (filaments, initialFilamentId) => {
+    const router = createMemoryRouter([{
+      path: '/',
+      element: <DraftProvider><PurchaseBatchModal filaments={filaments} initialFilamentId={initialFilamentId}
+        onClose={vi.fn()} onSaved={vi.fn()} /></DraftProvider>,
+    }]);
+    return render(<RouterProvider router={router} />);
+  };
+  const context = openPurchase([filament], filament.id);
+  const price = screen.getByLabelText('Price (€)');
+  await waitFor(() => expect(price).toBeEnabled());
+  await user.type(price, '24.5');
+  await user.click(screen.getByRole('button', { name: 'Keep a local draft' }));
+  await user.click(screen.getByRole('button', { name: 'Keep on this device' }));
+  await waitFor(() => expect(readDraft(draftKey(scope, 'purchase-batch'))?.values.items[0]).toMatchObject({
+    filament_id: filament.id, price: '24.5',
+  }));
+  context.unmount();
+
+  openPurchase([{ ...filament, archived: true }]);
+  await user.click(await screen.findByRole('button', { name: 'Restore draft' }));
+  await waitFor(() => expect(screen.getByLabelText('Price (€)')).toHaveValue(24.5));
+  expect(screen.getByRole('combobox', { name: 'Filament', exact: true })).toHaveValue('Workshop PLA — Black');
 });

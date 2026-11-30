@@ -220,12 +220,12 @@ export default function useWorkflowDraft({ editor, revision = 0, base, values, r
   };
 }
 
-export function useFormDraft(form, options) {
+export function useFormDraft(form, { base, ...options }) {
   const { watch, reset, control } = form;
   const { defaultValues, isDirty } = useFormState({ control });
   return useWorkflowDraft({
     ...options,
-    base: defaultValues,
+    base: base ?? defaultValues,
     values: watch(),
     dirty: isDirty,
     restore: values => reset(values, { keepDefaultValues: true }),

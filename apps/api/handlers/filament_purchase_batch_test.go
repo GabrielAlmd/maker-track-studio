@@ -139,3 +139,30 @@ func TestPurchaseBatchRetryKeepsStockAndIDsThroughRestore(t *testing.T) {
 	}
 	assertStock(t, targetDB, filament.ID, 500000)
 }
+
+func TestPurchaseBatchRejectsArchivedFilamentAndRollsBack(t *testing.T) {
+	r, db := setupTestRouter(t)
+	filaments := []models.Filament{
+		{Brand: "Workshop", Type: "PLA", Color: "Blue"},
+		{Brand: "Workshop", Type: "PETG", Color: "Blue", Archived: true},
+	}
+	if err := db.Create(&filaments).Error; err != nil {
+		t.Fatal(err)
+	}
+	w := performRequest(t, r, http.MethodPost, "/filament-purchases/batch", map[string]any{
+		"purchase_date": "2026-11-30T00:00:00Z",
+		"items": []map[string]any{
+			{"filament_id": filaments[0].ID, "price": 20, "amount": 1},
+			{"filament_id": filaments[1].ID, "price": 30, "amount": 2},
+		},
+	})
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	var count int64
+	if err := db.Model(&models.FilamentPurchase{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("purchase count = %d, err = %v", count, err)
+	}
+	assertStock(t, db, filaments[0].ID, 0)
+	assertStock(t, db, filaments[1].ID, 0)
+}

@@ -97,6 +97,9 @@ export default {
     "invalid": "Unable to import this batch. Use supported text .gcode summaries with valid non-negative weights and time. No runs were added."
 },
   finishedGoods: {
+    rememberOperator: 'Remember operator on this device',
+    forgetOperator: 'Clear remembered operator',
+    operatorPreferenceError: 'Could not update the operator preference on this device.',
     title: "Finished goods",
     description: "Material and finished stock, counts and audit history",
     loadError: "Could not load finished goods",
@@ -365,6 +368,21 @@ export default {
     recordFirst: 'Record first purchase', priceHeading: 'Price', amountHeading: 'Amount (kg)', dateHeading: 'Date', numberExample: 'e.g. {{number}}',
   },
   purchaseDetails: { optionalDetails: 'Purchase details (optional)', productURL: 'Product URL (optional)', purchaseURL: 'Purchase URL', supplier: 'Supplier', reference: 'Supplier reference', reorder: 'Reorder', invalidURL: 'Enter a valid HTTP or HTTPS URL without credentials, up to 2,048 characters.', invalidText: 'Enter up to 200 characters without control characters.' },
+  purchaseHistory: {
+    recordFor: 'Record new purchase for {{name}}',
+    empty: 'No previous purchase for this filament.',
+    previous: 'Last purchase on {{date}} · {{price}} total for {{amount}} kg',
+    useDetails: 'Fill blank details and quantity',
+    usePrice: 'Use previous total price',
+    useDate: 'Use previous date for this batch',
+    catalogueLink: 'Catalogue link',
+    unavailable: 'Select an available, active filament.',
+    reviewPrice: 'Review the copied price after changing the filament, supplier details or quantity.',
+    reviewDetails: 'Review the copied supplier details after changing the supplier or filament.',
+    confirmCurrentDetails: 'Confirm current supplier details',
+    amountRange: 'Enter a quantity within the inventory range in kilograms.',
+    confirmCurrentPrice: 'Confirm current price',
+  },
   purchaseBatch: { selectExisting: 'Select an existing filament', help: 'Add each filament bought together, with its total price and quantity.', filamentNumber: 'Filament {{number}}', createFilament: 'Create new filament', averageHelp: 'Average price per kg is calculated from this line.', removeFilament: 'Remove filament {{number}}', addAnother: 'Add another filament', total: 'Total' },
   printers: {
     assignedEquipmentHelp: 'Enter upgrades and any assigned share of shared equipment for this printer. Allocate the shared expense once across the printers that use it.',
