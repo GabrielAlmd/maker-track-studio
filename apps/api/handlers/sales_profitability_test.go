@@ -57,7 +57,7 @@ func createProfitabilityOrder(
 	return createSalesOrderForTest(t, router, payload)
 }
 
-func getSalesOrderDTO(t *testing.T, router *gin.Engine, orderID uuid.UUID) salesdto.SalesOrderDTO {
+func getSalesOrderDTO(t *testing.T, router http.Handler, orderID uuid.UUID) salesdto.SalesOrderDTO {
 	t.Helper()
 	response := performRequest(t, router, http.MethodGet, "/sales-orders/"+orderID.String(), nil)
 	if response.Code != http.StatusOK {

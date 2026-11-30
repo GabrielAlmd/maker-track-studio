@@ -10,11 +10,10 @@ import (
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-func addTestPrinter(t *testing.T, r *gin.Engine, name, model string) models.Printer {
+func addTestPrinter(t *testing.T, r http.Handler, name, model string) models.Printer {
 	t.Helper()
 	res := performRequest(t, r, http.MethodPost, "/printers", map[string]any{
 		"name": name, "manufacturer": "Test manufacturer", "model": model,

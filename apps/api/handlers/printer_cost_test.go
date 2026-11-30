@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func configurePrinter(t *testing.T, r *gin.Engine, p models.Printer, electricity, wear, labor float64) models.Printer {
+func configurePrinter(t *testing.T, r http.Handler, p models.Printer, electricity, wear, labor float64) models.Printer {
 	t.Helper()
 	p.CostConfig["electricity_cost_kwh"] = electricity
 	p.CostConfig["printer_wear_cost_hour"] = wear
