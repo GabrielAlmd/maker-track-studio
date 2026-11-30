@@ -3,6 +3,9 @@ package desktopruntime
 import (
 	"context"
 	"fmt"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	"os"
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
@@ -68,4 +71,57 @@ func (r *Runtime) Backup(ctx context.Context, directory string, retention int) e
 	defer func() { <-r.gate }()
 	_, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), directory, retention)
 	return err
+}
+
+// PrepareManualUpgrade is native-only. Reject new workspace operations before
+// waiting for active work. On failure the same running application can resume.
+func (r *Runtime) PrepareManualUpgrade(ctx context.Context, directory string, record func(string) error) (err error) {
+	if !r.preparingUpdate.CompareAndSwap(false, true) {
+		return fmt.Errorf("upgrade already pending")
+	}
+	defer func() {
+		if err != nil {
+			r.preparingUpdate.Store(false)
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-r.stopped.Done():
+		return fmt.Errorf("workspace stopped")
+	case r.gate <- struct{}{}:
+	}
+	defer func() { <-r.gate }()
+	if r.stopped.Err() != nil {
+		return fmt.Errorf("workspace stopped")
+	}
+	// A unique directory preserves every pre-upgrade recovery point across retries.
+	dir, err := os.MkdirTemp(directory, "recovery-")
+	if err != nil {
+		return err
+	}
+	path, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), dir, 1)
+	if err != nil {
+		return err
+	}
+	if err = handlers.VerifyUpgradeBackup(ctx, path, appmodules.Default()); err != nil {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	return record(path)
+}
+
+// UpgradeIdentity reads the migrated workspace's existing installation identity.
+// A restored or different workspace must not acknowledge another upgrade.
+func (r *Runtime) UpgradeIdentity(ctx context.Context) (string, error) {
+	var config models.AppConfig
+	if err := r.db.WithContext(ctx).Take(&config, "key = ?", models.DraftScopeKey).Error; err != nil {
+		return "", err
+	}
+	if config.Value == "" {
+		return "", fmt.Errorf("missing workspace identity")
+	}
+	return config.Value, nil
 }

@@ -1,7 +1,11 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
+	"gorm.io/driver/sqlite"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -94,4 +98,52 @@ func syncBackupDirectory(path string) error {
 	}
 	defer directory.Close()
 	return directory.Sync()
+}
+
+// VerifyUpgradeBackup exercises restoration on a disposable copy of the ZIP's
+// SQLite snapshot. The live connection is intentionally absent from this API.
+func VerifyUpgradeBackup(ctx context.Context, path string, installed *modules.Registry) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, desktopDataMaxImportSize+1))
+	if err != nil || len(data) > desktopDataMaxImportSize {
+		return fmt.Errorf("backup exceeds restore limit")
+	}
+	manifest, snapshot, err := readDesktopDataArchive(data)
+	if err != nil {
+		return err
+	}
+	if err = validateDesktopDataManifest(manifest); err != nil {
+		return err
+	}
+	file, err := writeImportedSnapshot(snapshot)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{})
+	if err != nil {
+		return err
+	}
+	sql, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer sql.Close()
+	db = db.WithContext(ctx)
+	var result string
+	if err = db.Raw("PRAGMA integrity_check").Scan(&result).Error; err != nil || result != "ok" {
+		return fmt.Errorf("backup integrity check failed")
+	}
+	if err = installed.CheckBackupTables(db); err != nil {
+		return err
+	}
+	modulesData, err := installed.ValidateBackups(db, manifest.SchemaVersion)
+	if err != nil {
+		return err
+	}
+	return importDesktopDataSnapshot(db, db, installed, modulesData, func() error { return nil }, manifest.SchemaVersion)
 }

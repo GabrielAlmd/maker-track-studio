@@ -14,7 +14,7 @@ func (a *App) SetWorkflowDraftDirty(dirty bool) {
 	a.workflowDraftDirty = dirty
 }
 
-func (a *App) beforeClose(ctx context.Context) bool {
+func (a *App) vetoDirty(ctx context.Context) bool {
 	a.mu.Lock()
 	dirty := a.workflowDraftDirty
 	a.mu.Unlock()

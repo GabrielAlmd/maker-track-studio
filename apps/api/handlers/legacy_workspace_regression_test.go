@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/desktopruntime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -96,6 +97,37 @@ func TestRuntimeUpgradesV101WithoutInventingStockOrRepricing(t *testing.T) {
 		t.Fatalf("restore migrated workspace: %d %s", imported.Code, imported.Body)
 	}
 	t.Run("restored", func(t *testing.T) { check(t, restored.Server.Handler) })
+}
+
+// SQLite cannot create the new production table when a conflicting view is
+// present. Preserve the failed workspace and verify restoration separately.
+func TestFailedUpgradeKeepsRecoveryWorkspaceSeparate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	seedV101Workspace(t, path)
+	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Exec("CREATE VIEW print_runs AS SELECT 1 AS id").Error; err != nil {
+		t.Fatal(err)
+	}
+	pool, _ := db.DB()
+	pool.Close()
+	runtime, err := desktopruntime.New(desktopruntime.Config{SQLitePath: path})
+	if err == nil {
+		runtime.Shutdown(t.Context())
+		t.Fatal("failed migration reported ready")
+	}
+	recovered := filepath.Join(t.TempDir(), "recovered.db")
+	seedV101Workspace(t, recovered)
+	valid := openRegressionWorkspace(t, recovered)
+	order := getSalesOrderDTO(t, valid.Server.Handler, uuid.MustParse("baf018b1-41d9-4cfe-b7c0-000000000005"))
+	if order.Profitability.NetProfitCents == nil || *order.Profitability.NetProfitCents != 690 {
+		t.Fatal("lost financial snapshot")
+	}
+	if _, err = os.Stat(path); err != nil {
+		t.Fatal("failed workspace removed")
+	}
 }
 
 func seedV101Workspace(t *testing.T, path string) {
