@@ -18,6 +18,9 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    if (error.response?.data?.code === 'DRAFT_SCOPE_CHANGED') {
+      window.dispatchEvent(new Event('maker-track-draft-scope-changed'));
+    }
     // These callers display their own localized errors.
     if (error.config?.localizedError) {
       if (!error.response && !axios.isCancel(error)) reportFrontendFailure('network');

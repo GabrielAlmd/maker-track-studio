@@ -24,7 +24,7 @@ export const deleteFilamentPurchase = async (id) => {
   await api.delete(`/filament-purchases/${id}`);
 };
 
-export const createFilamentPurchaseBatch = async (data) => {
-  const response = await api.post('/filament-purchases/batch', data);
+export const createFilamentPurchaseBatch = async (data, options) => {
+  const response = await api.post('/filament-purchases/batch', data, options);
   return response.data;
 };

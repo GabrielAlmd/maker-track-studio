@@ -58,8 +58,9 @@ export const getSalesOrderAllocations = async (id) => {
   return response.data;
 };
 
-export const replaceSalesOrderAllocations = async (id, allocations) => {
-  const response = await api.put(`/sales-orders/${id}/allocations`, { allocations });
+export const replaceSalesOrderAllocations = async (id, allocations, revision, options) => {
+  const request = revision === undefined ? { allocations } : { allocations, expected_revision: revision };
+  const response = await api.put(`/sales-orders/${id}/allocations`, request, ...(options ? [options] : []));
   return response.data;
 };
 
@@ -87,10 +88,10 @@ export const getOrderProductionSources = async (id, lineId, after) => {
   return data;
 };
 
-export const saveOrderProduction = async (id, revision, links) => {
+export const saveOrderProduction = async (id, revision, links, options) => {
   const { data } = await api.put(`/v2/business/orders/${id}/production`, {
     expected_revision: revision, links,
-  }, { localizedError: true });
+  }, { localizedError: true, ...options });
   return data;
 };
 
@@ -99,9 +100,9 @@ export const getOrderProductionPlan = async (orderId, lineId) => {
   return data;
 };
 
-export const createOrderProductionJob = async (plan, production) => {
+export const createOrderProductionJob = async (plan, production, options) => {
   const { data } = await api.post(`/v2/business/orders/${plan.order_id}/production/lines/${plan.line_id}/jobs`, {
     expected_revision: plan.revision, production,
-  }, { localizedError: true });
+  }, { localizedError: true, ...options });
   return data;
 };

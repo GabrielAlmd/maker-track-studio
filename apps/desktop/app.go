@@ -14,16 +14,17 @@ import (
 )
 
 type App struct {
-	mu              sync.Mutex
-	ctx             context.Context
-	httpServer      *http.Server
-	apiRuntime      *desktopruntime.Runtime
-	events          *diagnostics.Logger
-	failureCode     string
-	logsFailureCode string
-	stopping        bool
-	shutdownOnce    sync.Once
-	frontendLast    [4]time.Time
+	mu                 sync.Mutex
+	ctx                context.Context
+	httpServer         *http.Server
+	apiRuntime         *desktopruntime.Runtime
+	events             *diagnostics.Logger
+	failureCode        string
+	logsFailureCode    string
+	stopping           bool
+	shutdownOnce       sync.Once
+	frontendLast       [4]time.Time
+	workflowDraftDirty bool
 }
 
 func NewApp() *App {

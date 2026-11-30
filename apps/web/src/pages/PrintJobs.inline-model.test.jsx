@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PrintJobs from './PrintJobs';
@@ -44,7 +45,7 @@ describe('PrintJobs inline model creation', () => {
 
   async function openPrintJob() {
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     return user;
   }

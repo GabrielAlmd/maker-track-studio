@@ -218,3 +218,35 @@ func TestPausedFilamentSurvivesRestart(t *testing.T) {
 		t.Fatal(b, err)
 	}
 }
+
+func TestDraftScopePersistsAcrossSQLiteRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "draft-scope.db")
+	read := func(path string) string {
+		t.Helper()
+		t.Setenv("SQLITE_PATH", path)
+		db, err := initSQLiteDB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sqlDB.Close()
+		var config models.AppConfig
+		if err := db.Take(&config, "key = ?", models.DraftScopeKey).Error; err != nil {
+			t.Fatal(err)
+		}
+		if uuid.Validate(config.Value) != nil {
+			t.Fatalf("invalid scope: %q", config.Value)
+		}
+		return config.Value
+	}
+	first, restarted := read(path), read(path)
+	if first != restarted {
+		t.Fatal("reopening the same SQLite store changed its draft scope")
+	}
+	if first == read(filepath.Join(t.TempDir(), "other.db")) {
+		t.Fatal("different SQLite stores shared a draft scope")
+	}
+}

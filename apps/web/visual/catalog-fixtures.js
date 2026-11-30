@@ -215,7 +215,7 @@ export async function installApiFixtures(pageContext) {
     const apiPath = url.pathname.replace(/^\/api/, '');
     const corsHeaders = {
       'Access-Control-Allow-Origin': 'http://127.0.0.1:4173',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Maker-Draft-Scope',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     };
 
@@ -261,6 +261,7 @@ export async function installApiFixtures(pageContext) {
 
     const responses = new Map([
       ['/features', { sales_orders: true }],
+      ['/workflow-draft-scope', { scope: 'a16e8539-bbc1-43d0-a5c1-cbcc92132ea3' }],
       ['/print-jobs/dashboard-summary', dashboardSummary],
       ['/sales/summary', salesSummary],
       ['/v2/business/customers', { items: [{ id: '88888888-8888-4888-8888-888888888888', name: 'Sample workshop' }], has_more: false }],

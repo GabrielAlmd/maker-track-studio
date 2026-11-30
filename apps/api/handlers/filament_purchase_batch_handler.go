@@ -1,8 +1,12 @@
 package handlers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,6 +18,7 @@ import (
 )
 
 var errDuplicatePurchaseFilament = errors.New("filament already exists")
+var errPurchaseBatchConflict = errors.New("This purchase operation was already used or its purchases were removed")
 
 type PurchaseFilamentInput struct {
 	ProductURL string `json:"product_url"`
@@ -31,6 +36,7 @@ type PurchaseLineInput struct {
 }
 
 type FilamentPurchaseBatchInput struct {
+	OperationID  uuid.UUID           `json:"operation_id,omitempty"`
 	PurchaseDate time.Time           `json:"purchase_date" binding:"required"`
 	Items        []PurchaseLineInput `json:"items" binding:"required,min=1,max=100,dive"`
 }
@@ -39,6 +45,7 @@ type FilamentPurchaseBatchInput struct {
 // the existing schema, preserving compatibility with backups and older records.
 func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 		var input FilamentPurchaseBatchInput
 		if err := c.ShouldBindJSON(&input); err != nil {
 			c.JSON(400, gin.H{"error": "Invalid purchase input"})
@@ -57,8 +64,33 @@ func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 				}
 			}
 		}
+		receipt := models.PurchaseBatchReceipt{ID: input.OperationID}
+		if receipt.ID != uuid.Nil {
+			payload, err := json.Marshal(input)
+			if err != nil {
+				c.JSON(400, gin.H{"error": "Invalid purchase input"})
+				return
+			}
+			sum := sha256.Sum256(payload)
+			receipt.PayloadHash = hex.EncodeToString(sum[:])
+			receipt.PurchaseIDs = make([]uuid.UUID, 0, len(input.Items))
+		}
 		result := make([]dto.FilamentPurchaseDTO, 0, len(input.Items))
 		err := printerTransaction(db, func(tx *gorm.DB) error {
+			if receipt.ID != uuid.Nil {
+				var previous models.PurchaseBatchReceipt
+				err := tx.Take(&previous, "id = ?", receipt.ID).Error
+				switch {
+				case err == nil:
+					if previous.PayloadHash != receipt.PayloadHash {
+						return errPurchaseBatchConflict
+					}
+					result, err = replayPurchaseBatch(tx, previous.PurchaseIDs)
+					return err
+				case !errors.Is(err, gorm.ErrRecordNotFound):
+					return err
+				}
+			}
 			for _, item := range input.Items {
 				id := item.FilamentID
 				if f := item.NewFilament; f != nil {
@@ -96,9 +128,19 @@ func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 					return err
 				}
 				result = append(result, purchaseDTO(p))
+				if receipt.ID != uuid.Nil {
+					receipt.PurchaseIDs = append(receipt.PurchaseIDs, p.ID)
+				}
+			}
+			if receipt.ID != uuid.Nil {
+				return tx.Create(&receipt).Error
 			}
 			return nil
 		})
+		if errors.Is(err, errPurchaseBatchConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": errPurchaseBatchConflict.Error()})
+			return
+		}
 		if errors.Is(err, errDuplicatePurchaseFilament) {
 			c.JSON(409, gin.H{"error": "Select the existing filament for this brand, type and color"})
 			return
@@ -113,4 +155,23 @@ func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 		}
 		c.JSON(201, result)
 	}
+}
+
+func replayPurchaseBatch(tx *gorm.DB, ids []uuid.UUID) ([]dto.FilamentPurchaseDTO, error) {
+	var purchases []models.FilamentPurchase
+	if err := tx.Where("id IN ?", ids).Find(&purchases).Error; err != nil {
+		return nil, err
+	}
+	if len(purchases) != len(ids) {
+		return nil, errPurchaseBatchConflict
+	}
+	byID := make(map[uuid.UUID]models.FilamentPurchase, len(purchases))
+	for _, purchase := range purchases {
+		byID[purchase.ID] = purchase
+	}
+	result := make([]dto.FilamentPurchaseDTO, 0, len(ids))
+	for _, id := range ids {
+		result = append(result, purchaseDTO(byID[id]))
+	}
+	return result, nil
 }

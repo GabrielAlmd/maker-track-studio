@@ -1,3 +1,4 @@
+import useWorkflowDraft from '../drafts/useWorkflowDraft';
 import FormSelect from '../components/ui/FormSelect';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import { StockWarningList } from '../components/StockWarnings';
@@ -94,6 +95,8 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
       : []
   );
 
+  const initialFilamentRows = useRef(filamentRows);
+
   const addFilamentRow = () => {
     materialOverrides.current = true;
     setFilamentRows(prev => [...prev, { filament_id: '', weight_used: '', estimated_weight_g: '', waste_weight_g: '', measurement_state: 'verified' }]);
@@ -129,7 +132,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
     getValues,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm({
     resolver: yupResolver(printJobSchema(t)),
     defaultValues: printJob
@@ -143,6 +146,13 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
       }
       : { printer_id: printers.find((printer) => printer.is_default)?.id ?? '', units_printed: 1, labor_hours: 0, print_time_minutes: '' },
   });
+
+  const draft = useWorkflowDraft({
+    base: false,
+    values: isDirty || JSON.stringify(filamentRows) !== JSON.stringify(initialFilamentRows.current),
+    busy: isSubmitting,
+  });
+  const close = () => { if (draft.confirmLeave()) onClose(); };
 
   const applyModelDefaults = (modelId, unitsValue, modelChanged = false, selectedModel, replace = false) => {
     const model = selectedModel ?? availableModels.find((item) => item.id === modelId);
@@ -215,6 +225,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         await createPrintJob(payload);
         toast.success(t('printJobs.created'));
       }
+      draft.saved();
       onSaved();
     } catch (error) {
       setSubmitError(error instanceof yup.ValidationError ? error.message : error?.message || t('printJobs.saveError'));
@@ -226,7 +237,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
   }
 
   return (
-    <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={onClose} size="wide">
+    <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={close} size="wide">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <FormError>{submitError}</FormError>
         <div>
@@ -407,7 +418,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 text-sm ui-text-secondary border ui-border-default rounded-md hover:ui-surface-hover"
           >
             {t('common.cancel')}

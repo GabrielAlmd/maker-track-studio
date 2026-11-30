@@ -31,10 +31,10 @@ export async function getRecord(path, revision) {
   return data;
 }
 
-export async function saveRecord(path, payload, method = 'post') {
+export async function saveRecord(path, payload, method = 'post', options) {
   const localizedError = ['quick-sales/estimate', 'quick-sales'].includes(path) ||
     path.endsWith('/fulfilment') || path.endsWith('/cancel-remainder');
-  const { data } = await api[method](`${root}/${path}`, payload, { localizedError });
+  const { data } = await api[method](`${root}/${path}`, payload, { localizedError, ...options });
   return data;
 }
 

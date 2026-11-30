@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales"
+	"io"
 	"math"
 	"mime/multipart"
 	"net/http"
@@ -42,7 +43,7 @@ func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	}
 
 	if err := db.AutoMigrate(
-		&models.Filament{}, &models.FilamentPurchase{},
+		&models.Filament{}, &models.FilamentPurchase{}, &models.PurchaseBatchReceipt{},
 		&models.Printer{},
 		&models.ModelMaterialRequirement{},
 		&models.PrintJob{},
@@ -604,6 +605,16 @@ func TestFilamentPurchaseRequiresFilamentID(t *testing.T) {
 func TestDesktopDataExportImportRoundTrip(t *testing.T) {
 	exportRouter, exportDB := setupDesktopTestRouter(t)
 	now := time.Now().UTC()
+	originalScope := models.NewDraftScope()
+	if err := exportDB.Create(&originalScope).Error; err != nil {
+		t.Fatal(err)
+	}
+	scopeResponse := performRequest(t, exportRouter, http.MethodGet, "/workflow-draft-scope", nil)
+	var scope apiResponse
+	if err := json.Unmarshal(scopeResponse.Body.Bytes(), &scope); err != nil || scopeResponse.Code != 200 ||
+		scope["scope"] != originalScope.Value || scopeResponse.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unexpected scope response: %d %s", scopeResponse.Code, scopeResponse.Body)
+	}
 	filamentID := uuid.New().String()
 
 	if err := exportDB.Exec(
@@ -632,6 +643,7 @@ func TestDesktopDataExportImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to parse exported zip: %v", err)
 	}
+	var archiveDB []byte
 	manifestFound := false
 	dbFound := false
 	for _, f := range zipReader.File {
@@ -640,16 +652,40 @@ func TestDesktopDataExportImportRoundTrip(t *testing.T) {
 		}
 		if f.Name == "app.db" {
 			dbFound = true
+			handle, err := f.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			archiveDB, err = io.ReadAll(handle)
+			handle.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if !manifestFound || !dbFound {
 		t.Fatalf("expected manifest.json and app.db in backup archive")
 	}
 
+	if bytes.Contains(archiveDB, []byte(originalScope.Value)) {
+		t.Fatal("draft scope leaked into the exported SQLite snapshot")
+	}
 	importRouter, importDB := setupDesktopTestRouter(t)
+	previousScope := models.NewDraftScope()
+	if err := importDB.Create(&previousScope).Error; err != nil {
+		t.Fatal(err)
+	}
 	importRes := performMultipartFileRequest(t, importRouter, http.MethodPost, "/desktop-data/import", "file", "backup.zip", exportRes.Body.Bytes())
 	if importRes.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d, body=%s", importRes.Code, importRes.Body.String())
+	}
+
+	var restoredScope models.AppConfig
+	if err := importDB.Take(&restoredScope, "key = ?", models.DraftScopeKey).Error; err != nil {
+		t.Fatal(err)
+	}
+	if uuid.Validate(restoredScope.Value) != nil || restoredScope.Value == originalScope.Value || restoredScope.Value == previousScope.Value {
+		t.Fatal("restore should assign a fresh draft scope")
 	}
 
 	var obsoleteCount int64

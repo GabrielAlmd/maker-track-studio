@@ -1,5 +1,8 @@
+import { readAttempt } from '../drafts/storage';
+import DraftControls from '../drafts/DraftControls';
+import { useFormDraft } from '../drafts/useWorkflowDraft';
 import FormSelect from './ui/FormSelect';
-import { FieldError } from './ui/FormFeedback';
+import { FieldError, FormError } from './ui/FormFeedback';
 import PurchaseDetailsFields, { PurchaseAmountField, PurchaseDetailField, PurchasePriceField } from './PurchaseDetailsFields';
 import { purchaseAmountSchema, purchaseDetailsSchema, purchasePriceSchema, purchaseURLSchema } from '../utils/purchaseDetails';
 import { useState } from 'react';
@@ -46,35 +49,67 @@ const batchSchema = (t) => yup.object({
   })).min(1).max(100),
 });
 const emptyLine = () => ({ filament_id: '', is_new: false, price: '', amount: '', brand: '', type: '', color: '' });
+function canStorePurchase({ items }, attempt) {
+  const submitted = readAttempt(attempt)?.args[0]?.items ?? [];
+  return [...items, ...submitted].every(item => [item.product_url, item.purchase_url, item.new_filament?.product_url].every(value => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password && !url.search && !url.hash;
+    } catch { return false; }
+  }));
+}
 const inputClass = 'w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring';
 
 export default function PurchaseBatchModal({ filaments, filamentsLoading, filamentsError, onRetryFilaments, onClose, onSaved }) {
   const { t } = useTranslation();
+  const [retrying, setRetrying] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [managingTypes, setManagingTypes] = useState(false);
   const { data: types, loading: typesLoading, error: typesError, refetch: refetchTypes } = useApi(getFilamentTypes);
   const { data: brands } = useApi(getFilamentBrands);
-  const { register, control, watch, setValue, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+  const form = useForm({
     resolver: yupResolver(batchSchema(t)),
     defaultValues: { purchase_date: '', items: [emptyLine()] },
   });
+  const { register, control, watch, setValue, handleSubmit, formState: { errors, isSubmitting } } = form;
+  const draft = useFormDraft(form, { editor: 'purchase-batch', busy: isSubmitting || retrying, mayStore: canStorePurchase });
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const items = watch('items');
   const prices = items.map((item) => toFiniteNumber(item.price));
   const total = prices.every((price) => price !== null) ? prices.reduce((sum, price) => sum + price, 0) : null;
-  const close = () => { if (!isSubmitting) onClose(); };
+  const close = () => { if (draft.confirmLeave()) onClose(); };
+  async function writeBatch(payload, operationId) {
+    await createFilamentPurchaseBatch({ ...payload, operation_id: operationId },
+      ...(draft.requestOptions ? [draft.requestOptions] : []));
+    draft.saved();
+    toast.success(t('purchases.saved'));
+    onSaved();
+  }
+
+  const previous = readAttempt(draft.previousAttempt);
+  async function retryCommit() {
+    setRetrying(true);
+    setSaveError(false);
+    try { await writeBatch(previous.args[0], previous.id); }
+    catch (failure) { draft.endFailedWrite(failure); setSaveError(true); }
+    finally { setRetrying(false); }
+  }
+
   const submit = async (data) => {
     try {
-      await createFilamentPurchaseBatch({
+      setSaveError(false);
+      const payload = {
         purchase_date: new Date(data.purchase_date).toISOString(),
         items: data.items.map(({ filament_id, is_new, brand, type, color, product_url, price, amount, ...details }) => ({
           ...(is_new ? { new_filament: { brand, type, color, product_url } } : { filament_id }),
           price, amount, ...details,
         })),
-      });
-      toast.success(t('purchases.saved'));
-      onSaved();
-    } catch {
-      // The API interceptor displays errors. Keep every line available for retry.
+      };
+      await writeBatch(payload, draft.operationID(JSON.stringify([payload])));
+    } catch (failure) {
+      draft.endFailedWrite(failure);
+      setSaveError(true);
     }
   };
 
@@ -82,10 +117,12 @@ export default function PurchaseBatchModal({ filaments, filamentsLoading, filame
 
   return (
     <Modal title={t('purchases.new')} onClose={close} size="wide">
+      <DraftControls draft={draft} onRetryCommit={previous?.args[0] && !draft.waiting ? retryCommit : undefined} />
+      {saveError && <FormError>{t('drafts.purchaseError')}</FormError>}
       <form onSubmit={handleSubmit(submit)} className="space-y-4">
         {filamentsLoading && <p role="status">{t('filaments.loading')}</p>}
         {filamentsError && <InlineError title={t('filaments.loadError')} message={filamentsError} onRetry={onRetryFilaments} />}
-        <fieldset disabled={isSubmitting} className="space-y-4">
+        <fieldset disabled={isSubmitting || retrying || draft.pending || draft.waiting} className="space-y-4">
           {!items.some((item) => item.is_new) && <p className="text-sm ui-text-secondary">{t('purchaseBatch.help')}</p>}
           <label className="block text-sm font-medium ui-text-secondary">
             <span className="mb-1 block">{t('purchases.purchaseDate')}</span>
@@ -159,7 +196,7 @@ export default function PurchaseBatchModal({ filaments, filamentsLoading, filame
         </fieldset>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" disabled={isSubmitting} onClick={close} className="px-4 py-2 text-sm border rounded-md">{t('common.cancel')}</button>
-          <button type="submit" disabled={isSubmitting || (items.some((item) => item.is_new) && (typesLoading || !!typesError))} className="px-4 py-2 text-sm ui-text-inverse ui-bg-primary rounded-md disabled:opacity-50 flex items-center gap-2">
+          <button type="submit" disabled={isSubmitting || retrying || draft.pending || draft.waiting || (items.some((item) => item.is_new) && (typesLoading || !!typesError))} className="px-4 py-2 text-sm ui-text-inverse ui-bg-primary rounded-md disabled:opacity-50 flex items-center gap-2">
             {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}{t('purchases.record')}
           </button>
         </div>

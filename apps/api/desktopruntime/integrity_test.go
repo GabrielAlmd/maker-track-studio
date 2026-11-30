@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -173,6 +175,10 @@ func importArchive(r *Runtime, data []byte) *httptest.ResponseRecorder {
 
 func TestRestoreRecoverySnapshotAndRollback(t *testing.T) {
 	r, _ := testWorkspace(t)
+	var before models.AppConfig
+	if err := r.db.Take(&before, "key = ?", models.DraftScopeKey).Error; err != nil {
+		t.Fatal(err)
+	}
 	original := models.Model{Name: "original"}
 	if err := r.db.Create(&original).Error; err != nil {
 		t.Fatal(err)
@@ -192,6 +198,10 @@ func TestRestoreRecoverySnapshotAndRollback(t *testing.T) {
 	if response := importArchive(r, backup.Body.Bytes()); response.Code != 500 {
 		t.Fatalf("restore: %d %s", response.Code, response.Body.String())
 	}
+	var retained models.AppConfig
+	if err := r.db.Take(&retained, "key = ?", models.DraftScopeKey).Error; err != nil || retained.Value != before.Value {
+		t.Fatalf("failed restore changed the scope: %v", err)
+	}
 	var saved models.Model
 	if err := r.db.First(&saved, "id = ?", original.ID).Error; err != nil || saved.Name != "newer" {
 		t.Fatalf("partial import persisted: %#v %v", saved, err)
@@ -208,6 +218,20 @@ func TestRestoreRecoverySnapshotAndRollback(t *testing.T) {
 	}
 	if err := r.db.First(&saved, "id = ?", original.ID).Error; err != nil || saved.Name != "original" {
 		t.Fatal("restore failed")
+	}
+	// A second client retained the original scope. The same record IDs exist
+	// after restore, but a stale editor must be rejected before any write.
+	request := httptest.NewRequest("POST", "/models", strings.NewReader(`{"name":"Stale draft write"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Maker-Draft-Scope", before.Value)
+	blocked := httptest.NewRecorder()
+	r.Server.Handler.ServeHTTP(blocked, request)
+	if blocked.Code != http.StatusConflict || !strings.Contains(blocked.Body.String(), "DRAFT_SCOPE_CHANGED") {
+		t.Fatalf("stale client: %d %s", blocked.Code, blocked.Body)
+	}
+	var rejectedCount int64
+	if err := r.db.Model(&models.Model{}).Where("name = ?", "Stale draft write").Count(&rejectedCount).Error; err != nil || rejectedCount != 0 {
+		t.Fatalf("stale draft changed the restored workspace: %d %v", rejectedCount, err)
 	}
 	// The presnapshot is itself a portable archive that restores the newer data.
 	recovery, err := os.ReadFile(files[0])

@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +40,7 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
 
   it.each([0, 0.25, 0.5, 1.5])('submits %s total labor hours unchanged when automatic quantities change', async (hours) => {
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     await user.click(screen.getByRole('option', { name: 'Fixture model' }));
@@ -61,7 +62,7 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
   it.each([0, 0.25, 0.5, 1.5])('edits to %s labor hours and keeps manual totals when units change repeatedly', async (hours) => {
     jobs.getPrintJobs.mockResolvedValue(apiPage([savedJob]));
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /edit/i }));
     change('labor_hours', hours);
     change('print_time_minutes', 90);
@@ -79,7 +80,7 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
 
   it('accepts fifteen minutes as 0.25 labor hours in the native input', async () => {
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     change('labor_hours', 0.25);
     expect(input('labor_hours')).toHaveValue(0.25);

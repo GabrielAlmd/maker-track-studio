@@ -40,6 +40,6 @@ export default function OrderProductionEditor({ orderId, line, jobId, onClose, o
   }
   return <ProductionModal plan={plan} job={jobId ? context : undefined}
     filaments={filaments} printers={printers} models={models} estimateStock={plan && stock}
-    savePlan={plan && (input => createOrderProductionJob(plan, input))} reviewPlan={plan && reviewPlan}
+    savePlan={plan && ((input, options, revision = plan.revision) => createOrderProductionJob({ ...plan, revision }, input, options))} reviewPlan={plan && reviewPlan}
     onClose={onClose} onSaved={onSaved} />;
 }
