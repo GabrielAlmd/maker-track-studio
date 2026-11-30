@@ -27,6 +27,13 @@ The same path rules and depth-2 whole-PR comparison remain in effect.
 
 Shared Preflight and Browser Quality run the [v1.1.0 regression fixtures](architecture/REGRESSION_GATES_V1_1.md)
 for calculation parity, SQLite data integrity and commercial pricing.
+Browser Quality exercises the accepted-proposal workflow, Quick Sale, draft
+recovery and purchase reuse in Chromium through authenticated HTTPS and the
+real disposable SQLite API. A failed functional assertion fails the existing
+LAN job. The visual job checks the curated English and Portuguese (Portugal)
+catalogue against reviewed images. See the
+[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for the workflow
+evidence and the checks that require the final release artifacts.
 
 Heavy jobs start after successful preflight and run in parallel. Both publishers
 explicitly require their dependencies to succeed: a failed, skipped or cancelled

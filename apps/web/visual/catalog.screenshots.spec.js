@@ -92,8 +92,9 @@ const scenarios = [
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
     },
   })),
-  {
-    slug: 'inventory-purchase-history', route: 'inventory',
+  ...[false, true].map(mobile => ({
+    slug: mobile ? 'inventory-purchase-history-mobile-pt' : 'inventory-purchase-history', route: 'inventory',
+    ...(mobile ? { locale: 'pt-PT', viewport: { width: 390, height: 844 } } : {}),
     setup: async page => {
       await page.route('**/api/filaments', route => route.fulfill({
         json: filaments.map(filament => filament.id === 'f1'
@@ -102,22 +103,32 @@ const scenarios = [
       }));
     },
     prepare: async page => {
-      await page.getByRole('button', { name: 'Record new purchase for Bambu Lab PLA — Matte Black' }).click();
+      await page.getByRole('button', { name: mobile ? 'Registar nova compra de Bambu Lab PLA — Matte Black' : 'Record new purchase for Bambu Lab PLA — Matte Black' }).click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog.getByRole('combobox', { name: 'Filament', exact: true })).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(dialog.getByRole('combobox', { name: mobile ? 'Filamento' : 'Filament', exact: true })).toHaveValue('Bambu Lab PLA — Matte Black');
       await expect(dialog.getByText('Workshop Supply · PLA-MB-1')).toBeVisible();
-      await dialog.getByRole('button', { name: 'Fill blank details and quantity' }).click();
-      await dialog.getByRole('button', { name: 'Use previous total price' }).click();
-      const price = dialog.getByLabel('Price (€)');
+      const details = dialog.getByRole('button', { name: mobile ? 'Preencher dados e quantidade em branco' : 'Fill blank details and quantity' });
+      const previousPrice = dialog.getByRole('button', { name: mobile ? 'Usar o preço total anterior' : 'Use previous total price' });
+      await details.click();
+      await previousPrice.click();
+      const price = dialog.getByLabel(mobile ? 'Preço (€)' : 'Price (€)');
+      const amount = dialog.getByLabel(mobile ? 'Quantidade (kg)' : 'Amount (kg)');
       await expect(price).toHaveValue('24.995');
       await expect(price).toBeFocused();
-      await expect(dialog.getByLabel('Amount (kg)')).toHaveValue('0.1255');
-      for (const field of [price, dialog.getByLabel('Amount (kg)')]) {
+      await expect(amount).toHaveValue('0.1255');
+      for (const field of [price, amount]) {
         expect(await field.evaluate(input => input.validity.valid)).toBe(true);
       }
-      await expect(dialog.getByLabel('Purchase Date')).toHaveValue('');
+      await expect(dialog.getByLabel(mobile ? 'Data da compra' : 'Purchase Date')).toHaveValue('');
+      if (mobile) {
+        const history = dialog.getByText(/Última compra em .*24,995.*0,1255 kg/);
+        await history.scrollIntoViewIfNeeded();
+        await expect(history).toBeInViewport();
+        await expect(price).toBeInViewport();
+        expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
+      }
     },
-  },
+  })),
   {
     slug: 'inventory-count-operator', route: 'inventory',
     prepare: async page => {

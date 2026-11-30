@@ -273,7 +273,7 @@ def run(api, nginx, helper, web_root=None, browser=False):
                         ["node", str(repository / "apps/web/integration/lan-proxy.mjs")],
                         input=json.dumps({"origin": origin, "password": password,
                                           "certificatePin": pin}),
-                        text=True, check=True, timeout=60)
+                        text=True, check=True, timeout=120)
 
                 write_password(rotated_password)
                 subprocess.run([nginx, "-c", str(config_file), "-s", "reload"],
