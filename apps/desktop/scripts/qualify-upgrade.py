@@ -1,5 +1,6 @@
 """Exercise a released v1.0.1 installation and a candidate using disposable data."""
 import argparse
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
@@ -17,6 +18,25 @@ FIXTURE = Path(__file__).resolve().parents[2] / "api/handlers/testdata/arc11-v1.
 OLD_INSTALLER = "a4408acadfa84e8d67806f24bc5114aac8c6494b7ad6b64d573295e1f36ebcd0"
 MODEL = "/models/baf018b1-41d9-4cfe-b7c0-000000000003"
 ORDER = "/sales-orders/baf018b1-41d9-4cfe-b7c0-000000000005"
+
+
+@contextmanager
+def qualification_workspace():
+    workspace = tempfile.TemporaryDirectory(prefix="mts-upgrade-")
+    try:
+        yield Path(workspace.name)
+    finally:
+        # WebView2 child processes may still be closing the profile after the
+        # desktop process exits. Give them a bounded window to release it.
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                workspace.cleanup()
+                break
+            except OSError as error:
+                if getattr(error, "winerror", None) not in (5, 32, 145) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
 
 
 def get(path):
@@ -61,10 +81,9 @@ def qualify(old, candidate, installed, expected):
         pass
     else:
         raise RuntimeError("port 8080 already in use")
-    with tempfile.TemporaryDirectory(prefix="mts-upgrade-") as temp:
-        root = Path(temp)
+    with qualification_workspace() as root:
         db_path = root / "synthetic.db"
-        with sqlite3.connect(db_path) as db:
+        with closing(sqlite3.connect(db_path)) as db, db:
             db.executescript(FIXTURE.read_text())
         env = dict(os.environ, SQLITE_PATH=str(db_path), XDG_CONFIG_HOME=str(root / "config"),
                    XDG_STATE_HOME=str(root / "state"), APPDATA=str(root / "config"),
@@ -117,7 +136,7 @@ def qualify(old, candidate, installed, expected):
             assert json.loads(get(MODEL)) == baseline["model"]
         session(recovery, dict(env, SQLITE_PATH=str(root / "recovered.db")), recover)
         assert before == hashlib.sha256(db_path.read_bytes()).digest()
-        print("PASS packaged v1.0.1 upgrade, second startup, locale, historical terms and isolated recovery")
+    print("PASS packaged v1.0.1 upgrade, second startup, locale, historical terms and isolated recovery")
 
 
 if __name__ == "__main__":
