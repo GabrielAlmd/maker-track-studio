@@ -180,3 +180,20 @@ Catalog URL changes leave past purchase links intact.
 **Reorder** in purchase history opens that purchase's link. Desktop opens the
 system browser and Self-Hosted opens a new tab. Reordering opens the link on
 request and leaves purchase records and stock alone.
+
+Use **Record New Purchase** in Inventory or Filaments to open the same
+batch editor with that active filament selected. Each line shows its latest
+compatible purchase. You can recover a saved draft from Purchases. Apply
+details and quantity to blank fields,
+then confirm the previous total price separately if the purchase details and
+quantity match. Review copied details after changing supplier or filament and review a copied
+price after changing the line details or quantity.
+The prior date is optional and applies to the whole batch. Review the actual
+date and price before recording a new purchase.
+
+For material and finished-goods counts, select **Remember operator on this
+device** to save the entered operator after a successful count. You can edit
+the operator for any count or clear the remembered name. Enter the reason
+separately for each count. The preference belongs to the current Desktop
+installation or browser profile and stays outside SQLite backups. Recorded
+operators and reasons remain part of the stock ledger and its backups.

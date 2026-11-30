@@ -37,12 +37,12 @@ export function formatNumber(value, { maximumFractionDigits = 0, minimumFraction
   return new Intl.NumberFormat(activeIntlLocale(), { maximumFractionDigits, minimumFractionDigits, signDisplay }).format(toFiniteNumber(value));
 }
 
-export function formatCurrency(value, { fractionDigits = 2, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
+export function formatCurrency(value, { fractionDigits = 2, maximumFractionDigits = fractionDigits, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
   const missing = fallbackFor(value, fallback);
   if (missing) return missing;
 
   return new Intl.NumberFormat(activeIntlLocale(), {
-    style: 'currency', currency: 'EUR', minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
+    style: 'currency', currency: 'EUR', minimumFractionDigits: fractionDigits, maximumFractionDigits,
   }).format(toFiniteNumber(value));
 }
 

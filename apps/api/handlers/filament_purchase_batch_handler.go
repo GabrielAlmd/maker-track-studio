@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
+var errArchivedPurchaseFilament = errors.New("select an active filament")
 var errDuplicatePurchaseFilament = errors.New("filament already exists")
 var errPurchaseBatchConflict = errors.New("This purchase operation was already used or its purchases were removed")
 
@@ -118,6 +119,9 @@ func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 					if err := tx.Where("id = ?", id).First(&filament).Error; err != nil {
 						return err
 					}
+					if filament.Archived {
+						return errArchivedPurchaseFilament
+					}
 				}
 				p := models.FilamentPurchase{FilamentID: id, Price: item.Price, Amount: item.Amount, PurchaseDate: input.PurchaseDate}
 				item.apply(&p)
@@ -139,6 +143,10 @@ func CreateFilamentPurchaseBatch(db *gorm.DB) gin.HandlerFunc {
 		})
 		if errors.Is(err, errPurchaseBatchConflict) {
 			c.JSON(http.StatusConflict, gin.H{"error": errPurchaseBatchConflict.Error()})
+			return
+		}
+		if errors.Is(err, errArchivedPurchaseFilament) {
+			c.JSON(http.StatusConflict, gin.H{"error": errArchivedPurchaseFilament.Error(), "code": "PURCHASE_FILAMENT_ARCHIVED"})
 			return
 		}
 		if errors.Is(err, errDuplicatePurchaseFilament) {

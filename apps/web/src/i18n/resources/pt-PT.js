@@ -97,6 +97,9 @@ export default {
     "invalid": "Não foi possível importar este lote. Use resumos .gcode de texto suportados com pesos e tempos válidos e não negativos. Não foram adicionadas execuções."
 },
   finishedGoods: {
+    rememberOperator: 'Memorizar operador neste dispositivo',
+    forgetOperator: 'Limpar operador memorizado',
+    operatorPreferenceError: 'Não foi possível atualizar a preferência de operador neste dispositivo.',
     title: "Produtos acabados",
     description: "Stock de materiais e produtos acabados, contagens e histórico",
     loadError: "Não foi possível carregar os produtos acabados",
@@ -365,6 +368,21 @@ export default {
     recordFirst: 'Registar a primeira compra', priceHeading: 'Preço', amountHeading: 'Quantidade (kg)', dateHeading: 'Data', numberExample: 'p. ex. {{number}}',
   },
   purchaseDetails: { optionalDetails: 'Dados da compra (opcionais)', productURL: 'URL do produto (opcional)', purchaseURL: 'URL da compra', supplier: 'Fornecedor', reference: 'Referência do fornecedor', reorder: 'Voltar a encomendar', invalidURL: 'Introduza um URL HTTP ou HTTPS válido, sem credenciais, até 2 048 caracteres.', invalidText: 'Introduza até 200 caracteres sem caracteres de controlo.' },
+  purchaseHistory: {
+    recordFor: 'Registar nova compra de {{name}}',
+    empty: 'Não há compras anteriores para este filamento.',
+    previous: 'Última compra em {{date}} · {{price}} no total por {{amount}} kg',
+    useDetails: 'Preencher dados e quantidade em branco',
+    usePrice: 'Usar o preço total anterior',
+    useDate: 'Usar a data anterior neste lote',
+    catalogueLink: 'Ligação do catálogo',
+    unavailable: 'Selecione um filamento ativo e disponível.',
+    reviewPrice: 'Reveja o preço copiado após alterar o filamento, os dados do fornecedor ou a quantidade.',
+    reviewDetails: 'Reveja os dados copiados após alterar o fornecedor ou o filamento.',
+    confirmCurrentDetails: 'Confirmar dados atuais do fornecedor',
+    amountRange: 'Introduza uma quantidade em quilogramas dentro do intervalo de stock.',
+    confirmCurrentPrice: 'Confirmar preço atual',
+  },
   purchaseBatch: { selectExisting: 'Selecionar um filamento existente', help: 'Adicione cada filamento comprado em conjunto, com o preço total e a quantidade.', filamentNumber: 'Filamento {{number}}', createFilament: 'Criar novo filamento', averageHelp: 'O preço médio por kg é calculado a partir desta linha.', removeFilament: 'Remover filamento {{number}}', addAnother: 'Adicionar outro filamento', total: 'Total' },
   printers: {
     assignedEquipmentHelp: 'Introduza as melhorias e a parcela dos equipamentos partilhados atribuída a esta impressora. Distribua a despesa partilhada uma única vez.',

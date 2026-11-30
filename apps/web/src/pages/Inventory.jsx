@@ -1,3 +1,4 @@
+import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
 import ReorderLink from '../components/ReorderLink';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -14,6 +15,7 @@ import { formatDate, formatNumber } from '../utils/formatters';
 import PageHeader from '../components/ui/PageHeader';
 import { getFinishedGoods, getMaterialPage, getMovements, postCount, setThreshold, updateLifecycle, stockWarning } from '../services/inventoryService';
 
+const operatorKey = 'maker-track-studio-count-operator';
 const maxGrams = Number.MAX_SAFE_INTEGER / 1000;
 const inputClass = 'mt-1 block w-full rounded-md border ui-border-default ui-surface-input px-3 py-2 text-sm';
 const grams = (mg, signed = false) => `${formatNumber(mg / 1000, { maximumFractionDigits: 3, signDisplay: signed ? 'exceptZero' : 'auto' })}\u00a0g`;
@@ -40,10 +42,26 @@ function InventoryField({ label, error, ...input }) {
 function Reconcile({ item, onSaved, pieces = false }) {
   const { t } = useTranslation();
   const operation = useRef(null);
+  const [preferredOperator, setPreferredOperator] = useState(() => {
+    try {
+      const actor = window.localStorage.getItem(operatorKey)?.trim() ?? '';
+      return new TextEncoder().encode(actor).length <= 128 ? actor : '';
+    } catch { return ''; }
+  });
   const auditField = max => yup.string().trim().required(t('inventory.fieldRequired')).test(
     'byte-length', t('inventory.fieldTooLong', { max }), value => new TextEncoder().encode(value).length <= max);
-  const schema = yup.object({ quantity: quantitySchema(t, pieces), reason: auditField(512), actor: auditField(128) });
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: yupResolver(schema) });
+  const schema = yup.object({ quantity: quantitySchema(t, pieces), reason: auditField(512), actor: auditField(128), remember: yup.boolean() });
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+    resolver: yupResolver(schema),
+    defaultValues: { actor: preferredOperator, remember: false },
+  });
+  const savePreference = (actor) => {
+    try {
+      if (actor) window.localStorage.setItem(operatorKey, actor);
+      else window.localStorage.removeItem(operatorKey);
+      setPreferredOperator(actor);
+    } catch { toast.error(t('finishedGoods.operatorPreferenceError')); }
+  };
   const submit = async (values) => {
     const payload = { item_type: pieces ? 'model' : 'filament', item_id: item.id, kind: 'count', counted_quantity: pieces ? values.quantity : Math.round(values.quantity * 1000), expected_revision: item.balance.revision, reason: values.reason, actor: values.actor };
     // Preserve identifiers on an identical retry after an uncertain response.
@@ -52,6 +70,7 @@ function Reconcile({ item, onSaved, pieces = false }) {
     try {
       await postCount({ ...payload, operation_id: operation.current.operation_id, source_id: operation.current.source_id });
       toast.success(t('finishedGoods.saved'));
+      if (values.remember) savePreference(values.actor);
       onSaved();
     } catch { toast.error(t('finishedGoods.saveError')); }
   };
@@ -61,6 +80,14 @@ function Reconcile({ item, onSaved, pieces = false }) {
       type="number" min="0" max={pieces ? Number.MAX_SAFE_INTEGER : maxGrams} step={pieces ? '1' : '0.001'} {...register('quantity')} />
     <InventoryField label={t('finishedGoods.reason')} error={errors.reason} maxLength={512} {...register('reason')} />
     <InventoryField label={t('finishedGoods.operator')} error={errors.actor} maxLength={128} {...register('actor')} />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" disabled={isSubmitting} {...register('remember')} />
+        {t('finishedGoods.rememberOperator')}
+      </label>
+      {preferredOperator && <button type="button" disabled={isSubmitting} className="ui-text-primary-action underline"
+        onClick={() => savePreference('')}>{t('finishedGoods.forgetOperator')}</button>}
+    </div>
     <button className="page-action" disabled={isSubmitting}>{t('finishedGoods.record')}</button>
   </form>;
 }
@@ -159,7 +186,7 @@ function MaterialStatus({ item }) {
   </div>;
 }
 
-function MaterialsTable({ items, onInspect }) {
+function MaterialsTable({ items, onInspect, onPurchase }) {
   const { t } = useTranslation();
   return <table className="dashboard-responsive-table w-full text-sm">
     <thead className="ui-surface-nested"><tr>
@@ -180,7 +207,11 @@ function MaterialsTable({ items, onInspect }) {
           <td data-label={t(materialColumns[3])} className="px-4 py-3 tabular-nums">{balance.verified ? grams(balance.available) : unknown}</td>
           <td data-label={t(materialColumns[4])} className="px-4 py-3"><MaterialStatus item={item} /></td>
           <td className="px-4 py-3 text-right">
-            <button className="page-action page-action-secondary" aria-label={t('inventory.inspectMaterial', { name })} onClick={() => onInspect(item)}>{t('inventory.inspect')}</button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button className="page-action page-action-secondary" aria-label={t('inventory.inspectMaterial', { name })} onClick={() => onInspect(item)}>{t('inventory.inspect')}</button>
+              {!item.archived && <button className="page-action page-action-secondary"
+                aria-label={t('purchaseHistory.recordFor', { name })} onClick={() => onPurchase(item)}>{t('purchases.new')}</button>}
+            </div>
           </td>
         </tr>;
       })}
@@ -293,6 +324,7 @@ function MaterialDetails({ item, onClose, onSaved }) {
 function Materials() {
   const { t } = useTranslation();
   const [selected, setSelected] = useState(null);
+  const [purchaseFilament, setPurchaseFilament] = useState(null);
   const list = usePaginatedList(getMaterialPage, 'brand');
   const { data, page, pageSize, loading, error, setPage, refetch } = list;
   const currentRefetch = useRef(refetch);
@@ -324,9 +356,11 @@ function Materials() {
     </ListToolbar>
     {list.error ? <InlineError title={t('inventory.loadError')} onRetry={list.refetch} />
       : list.loading || outOfRange ? <LoadingState />
-      : total ? <MaterialsTable items={list.data.items} onInspect={item => setSelected({ ...item })} />
+      : total ? <MaterialsTable items={list.data.items} onInspect={item => setSelected({ ...item })} onPurchase={setPurchaseFilament} />
       : <EmptyState icon={Package} filtered={list.hasFilters} title={t(list.hasFilters ? 'inventory.noMatches' : 'inventory.empty')}
           description={t(list.hasFilters ? 'inventory.noMatchesHelp' : 'inventory.emptyHelp')} />}
+    {purchaseFilament && <ContextualPurchaseModal filament={purchaseFilament} onClose={() => setPurchaseFilament(null)}
+      onSaved={() => { setPurchaseFilament(null); currentRefetch.current(); }} />}
     {selected && <MaterialDetails key={selected.id} item={selected} onClose={() => setSelected(null)} onSaved={() => save(selected)} />}
   </section>;
 }
