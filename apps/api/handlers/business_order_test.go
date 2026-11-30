@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"net/http"
 	"reflect"
 	"sort"
 	"testing"
@@ -8,11 +9,10 @@ import (
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-func legacyOrderRequest[T any](t *testing.T, router *gin.Engine, method, path string, body any, status int) T {
+func legacyOrderRequest[T any](t *testing.T, router http.Handler, method, path string, body any, status int) T {
 	t.Helper()
 	res := performRequest(t, router, method, path, body)
 	if res.Code != status {

@@ -25,6 +25,9 @@ lint/unit/build checks. Native packaging remains limited to PRs into `main`,
 version tags and manual packaging runs. Docker runs for relevant PRs into `develop`, every PR into `main`, and upstream version tags. Docs-only PRs to develop avoid the Docker matrix.
 The same path rules and depth-2 whole-PR comparison remain in effect.
 
+Shared Preflight and Browser Quality run the [v1.1.0 regression fixtures](architecture/REGRESSION_GATES_V1_1.md)
+for calculation parity, SQLite data integrity and commercial pricing.
+
 Heavy jobs start after successful preflight and run in parallel. Both publishers
 explicitly require their dependencies to succeed: a failed, skipped or cancelled
 required check cannot authorize publication. In particular, GHCR publication now

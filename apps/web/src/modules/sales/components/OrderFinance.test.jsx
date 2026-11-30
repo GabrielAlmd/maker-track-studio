@@ -1,9 +1,30 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OrderFinance from './OrderFinance';
 import { getRecord, saveRecord } from '../services/businessService';
 
 vi.mock('../services/businessService', () => ({ getRecord: vi.fn(), saveRecord: vi.fn() }));
+
+it.each([
+  [undefined, false, 'Actual allocated production cost', 'Not recorded'],
+  [0, false, 'Actual allocated production cost', '€0.00'],
+  [189, true, 'Actual cost at dispatch', '€1.89'],
+])('shows the finance cost basis for an actual cost of %s cents', async (actualCost, frozen, label, display) => {
+  getRecord.mockResolvedValue({
+    invoice_status: 'none', payment_status: 'unpaid', entries: [],
+    quoted_production_cents: 580, actual_production_cents: actualCost, actual_frozen: frozen,
+    ...(frozen ? { returned_stock_cost_cents: 50 } : {}),
+  });
+  render(<OrderFinance orderId="fixture" onSaved={vi.fn()} />);
+  const quoted = await screen.findByText('Quoted production cost');
+  expect(within(quoted.parentElement).getByRole('definition')).toHaveTextContent('€5.80');
+  const actual = screen.getByText(label);
+  expect(within(actual.parentElement).getByRole('definition')).toHaveTextContent(display);
+  if (frozen) {
+    const returned = screen.getByText('Returned stock cost');
+    expect(within(returned.parentElement).getByRole('definition')).toHaveTextContent('€0.50');
+  }
+});
 
 it('links a partial refund to its receipt and submits the exact cent amount', async () => {
   getRecord.mockResolvedValue({

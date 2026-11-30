@@ -279,9 +279,9 @@ per-machine equipment UI and snapshot schema. Automatic selection of a
 representative historical period requires a defined sufficiency policy.
 #78/#79 own source handoffs and override compatibility rules per workflow.
 #80 must decide the protected local draft store and retention period before
-persisting drafts. #82 verifies parity, retries, dispatch/cancellation/return
-cost conservation, restart, real SQLite migration and backup behavior. #83
-qualifies packaged Desktop and Self-Hosted.
+persisting drafts. The [#82 regression gates](REGRESSION_GATES_V1_1.md) verify
+parity, retries, dispatch, cancellation and return cost conservation, restart, SQLite upgrade
+and backup behavior. #83 qualifies packaged Desktop and Self-Hosted.
 
 These implementation choices must be resolved in their owning issues before
 enabling the relevant behavior. They need no speculative schema change here.

@@ -203,10 +203,14 @@ async function exerciseQuickSale(page) {
     printer_mix: [{ mix_units: 60, minutes_per_attempt: 30 }, { mix_units: 40, minutes_per_attempt: 60 }],
   });
   const quote = await response.json();
+  // The clean workspace seeds €0.28/h in Simple mode and a 1.10 waste factor.
+  // Material is €5.50. Machine time is 60% × €0.14 + 40% × €0.28 = €0.196.
+  // The exact unit cost is €5.696, the two-unit line is €11.39, and a
+  // 40% target margin suggests €9.49 per unit.
   expect(quote.production.sources.calculator_version).toBe(3);
-  expect(quote.unit_cost_cents).toBeGreaterThanOrEqual(500);
+  expect(quote).toMatchObject({ unit_cost_cents: 570, total_cost_cents: 1139, suggested_unit_price_cents: 949 });
   await page.getByRole('button', { name: 'Apply suggested price' }).click();
-  await expect(page.getByLabel('Unit price (EUR)')).toHaveValue((quote.suggested_unit_price_cents / 100).toFixed(2));
+  await expect(page.getByLabel('Unit price (EUR)')).toHaveValue('9.49');
   await page.getByLabel('Unit price (EUR)').fill('12.99');
   await page.getByRole('button', { name: 'Confirm sale' }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic counter sale' })).toBeVisible();
@@ -215,9 +219,9 @@ async function exerciseQuickSale(page) {
   await page.getByRole('link', { name: 'Financials', exact: true }).click();
   await expect(page.getByText('€25.98', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText('Estimated Quick Sale profit', { exact: true })).toBeVisible();
-  const profit = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
-    .format((2598 - quote.total_cost_cents) / 100);
-  await expect(page.getByText(profit, { exact: true })).toBeVisible();
+  await expect(page.getByText('€14.59', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('€14.59', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'History', exact: true }).click();
   await expect(page.getByText('Quick Sale confirmed', { exact: true })).toBeVisible();
   return saleId;

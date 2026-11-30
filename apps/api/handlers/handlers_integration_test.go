@@ -205,7 +205,7 @@ func sqliteSchemaStatements() []string {
 	}
 }
 
-func performRequest(t *testing.T, r *gin.Engine, method, path string, body any) *httptest.ResponseRecorder {
+func performRequest(t *testing.T, r http.Handler, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 
 	var reqBody *bytes.Reader
@@ -232,7 +232,7 @@ func performRequest(t *testing.T, r *gin.Engine, method, path string, body any) 
 	return w
 }
 
-func performMultipartFileRequest(t *testing.T, r *gin.Engine, method, path, fieldName, fileName string, fileContent []byte) *httptest.ResponseRecorder {
+func performMultipartFileRequest(t *testing.T, r http.Handler, method, path, fieldName, fileName string, fileContent []byte) *httptest.ResponseRecorder {
 	t.Helper()
 
 	var body bytes.Buffer

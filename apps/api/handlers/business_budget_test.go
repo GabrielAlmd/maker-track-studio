@@ -11,7 +11,6 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -19,7 +18,7 @@ import (
 const businessBudgets = "/v2/business/budgets"
 const businessCustomers = "/v2/business/customers"
 
-func businessRequest[T any](t *testing.T, router *gin.Engine, method, path string, body any, status int) T {
+func businessRequest[T any](t *testing.T, router http.Handler, method, path string, body any, status int) T {
 	t.Helper()
 	response := performRequest(t, router, method, path, body)
 	if response.Code != status || response.Header().Get("Cache-Control") != "private, no-store" {
