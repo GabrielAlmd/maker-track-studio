@@ -1,4 +1,88 @@
 export default {
+  updates: {
+    "title": "Software Updates",
+    "source": "Check the official Maker Track Studio releases on GitHub.",
+    "installed": "Installed version",
+    "latest": "Latest eligible update",
+    "last": "Last successful check",
+    "never": "Never checked",
+    "channel": "Release channel",
+    "mode": "Update preference",
+    "frequency": "Check frequency",
+    "options": {
+      "stable": "Stable",
+      "rc": "Release Candidate",
+      "beta": "Beta",
+      "alpha": "Alpha",
+      "manual": "Check manually",
+      "notify": "Check and notify",
+      "download": "Download automatically",
+      "exit": "Install on exit (download only for now)",
+      "startup": "At startup",
+      "daily": "Every 24 hours",
+      "weekly": "Every 7 days"
+    },
+    "phases": {
+      "idle": "Ready to check",
+      "cached": "Last known update. Check again before downloading.",
+      "checking": "Checking official releases…",
+      "available": "Update available",
+      "current": "No newer release on this channel. Your installed version is kept.",
+      "incompatible": "Newer releases have no complete compatible package.",
+      "downloading": "Downloading and verifying…",
+      "verified": "Package verified for manual installation",
+      "unsupported": "This build or distribution cannot receive desktop updates.",
+      "cancelled": "Operation cancelled",
+      "failed": "Update operation failed. The last successful check is shown above.",
+      "prepared": "Backup verified. Closing for manual installation…",
+      "recovery": "The prepared upgrade could not be confirmed. Keep the backup and both distributions.",
+      "success": "The expected version started and opened the workspace."
+    },
+    "manualHelp": "Publisher verification for unattended installation is unavailable. Install manually after backup and a clean exit. Keep the previous package. Extract portable updates into a new folder.",
+    "recoveryHelp": "If startup failed after an upgrade, preserve the current workspace. Use the previous version only with a separate restored pre-upgrade backup. See the installation guide.",
+    "check": "Check for updates",
+    "downloadButton": "Download package",
+    "prepare": "Back up and close for manual installation",
+    "ack": "Acknowledge and resume checks",
+    "notes": "Release notes",
+    "noNotes": "No release notes provided.",
+    "package": "{{format}} · {{size}} MiB",
+    "formats": {
+      "linux": "Linux AMD64 archive",
+      "portable": "Windows AMD64 portable ZIP",
+      "nsis": "Windows AMD64 installer"
+    },
+    "progress": "Package download progress",
+    "file": "Verified package location — {{path}}",
+    "backup": "Recovery backup — {{path}}",
+    "retry": "Next check allowed after {{date}}.",
+    "confirm": {
+      "channel": "Use a prerelease channel?",
+      "mode": "Allow installation on normal exit?",
+      "close": "Back up and close the application?"
+    },
+    "warning": {
+      "channel": "This channel includes test releases. An earlier stable version will never replace your installed version automatically.",
+      "mode": "This preference permits unattended installation on exit. This build can only download packages. You must install them manually.",
+      "close": "Save the package location first. The application will finish active operations, verify a recovery backup in its updates folder and close. Then install the package yourself."
+    },
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "commandError": "The updater could not complete this action.",
+    "loading": "Loading update preferences…",
+    "unavailable": "Update storage is unavailable. Use the official release page and the installation guide.",
+    "errors": {
+      "rate": "GitHub has limited requests.",
+      "network": "Cannot reach the official release source. Check your connection and retry.",
+      "metadata": "Release metadata is incomplete or exceeds the check limits.",
+      "integrity": "Package or checksum verification failed. Check the release again.",
+      "archive": "The archive does not match the supported package layout.",
+      "download": "The download stopped before completion.",
+      "space": "There is insufficient space for the package.",
+      "storage": "The private update folder could not be used safely.",
+      "backup": "The recovery backup or handoff could not be verified. The workspace is still open."
+    }
+  },
   drafts: {
     "leave": "Leave this editor? Changes without a local draft will be lost.",
     "privacy": "Keep a draft on this device for up to 7 days? Anyone using this browser profile can access it. Keep passwords, payment details and other sensitive information out of drafts.",

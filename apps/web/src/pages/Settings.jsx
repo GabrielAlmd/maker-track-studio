@@ -4,6 +4,8 @@ import { Moon, Settings2, Sun } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import { useApi } from '../hooks/useApi';
 import { getAppConfig } from '../services/appConfigService';
+import SoftwareUpdates from './SoftwareUpdates';
+import { getDesktopApp } from '../platform/runtime';
 import CalculationSettings from './CalculationSettings';
 import DataBackupsSection from './DataBackupsSection';
 import DataMigrationSection from './DataMigrationSection';
@@ -61,9 +63,10 @@ function FeaturesSection() {
 export default function Settings() {
   const { t } = useTranslation();
   const sections = [['appearance', t('settings.appearance')], ['calculations', t('settings.calculations')], ['features', t('settings.features')], ['migration', t('settings.migration')], ['backups', t('settings.backups')]];
+  if (getDesktopApp()?.GetUpdateStatus) sections.push(['updates', t('updates.title')]);
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get('section');
   const section = sections.some(([key]) => key === requested) ? requested : 'appearance';
   const select = (key) => setSearchParams(key === 'appearance' ? {} : { section: key });
-  return <div><PageHeader title={t('settings.title')} icon={Settings2} description={t('settings.description')} /><nav className="settings-tabs mb-6" aria-label={t('settings.sections')} role="tablist">{sections.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={section === key} className={section === key ? 'settings-tab settings-tab-active' : 'settings-tab'} onClick={() => select(key)}>{label}</button>)}</nav>{section === 'appearance' && <AppearanceSection />}{section === 'calculations' && <CalculationsSection />}{section === 'features' && <FeaturesSection />}{section === 'migration' && <DataMigrationSection />}{section === 'backups' && <DataBackupsSection />}</div>;
+  return <div><PageHeader title={t('settings.title')} icon={Settings2} description={t('settings.description')} /><nav className="settings-tabs mb-6" aria-label={t('settings.sections')} role="tablist">{sections.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={section === key} className={section === key ? 'settings-tab settings-tab-active' : 'settings-tab'} onClick={() => select(key)}>{label}</button>)}</nav>{section === 'updates' && <SoftwareUpdates />}{section === 'appearance' && <AppearanceSection />}{section === 'calculations' && <CalculationsSection />}{section === 'features' && <FeaturesSection />}{section === 'migration' && <DataMigrationSection />}{section === 'backups' && <DataBackupsSection />}</div>;
 }

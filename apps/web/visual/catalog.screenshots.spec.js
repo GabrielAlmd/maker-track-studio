@@ -57,6 +57,26 @@ const ready = {
 };
 
 const scenarios = [
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: locale === 'en' ? 'software-updates' : 'software-updates-pt',
+    route: 'settings?section=updates', desktop: true, locale, fullPage: true,
+    setup: async page => {
+      await page.route('http://127.0.0.1:8080/**', route => route.fulfill({ json: { sales_orders: false } }));
+      await page.addInitScript(() => {
+      window.go = { main: { App: {
+        GetVersion: async () => '1.1.0',
+        GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+        GetUpdateStatus: async () => ({
+          installed: '1.1.0', latest: 'v1.2.0-rc.2', distribution: 'linux',
+          phase: 'available', size: 41943040, lastCheck: 1795258800,
+          notes: 'Improved desktop backup verification.',
+          preferences: { channel: 'rc', mode: 'notify', frequency: 'daily' },
+        }),
+      } } };
+      });
+    },
+    prepare: page => expect(page.getByRole('button', { name: locale === 'en' ? 'Download package' : 'Descarregar pacote' })).toBeVisible(),
+  })),
   ...[false, true].map(mobile => ({
     slug: mobile ? 'inventory-mobile' : 'inventory',
     route: 'inventory',
@@ -1026,7 +1046,7 @@ for (const theme of ['light', 'dark']) {
       await page.clock.setFixedTime(new Date(fixtureTime));
       if (scenario.viewport) await page.setViewportSize(scenario.viewport);
       if (scenario.setup) await scenario.setup(page);
-      await page.goto(`/#/${scenario.route}`);
+      await page.goto(`${scenario.desktop ? "http://127.0.0.1:4174" : ""}/#/${scenario.route}`);
       await scenario.prepare(page);
       if (scenario.locale === 'pt-PT') {
         await expect(page.locator('nav a[href="#/inventory"]')).toHaveText('Inventário');

@@ -197,7 +197,7 @@ function page(items) {
 
 export async function installApiFixtures(pageContext) {
   await pageContext.addInitScript(() => {
-    window.go = {
+    window.go ??= {
       main: {
         App: {
           GetVersion: async () => '1.0.0',
