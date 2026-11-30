@@ -28,12 +28,19 @@ $responseFile = Join-Path $workDir "app-config.json"
 $stdoutLogFile = Join-Path $workDir "app.stdout.log"
 $stderrLogFile = Join-Path $workDir "app.stderr.log"
 $process = $null
+$previousRoaming = $env:APPDATA
 $previousLocalAppData = $env:LOCALAPPDATA
 $previousSQLitePath = $env:SQLITE_PATH
 $previousDiagnosticLevel = $env:DIAGNOSTICS_LEVEL
 $localDataDir = Join-Path $runtimeDir 'local-app-data'
 
 try {
+  $env:APPDATA = Join-Path $runtimeDir 'roaming'
+  $configDir = Join-Path $env:APPDATA '3d-printing-cost-tracker'
+  $updates = Join-Path $configDir 'updates'
+  New-Item -ItemType Directory -Force -Path $updates | Out-Null
+  $preferences = '{"Preferences":{"channel":"stable","mode":"manual","frequency":"daily"}}'
+  Set-Content -LiteralPath (Join-Path $updates 'settings.json') -Value $preferences -Encoding utf8NoBOM
   New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
   New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
@@ -104,6 +111,7 @@ try {
   Write-Output ($payload | ConvertTo-Json -Compress)
 }
 finally {
+  $env:APPDATA = $previousRoaming
   $env:LOCALAPPDATA = $previousLocalAppData
   $env:SQLITE_PATH = $previousSQLitePath
   $env:DIAGNOSTICS_LEVEL = $previousDiagnosticLevel
