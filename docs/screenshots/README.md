@@ -20,7 +20,7 @@ The catalogue covers:
 - the Portuguese (Portugal) Settings screen and calculation-defaults guidance in both themes;
 - create forms, filters (including Print Jobs model search), filament type management and inline cost details;
 - the paginated material inventory, finished-goods balances, and Portuguese lifecycle and movement history on a narrow viewport;
-- the contextual purchase editor with purchase history, and a physical count with a remembered operator and an empty reason;
+- the contextual purchase editor with purchase history, including Portuguese (Portugal) at 390px with fractional amounts and focus on the copied price, and a physical count with a remembered operator and an empty reason;
 - the low-stock filter using verified physical balances, excluding unknown stock;
 - Inventory lifecycle controls for an archived filament with tracking paused on desktop and narrow screens;
 - physical printer profiles, default/archive states and printer-specific costs;

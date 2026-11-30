@@ -50,7 +50,7 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: apps/web
         run: npx playwright install chromium
-      - name: Test proxy configuration and browser against disposable SQLite API
+      - name: Qualify authenticated LAN access and cross-workflow UX against disposable SQLite
         run: python3 scripts/test_lan_proxy.py --nginx /usr/sbin/nginx --helper "${{ runner.temp }}/maker-selfhostctl" --api "${{ runner.temp }}/maker-track-api" --web-root apps/web/dist --browser
 
   frontend-visual:

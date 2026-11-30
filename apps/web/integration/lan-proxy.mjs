@@ -88,10 +88,53 @@ async function exercisePurchaseSuppliers(page) {
   expect(balance).toMatchObject({ verified: true, on_hand: 1012500 });
 }
 
+async function exercisePurchaseReuse(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Record Purchase', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const filament = dialog.getByRole('combobox', { name: 'Filament', exact: true });
+  await filament.fill('Copper');
+  await expect(dialog.getByRole('option', { name: 'Synthetic PLA — Copper' })).toBeVisible();
+  await filament.press('Enter');
+  await expect(filament).toBeFocused();
+  await expect(dialog.getByText('Synthetic supplier · COPPER-2')).toBeVisible();
+  const supplier = dialog.getByLabel('Supplier', { exact: true });
+  const price = dialog.getByLabel('Price (€)');
+  await expect(supplier).toHaveValue('');
+  await expect(price).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Fill blank details and quantity' }).click();
+  await expect(supplier).toHaveValue('Synthetic supplier');
+  await expect(dialog.getByLabel('Supplier reference')).toHaveValue('COPPER-2');
+  await expect(dialog.getByLabel('Amount (kg)')).toHaveValue('1');
+  await expect(price).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Use previous date for this batch' }).click();
+  await expect(dialog.getByLabel('Purchase Date')).toHaveValue('2026-11-20');
+  await dialog.getByRole('button', { name: 'Use previous total price' }).click();
+  await expect(price).toHaveValue('22.5');
+  await price.fill('23.75');
+  const saved = page.waitForResponse(response => response.url().endsWith('/filament-purchases/batch')
+    && response.request().method() === 'POST');
+  const submit = dialog.getByRole('button', { name: 'Record Purchase', exact: true });
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport();
+  await submit.click();
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  const [purchase] = await response.json();
+  expect(purchase).toMatchObject({ amount: 1, price: 23.75, supplier_reference: 'COPPER-2' });
+  expect(purchase.purchase_date.slice(0, 10)).toBe('2026-11-20');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText('€23.75', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 960 });
+}
+
 async function exerciseModelMaterials(page) {
-  const created = await page.evaluate(async () => (await fetch('/api/filaments', {
+  const created = await page.evaluate(async () => (await fetch('/api/filament-purchases/batch', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ brand: 'Synthetic', type: 'PETG', color: 'Blue', avg_price: 20 }),
+    body: JSON.stringify({ operation_id: crypto.randomUUID(), purchase_date: '2026-09-01T12:00:00Z', items: [
+      { new_filament: { brand: 'Synthetic', type: 'PETG', color: 'Blue' }, amount: 0.1, price: 2 },
+    ] }),
   })).status);
   expect(created).toBe(201);
   await page.getByRole('link', { name: 'Models', exact: true }).click();
@@ -130,8 +173,11 @@ async function exerciseProductionEstimate(page) {
   await page.getByRole('link', { name: 'Print Jobs', exact: true }).click();
   await page.getByRole('button', { name: 'Plan production' }).click();
   const dialog = page.getByRole('dialog', { name: 'Plan production' });
-  await expect(dialog.getByLabel('Model', { exact: true })).toBeDisabled();
-  releaseCatalogue();
+  try {
+    await expect(dialog.getByLabel('Model', { exact: true })).toBeDisabled();
+  } finally {
+    releaseCatalogue();
+  }
   await dialog.getByLabel('Printer', { exact: true }).fill('Browser fixture');
   await dialog.getByRole('option', { name: 'Browser fixture' }).click();
   await dialog.getByLabel('Model', { exact: true }).fill('Synthetic housing shell');
@@ -149,6 +195,38 @@ async function exerciseProductionEstimate(page) {
   expect(production.runs[0].materials[0]).toMatchObject({
     estimated_weight_g: 43, weight_used: 43, measurement_state: 'estimated',
   });
+}
+
+async function exerciseDraftRecovery(page) {
+  const readJobs = () => page.evaluate(async () => {
+    const response = await fetch('/api/print-jobs');
+    if (!response.ok) throw new Error(`Reading print jobs failed (${response.status})`);
+    return response.json();
+  });
+  const before = await readJobs();
+  const open = page.getByRole('button', { name: 'Plan production' });
+  const dialog = page.getByRole('dialog', { name: 'Plan production' });
+  const date = dialog.locator('input[name="print_date"]');
+  await open.click();
+  await date.fill('2026-09-22');
+  await dialog.getByRole('button', { name: 'Keep a local draft' }).click();
+  await dialog.getByRole('button', { name: 'Keep on this device' }).click();
+  await expect(dialog.getByText('Local draft kept on this device.')).toBeVisible();
+  page.once('dialog', prompt => prompt.dismiss());
+  await page.keyboard.press('Escape');
+  await expect(date).toHaveValue('2026-09-22');
+  page.once('dialog', prompt => prompt.accept());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await open.click();
+  await expect(date).not.toHaveValue('2026-09-22');
+  await dialog.getByRole('button', { name: 'Restore draft' }).click();
+  await expect(date).toHaveValue('2026-09-22');
+  expect(await readJobs()).toEqual(before);
+  page.once('dialog', prompt => prompt.accept());
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
 }
 
 async function exerciseQuickSale(page) {
@@ -333,6 +411,152 @@ async function exerciseCommercialProduction(page, saleId) {
   expect(finance.payable_cents).toBe(2598);
 }
 
+async function saveRun(page, editor) {
+  const saved = page.waitForResponse(response => /\/api\/v2\/production\/jobs\/[^/]+$/.test(new URL(response.url()).pathname)
+    && response.request().method() === 'PUT');
+  await editor.getByRole('button', { name: 'Save production', exact: true }).click();
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(200);
+  await expect(editor).toBeHidden();
+  return response.json();
+}
+
+async function executeOrderRun(page, open, printerName, minutes, cents) {
+  const editor = page.getByRole('dialog', { name: 'Production runs' });
+  const status = editor.locator('select[name="runs.0.status"]');
+  await open.click();
+  await status.selectOption('in_progress');
+  const printer = editor.getByRole('combobox', { name: 'Actual printer', exact: true });
+  await printer.click();
+  await printer.fill(printerName);
+  await editor.getByRole('option', { name: printerName, exact: true }).click();
+  await editor.getByRole('checkbox', { name: /confirm the actual printer/ }).check();
+  const started = await saveRun(page, editor);
+  expect(started.runs[0].cost_snapshot.printer.printer_name).toBe(printerName);
+
+  await open.click();
+  await status.selectOption('completed');
+  await editor.getByLabel('attempted', { exact: true }).fill('1');
+  await editor.getByLabel('accepted', { exact: true }).fill('1');
+  await editor.getByLabel('rejected', { exact: true }).fill('0');
+  await editor.getByLabel('Actual minutes').fill(String(minutes));
+  await editor.getByLabel('Actual labor hours').fill('0');
+  await editor.getByRole('checkbox', { name: /Labor is recorded/ }).check();
+  await editor.getByRole('checkbox', { name: /All physical material use is recorded/ }).check();
+  await editor.locator('select[name="runs.0.materials.0.measurement_state"]').selectOption('verified');
+  await editor.getByLabel('Total grams').fill('21.5');
+  await editor.getByLabel('Included waste grams').fill('0');
+  const completed = await saveRun(page, editor);
+  const [run] = completed.runs;
+  expect(run.actual_cost.components).toMatchObject({ material_cents: 43, labor_cents: 0, total_cents: cents });
+  return { runItemId: run.items[0].id, modelId: run.items[0].model_id, materialId: run.materials[0].filament_id };
+}
+
+async function exerciseAcceptedOrder(page, orderId) {
+  const path = `/api/v2/business/orders/${orderId}`;
+  const read = url => page.evaluate(async url => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${response.status} reading ${url}`);
+    return response.json();
+  }, url);
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(`**${path}/production`, async route => {
+    await held;
+    await route.abort();
+  }, { times: 1 });
+  try {
+    await page.goto(`${origin}/#/business/orders/${orderId}?section=production`);
+    const production = page.getByRole('region', { name: 'Production plan' });
+    await expect(production.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible();
+    await expect(page.getByText('No allocated stock actions available.')).toBeVisible();
+  } finally {
+    release();
+  }
+  const loadError = page.getByRole('alert').filter({ hasText: 'Could not load the production plan' });
+  await expect(loadError).toBeVisible();
+  await loadError.getByRole('button', { name: 'Try again', exact: true }).click();
+
+  const create = page.getByRole('button', { name: 'Create production', exact: true });
+  const editor = page.getByRole('dialog', { name: 'Create production' });
+  const planned = editor.getByLabel('planned', { exact: true });
+  const time = editor.locator('[name="runs.0.estimated_time_minutes"]');
+  const printerNames = ['Proxy fixture', 'Browser fixture'];
+  const runItemIds = [];
+  for (const [index, printerName] of printerNames.entries()) {
+    await create.click();
+    await expect(editor.getByLabel('Model', { exact: true })).toHaveValue('Synthetic housing shell');
+    await expect(planned).toHaveValue(String(2 - index));
+    await expect(time).toHaveValue(String(25 * (2 - index)));
+    await expect(editor.getByLabel('Total grams')).toHaveValue(String(21.5 * (2 - index)));
+    if (index === 0) await planned.fill('1');
+    const printer = editor.getByRole('combobox', { name: 'Printer', exact: true });
+    await printer.click();
+    await printer.fill(printerName);
+    await editor.getByRole('option', { name: printerName, exact: true }).click();
+    await expect(time).toHaveValue('25');
+    await expect(editor.getByLabel('Total grams')).toHaveValue('21.5');
+    const saved = page.waitForResponse(response => response.url().includes(`${path}/production/lines/`)
+      && response.url().endsWith('/jobs') && response.request().method() === 'POST');
+    await editor.getByRole('button', { name: 'Save production' }).click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(201);
+    runItemIds.push((await response.json()).runs[0].items[0].id);
+    await expect(editor).toBeHidden();
+  }
+  const jobs = page.getByRole('button', { name: 'Open production job' });
+  await expect(jobs).toHaveCount(2);
+  await expect(create).toHaveCount(0);
+  const plan = await read(path + '/production');
+  expect(plan.items[0].links.map(link => link.print_run_item_id).sort()).toEqual([...runItemIds].sort());
+  const open = id => page.getByText(new RegExp(`Item ${id.slice(0, 8)}`))
+    .locator('..').getByRole('button', { name: 'Open production job' });
+  // 21.5 g at €20/kg plus 30 or 60 minutes at €0.28/h, with zero recorded labor.
+  const first = await executeOrderRun(page, open(runItemIds[0]), printerNames[0], 30, 57);
+  const second = await executeOrderRun(page, open(runItemIds[1]), printerNames[1], 60, 71);
+  expect([first.runItemId, second.runItemId]).toEqual(runItemIds);
+  expect(second.materialId).toBe(first.materialId);
+  expect(await read(`/api/v2/inventory/balances/filament/${first.materialId}`))
+    .toMatchObject({ verified: false, on_hand: 57000 });
+  const readOutputStock = () => read(`/api/v2/inventory/balances/model/${first.modelId}`);
+  expect(await readOutputStock()).toMatchObject({ on_hand: 2, reserved: 0 });
+
+  const allocated = page.getByLabel('Allocated', { exact: true });
+  await expect(allocated).toHaveCount(2);
+  for (const field of await allocated.all()) await field.fill('1');
+  await page.getByRole('button', { name: 'Save production plan' }).click();
+  await expect(page.getByText('Order production: Complete')).toBeVisible();
+  const action = page.getByRole('combobox', { name: 'Action', exact: true });
+  for (const { kind, tally, count } of [
+    { kind: 'Reserve', tally: 'Reserved 1 · Shipped 0 · Returned 0', count: 1 },
+    { kind: 'Ship', tally: 'Reserved 0 · Shipped 1 · Returned 0', count: 1 },
+    { kind: 'Reserve', tally: 'Reserved 1 · Shipped 0 · Returned 0', count: 1 },
+    { kind: 'Ship', tally: 'Reserved 0 · Shipped 1 · Returned 0', count: 2 },
+  ]) {
+    await action.click();
+    await action.fill(kind);
+    await expect(page.getByRole('option', { name: new RegExp(`^${kind} ·`) }).first()).toBeVisible();
+    await action.press('Enter');
+    await page.getByLabel('Reason or shipment reference', { exact: true }).fill('Synthetic order qualification');
+    const saved = page.waitForResponse(response => response.url().endsWith(path + '/fulfilment')
+      && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Record event' }).click();
+    const response = await saved;
+    expect(response.ok(), await response.text()).toBe(true);
+    await expect(page.getByText(tally, { exact: true })).toHaveCount(count);
+  }
+  await page.getByRole('link', { name: 'Financials', exact: true }).click();
+  await page.reload();
+  const dispatched = page.getByRole('heading', { name: 'Invoices and payments' }).locator('..')
+    .getByText('Actual cost at dispatch', { exact: true }).locator('..');
+  await expect(dispatched.getByText('€1.28', { exact: true })).toBeVisible();
+  expect(await read(path + '/finance')).toMatchObject({ payable_cents: 2400, actual_production_cents: 128, actual_frozen: true });
+  const fulfilment = await read(path + '/fulfilment');
+  expect(fulfilment.lines.map(line => ({ reserved: line.reserved, shipped: line.shipped })))
+    .toEqual([{ reserved: 0, shipped: 1 }, { reserved: 0, shipped: 1 }]);
+  expect(await readOutputStock()).toMatchObject({ on_hand: 0, reserved: 0 });
+}
+
 async function exerciseBusinessOperations(page) {
   await page.goto(`${origin}/#/settings?section=features`);
   const feature = page.getByRole('checkbox', { name: 'Business Operations' });
@@ -346,7 +570,15 @@ async function exerciseBusinessOperations(page) {
   await page.goto(`${origin}/#/business/budgets/new`);
   await page.getByLabel('Title', { exact: true }).fill('Synthetic housing');
   await page.getByLabel('Customer', { exact: true }).fill('Synthetic workshop');
+  await expect(page.getByRole('option', { name: 'Synthetic workshop' })).toBeVisible();
   await page.getByLabel('Customer', { exact: true }).press('Enter');
+  const model = page.getByRole('combobox', { name: 'Model', exact: true });
+  await model.fill('Synthetic housing shell');
+  await expect(page.getByRole('option', { name: 'Synthetic housing shell' })).toBeVisible();
+  await model.press('Enter');
+  await expect(model).toBeFocused();
+  await expect(page.getByLabel('Print minutes per unit')).toHaveValue('25');
+  await expect(page.getByLabel('Grams per unit')).toHaveValue('21.5');
   await page.getByLabel('Name', { exact: true }).fill('Housing');
   const quantity = page.getByLabel('Quantity', { exact: true });
   await quantity.fill('0');
@@ -356,7 +588,7 @@ async function exerciseBusinessOperations(page) {
   await page.getByLabel('Printer cost basis').selectOption('global');
   await page.getByLabel('Post-processing per unit (EUR cents)').fill('250');
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('Internal estimate €5.00')).toBeVisible();
+  await expect(page.getByText('Internal estimate €6.18')).toBeVisible();
   await page.getByRole('link', { name: 'Create proposal from budget' }).click();
 
   await page.getByLabel('Valid until').fill('2099-12-31');
@@ -410,6 +642,8 @@ async function exerciseBusinessOperations(page) {
   await expect(page.getByRole('alert')).toContainText('this action is no longer available');
   await page.goto(`${origin}/#/business/orders`);
   await expect(page.getByRole('link', { name: 'Synthetic housing' })).toHaveCount(1);
+  await exerciseAcceptedOrder(page, orderId);
+  await page.goto(`${origin}/#/business/orders`);
   const saleId = await exerciseQuickSale(page);
   await exerciseCommercialProduction(page, saleId);
 
@@ -460,14 +694,21 @@ try {
   expect(created).toBe(201);
   await page.reload();
   await expect(page.getByText('Browser fixture', { exact: true })).toBeVisible();
-  await exerciseMaterialLifecycle(page);
-  await exercisePurchaseSuppliers(page);
-  await exerciseModelMaterials(page);
-  await exerciseProductionEstimate(page);
-  await exerciseBusinessOperations(page);
+  for (const [label, exercise] of [
+    ['Inventory reconciliation', exerciseMaterialLifecycle],
+    ['Purchase supplier and reorder details', exercisePurchaseSuppliers],
+    ['Responsive keyboard selection and purchase reuse', exercisePurchaseReuse],
+    ['Model material requirements', exerciseModelMaterials],
+    ['Standalone production estimates', exerciseProductionEstimate],
+    ['Draft recovery after reload', exerciseDraftRecovery],
+    ['Proposal, multi-printer production, fulfilment, finance and Quick Sale', exerciseBusinessOperations],
+  ]) {
+    console.log(`Chromium: ${label}`);
+    await exercise(page);
+  }
   expect(errors).toEqual([]);
   await context.close();
-  console.log('PASS: Chromium authenticated UI, readiness, API writes, Inventory reconciliation, purchase suppliers, Model materials, production estimates, commercial handoff and Business Operations');
+  console.log('PASS: authenticated Chromium workflows against disposable SQLite');
 } finally {
   await browser.close();
 }

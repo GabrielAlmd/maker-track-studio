@@ -37,6 +37,8 @@ for the relevant procedures and current limitations.
 Promote the candidate from `develop` only after Inventory and Business
 Operations pass together on the exact candidate commit. Record the CI run,
 artifact identity, supported platform and result in the release evidence.
+Use the [v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) to record
+the exact candidate and outstanding evidence before release owner approval.
 
 - [ ] Record the [consistency review](../.agents/prompts/review-consistency.md)
   for the combined candidate against `main`. Check issue PR review records,
