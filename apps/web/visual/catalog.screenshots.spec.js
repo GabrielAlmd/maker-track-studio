@@ -1054,6 +1054,15 @@ for (const theme of ['light', 'dark']) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       if (scenario.fullPage) await expandScrollableAppForScreenshot(page);
       await waitForBundledFonts(page);
+      if (scenario.desktop) {
+        // Recreate native select layout with the bundled font already loaded.
+        // Chromium can retain a one-pixel baseline offset from its initial paint.
+        await page.locator('select').evaluateAll(selects => {
+          for (const select of selects) select.hidden = true;
+          document.body.getBoundingClientRect();
+          for (const select of selects) select.hidden = false;
+        });
+      }
 
       const screenshotOptions = {
         fullPage: Boolean(scenario.fullPage),
