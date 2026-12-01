@@ -3,8 +3,7 @@
 The image workflow builds AMD64 and ARM64 using Buildx
 (native AMD64 and ARM64 build/test runners). The publisher copies the scanned
 OCI archives without rebuilding. Publication occurs through the Desktop release workflow on version tags.
-v1.0.0 is published; v1.0.1 is in preparation. Current patch evidence and
-pending platform checks belong in the [readiness record](RELEASE_READINESS_1.0.1.md).
+The [published v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1) lists the stable image and its pinned digest. Track candidate validation in the [v1.1.0 readiness record](RELEASE_READINESS_1.1.0.md).
 
 ## Installation
 
@@ -17,7 +16,7 @@ network filesystems for SQLite. No Go/Node installation is needed for image pull
 Copy `deployments/self-hosted/compose.yml`, `setup-secrets.sh`,
 `reset-password.sh` and `.env.example` into a private
 installation directory; copy the latter to `.env`. Set an actually published
-explicit version, the host LAN IPv4 address and an HTTPS origin on port 443 (or a chosen available HTTPS port).
+explicit version, the host LAN IPv4 address and an HTTPS origin matching the configured port (8443 by default).
 Optional digest pin: `MAKER_TRACK_VERSION=vX.Y.Z@sha256:<manifest-digest>`.
 The placeholder version deliberately cannot install an unqualified release.
 
@@ -46,7 +45,7 @@ Verify the certificate fingerprint on the server, then install it in each
 client's trusted root store. Never distribute the CA private key. Open the exact
 configured origin and authenticate using the generated shared login.
 
-Publish only the configured HTTPS port (443 by default). The API uses loopback inside the container, without a host
+Publish only the configured HTTPS port (8443 by default). The API uses loopback inside the container, without a host
 port mapping. Bind to a dedicated LAN IP and restrict Docker-forwarded traffic
 using the host's Docker-aware firewall (ordinary UFW input rules may not cover
 published ports). Allow only trusted subnets, deny guest networks and WAN on IPv4
@@ -82,8 +81,9 @@ record the current version/digest. Stop the app and make a cold copy of all name
 volumes, including CA storage, using your volume backup tooling. Change the
 version in `.env`, then run `docker compose pull` and `docker compose up -d
 --no-build`. Do not delete volumes. Verify readiness, data and a backup export.
-For rollback stop the app, restore the pre-upgrade volume copies and previous
-version, then start again. Never assume an older binary can open a newer schema.
+For rollback, stop the app and preserve the upgraded volumes separately.
+Restore the pre-upgrade volume copies and previous pinned version, then start
+again. Never assume an older binary can open a newer schema.
 
 `docker compose down` uninstalls containers while preserving data. Do **not** use
 `down -v` unless intentionally destroying the installation. To relocate, stop the
@@ -120,7 +120,7 @@ and rollback from cold volume copies. Broader browser and independent LAN checks
 remain release gates. Deployment to physical devices is performed manually.
 Desktop Windows/Linux packaging remains in its existing workflow.
 
-## v1.0.1 release qualification
+## v1.1.0 release qualification
 
 Pull requests and manual builds validate both target architectures without package
 write permissions or registry login. Only version-tag pushes in the upstream
@@ -129,9 +129,9 @@ and SBOM attestations; CI checks the combined manifest for AMD64 and ARM64 and
 retains the manifest and immutable image reference as release evidence. Buildx
 uses GitHub Actions caches for both paths.
 
-The v1.0.1 patch is not qualified until the required CI runtime results for
+The v1.1.0 candidate requires qualification. Record the required CI runtime results for
 both architectures, compatibility evidence, browser coverage and target-device
-checks have been recorded for the exact release source. Confirmed unaddressed
+checks for the exact release source. Confirmed unaddressed
 critical/high-risk security findings block publication. A successful image
 build alone does not satisfy these gates.
 
@@ -155,9 +155,9 @@ They do not deploy to your devices. Each job uploads a `self-hosted-runtime-*`
 artifact with phase logs, image identity, architecture and explicit test status,
 including on failure.
 
-For v1.0.1, use the published v1.0.0 image tag/digest as the baseline, verifying
+For v1.1.0, use the published v1.0.1 image digest as the baseline, verifying
 its availability in GHCR first. Without a baseline, `result.txt` reports
-`upgrade_rollback=NOT_EXECUTED`; this does not satisfy the patch release gate.
+`upgrade_rollback=NOT_EXECUTED`; a recorded upgrade and rollback result is required for qualification.
 If the matching image cannot be obtained, record the check as blocked.
 Supply `baseline-image` when
 starting the workflow manually, or set repository variable
@@ -173,10 +173,10 @@ and verifies the original records without the post-upgrade change. CA storage
 is restored too, and the same trusted certificate is used throughout.
 
 Tagged Desktop releases complete shared preflight first, then run browser,
-container and native Desktop checks in parallel. All must pass before image
-publication and release attachment. See [CI execution policy](CI.md) for artifact
+container and native Desktop checks in parallel. Stable tags publish the scanned
+images after validation. Preview tags publish Desktop packages only. See [CI execution policy](CI.md) for artifact
 reuse, cancellation and runner allocation.
-The release includes `self-hosted-image.txt` with the pinned image reference,
+A stable release includes `self-hosted-image.txt` with the pinned image reference,
 `self-hosted-execution-evidence.tar.gz` with manifest and per-platform results,
 and `SHA256SUMS` covering the archives and installers. No tag or image is
 published by a pull request or a manual validation run.

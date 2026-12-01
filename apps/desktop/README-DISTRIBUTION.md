@@ -64,7 +64,9 @@ Não altere nem copie manualmente os ficheiros internos da base de dados; use se
 
 ### Atualizações de software
 
-Após a primeira atualização manual da série v1.0.x, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
+O gestor de atualizações faz parte da próxima v1.1.0. A v1.0.1 é a versão estável publicada.
+
+Após atualizar manualmente da série v1.0.x para uma versão com o gestor de atualizações, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
 
 Estável inclui as versões finais. O canal de candidatas a lançamento inclui também as RC, Beta acrescenta as betas e Alfa inclui todos os canais. Confirme a mudança para um canal de pré-lançamento. Ao voltar ao canal Estável, a aplicação aguarda uma versão final mais recente. A descarga automática guarda o pacote verificado. Instalar ao sair exige consentimento e funciona apenas como descarga automática nas três distribuições enquanto a aplicação não puder verificar a identidade do editor.
 
@@ -148,7 +150,9 @@ Do not edit or copy the internal database files manually; always use backup expo
 
 ### Software Updates
 
-After the first manual upgrade from v1.0.x, open **Settings > Software Updates**. Stable, notify-only and daily checks are the defaults. Choose startup (one-hour cooldown), daily or weekly checks. Manual mode sends a request only when you check. A failed or offline check keeps the last successful time. Normal work stays available. A rate limit also applies to manual checks.
+The updater is part of the upcoming v1.1.0 release. v1.0.1 is the published stable release.
+
+After manually upgrading from v1.0.x to an updater-enabled release, open **Settings > Software Updates**. Stable, notify-only and daily checks are the defaults. Choose startup (one-hour cooldown), daily or weekly checks. Manual mode sends a request only when you check. A failed or offline check keeps the last successful time. Normal work stays available. A rate limit also applies to manual checks.
 
 Stable offers final releases. RC adds release candidates, Beta also adds betas, and Alpha adds alphas. Confirm preview changes. Returning to Stable waits for a newer final version. Download-only saves a verified package. Install-on-exit requires explicit consent and currently falls back to download-only on all three platforms because this build lacks a pinned publisher identity.
 

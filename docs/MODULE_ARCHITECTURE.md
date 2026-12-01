@@ -1,6 +1,6 @@
 # Desktop module architecture
 
-For the planned v1.1.0 evolution, see
+For the design behind the v1.1.0 implementation, see
 [BUS-01](architecture/BUSINESS_V1_1.md). Business Operations retains the
 `sales_orders` module ID and feature key. Core Inventory owns physical stock and
 reservations; Business owns commercial links and invokes Inventory using the

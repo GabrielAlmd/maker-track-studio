@@ -4,8 +4,8 @@ Open **Business Operations > Proposals > Choose a budget to quote** or use
 **Create proposal from budget** on a saved [budget](BUSINESS_BUDGETS.md).
 The draft uses that budget revision. Save the draft to see its internal cost
 comparison. After setting a validity date, use **Issue proposal**, then **View
-issued document** to review the customer-facing terms and prices. PDF export
-and attachments are tracked in #27.
+issued document** to review the customer-facing terms and prices. Export the issued revision as a PDF. After confirming an order,
+use its **Documents** tab to manage [order attachments](#proposal-pdfs-and-order-documents).
 
 1. Select an active customer and a budget revision. A budget assigned to a
    customer can be quoted to that customer. An unassigned budget can be quoted

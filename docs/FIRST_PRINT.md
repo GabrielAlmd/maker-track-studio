@@ -8,7 +8,7 @@ Use this example in a disposable workspace, not over your existing records.
 All names and amounts below are fictional. For your own workspace, enter your
 actual costs. Install from the official [Releases](https://github.com/GabrielAlmd/maker-track-studio/releases)
 and follow the [Desktop guide](../apps/desktop/README-DISTRIBUTION.md) or
-[Self-Hosted guide](SELF_HOSTED.md). v1.0.0 is published; v1.0.1 is in preparation.
+[Self-Hosted guide](SELF_HOSTED.md). v1.0.1 is the published stable release.
 
 ### 1. Set starting costs
 
@@ -94,7 +94,7 @@ Experimente numa instalação descartável, sem substituir os seus registos.
 Os nomes e valores são fictícios. Para utilização real, introduza os seus custos.
 Descarregue a aplicação das [Releases oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases)
 e siga o [guia Desktop](../apps/desktop/README-DISTRIBUTION.md) ou
-[Self-Hosted](SELF_HOSTED.md). A v1.0.0 está publicada; a v1.0.1 está em preparação.
+[Self-Hosted](SELF_HOSTED.md). A versão estável publicada é a v1.0.1.
 
 1. Em **Definições > Custos e cálculos**, escolha o modo **Simples**: eletricidade
    **0,20 €/hora**, desgaste **0,30 €/hora**, trabalho **12 €/hora** e fator de
@@ -139,23 +139,20 @@ through their forms. Reload retained the print; the real API returned material
 export/import preserved that print and removed a synthetic post-export record.
 
 This verifies the local browser/shared-backend workflow, not a packaged Wails
-app, native installer or authenticated LAN deployment. Those checks and upgrade
-from the published v1.0.0 remain pending in the [readiness record](RELEASE_READINESS_1.0.1.md).
+app, native installer or authenticated LAN deployment. At the time, those checks and the upgrade from the published v1.0.0 were pending in the [readiness record](RELEASE_READINESS_1.0.1.md).
 
 Em 2026-11-10, o percurso em inglês foi verificado em Chromium com a API Go
 real e uma base SQLite descartável: total de 5,70 €, persistência após recarregar
 e exportação/importação ZIP confirmados. Esta verificação não qualifica os
-instaladores, Wails, LAN nem a atualização da v1.0.0; esses pontos continuam
-pendentes no registo de preparação.
+instaladores, Wails, LAN nem a atualização da v1.0.0. Na altura, esses pontos
+estavam pendentes no registo de preparação.
 
-## Planned multi-plate support / Suporte previsto para várias placas
+## Multiple plates in v1.1.0 / Várias placas na v1.1.0
 
-The [v1.1.0 production design](architecture/PRODUCTION_V1_1.md) separates plate
-plans from actual runs and accepted/rejected pieces. It is not yet available in
-the application. Continue recording jobs with the current workflow; this design
-changes no existing data. Older counts will not automatically confirm stock.
+In the v1.1.0 candidate, open **Print Jobs > Plan production** to record separate physical runs. Enter actual time,
+measured material and accepted or rejected pieces when completing each run.
+Only verified output enters finished stock. [Production lifecycle](PRODUCTION_LIFECYCLE.md)
 
-O [desenho de produção para v1.1.0](architecture/PRODUCTION_V1_1.md) separa os
-planos por placa das execuções e das peças aceites/rejeitadas. Ainda não está
-disponível na aplicação. Continue a registar trabalhos pelo fluxo atual; este
-desenho não altera os dados existentes nem confirma automaticamente o stock.
+Na versão candidata, escolha **Planear produção** para registar cada execução.
+Ao concluir, indique o tempo real, o material consumido e as peças aceites ou
+rejeitadas. Só as peças aceites e verificadas entram no stock de produtos acabados.

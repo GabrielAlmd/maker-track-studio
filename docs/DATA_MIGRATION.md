@@ -2,7 +2,7 @@
 
 Physical Inventory history transfers through a full workspace backup. CSV/XLSX imports do not establish an opening stock count. See the [Inventory ledger](INVENTORY_LEDGER.md).
 
-For implemented INV-03 lifecycle behavior and schema 6, see [Production lifecycle](PRODUCTION_LIFECYCLE.md).
+Use a full ZIP to transfer production runs, commercial history and managed attachments. See [schema compatibility and recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure).
 
 Open **Settings > Data Migration** to move existing tabular records into Maker
 Track Studio. An empty workspace also links to the wizard from the Dashboard.

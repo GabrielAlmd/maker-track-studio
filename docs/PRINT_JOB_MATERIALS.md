@@ -27,9 +27,7 @@ For rows with physical waste recorded, the cost-only
 `filament_waste_factor` applies to non-waste grams, then the physical waste
 grams are added once. Older rows retain their historical cost calculation,
 which applies the factor to all `weight_used` grams. The factor never changes
-recorded grams. Physical stock is not deducted by this version of Print Jobs;
-the future Inventory ledger will deduct verified actual grams once and never
-deduct slicer estimates or apply the cost-only factor to stock.
+recorded grams. Legacy job edits do not post physical stock. Completing or failing a production run, or cancelling an in-progress run, posts verified consumption once. See the [Inventory ledger](INVENTORY_LEDGER.md).
 
 The Print Job form sends job fields and material rows in one request. The API
 commits them together; invalid material IDs or failed writes leave the existing
