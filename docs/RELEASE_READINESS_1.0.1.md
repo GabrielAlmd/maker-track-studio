@@ -1,7 +1,6 @@
 # v1.0.1 readiness record
 
-Status: preparation in progress. v1.0.0 is published. This record does not
-publish or qualify v1.0.1. The maintainer creates the release after merge.
+Historical pre-publication evidence. The following entries describe checks recorded during preparation. The [v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1) was published on 15 November 2026.
 
 ## Identity and evidence rules
 

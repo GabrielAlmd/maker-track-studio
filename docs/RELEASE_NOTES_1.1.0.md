@@ -1,9 +1,47 @@
-# v1.1.0 release notes (draft)
+# Maker Track Studio v1.1.0 release notes
 
-## Desktop software updates
+Draft for the upcoming release. v1.0.1 remains the [published stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1). The changes below are in the candidate source. Final qualification and publication are pending. [Qualification record](RELEASE_READINESS_1.1.0.md)
 
-The Desktop application can check official GitHub releases, choose a release channel and download a compatible package with SHA-256 verification. Software Updates can prepare and validate a recovery backup before a manual installation. Existing v1.0.x users install the updater-enabled version manually. Unattended installation awaits qualified publisher verification. See the [installation guide](../apps/desktop/README-DISTRIBUTION.md#software-updates).
+## Production and Inventory
 
-A aplicação Desktop pode consultar versões oficiais no GitHub, selecionar o canal e descarregar um pacote compatível com verificação SHA-256. Antes da instalação manual, pode criar e verificar uma cópia de recuperação. Os utilizadores da série v1.0.x instalam manualmente a primeira versão com o gestor de atualizações. A instalação automática aguarda a verificação qualificada do editor. Consulte o [guia de instalação](../apps/desktop/README-DISTRIBUTION.md#atualizações-de-software).
+Plan a job as a set of physical runs. A plate can contain different models and materials. Review suggested material and time from the model or import supported slicer estimates. Start the run on the printer actually used, record measured time and material, then enter accepted and rejected quantities. Record a reprint as another run. [Production lifecycle](PRODUCTION_LIFECYCLE.md) · [Slicer formats and limits](SLICER_IMPORT.md)
 
-The release owner will consolidate Inventory, Production and Business Operations changes and final artifact evidence for the approved release.
+Inventory records purchases, measured consumption, physical counts and accepted finished goods. Use a physical count to establish a verified stock balance after upgrading. Estimated consumption and historical piece counts cannot establish a shelf balance. Material tracking can be paused and resumed, low-stock warnings configured, and unused catalogue entries archived. Supplier details and reorder links are optional. [Inventory guide](INVENTORY_LEDGER.md) · [Model requirements](MODEL_MATERIALS.md)
+
+## Optional Business Operations
+
+Enable Business Operations in **Settings > Features** to prepare an internal budget, issue a priced customer proposal or PDF, and confirm the accepted revision as an order. Plan production across printers, allocate accepted units, then reserve, ship or restock inspected returns. Orders retain agreed prices, attachments, invoice entries, payments, refunds and recorded fulfilment costs. Quick Sale supports made-to-order demand and immediate dispatch from an available lot. [Budgets](BUSINESS_BUDGETS.md) · [Proposals](BUSINESS_PROPOSALS.md) · [Quick Sale](BUSINESS_QUICK_SALE.md) · [Orders and finance](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
+
+## Costs, history and workflow improvements
+
+- Compare estimates using a selected printer or an accepted-unit-weighted mix. A 60:40 mix at €1.51 and €1.31 gives €1.43 per unit. Starting a run captures the physical printer’s rates. Actual costs use recorded production evidence, including measured waste. [Printer costs](PRINTER_PROFILES.md)
+- Budgets and Quick Sales share calculation rules. A margin is a fraction of selling price. A markup is a fraction of cost. An €8 cost gives €10.00 at 20% margin or €9.60 at 20% markup. Order discounts and mixed-run costs retain residual cents when allocated. Historical accepted prices stay frozen. [Cost contracts and worked examples](architecture/REGRESSION_GATES_V1_1.md)
+- Reports distinguish estimates from actual costs. Incomplete evidence can leave profitability unavailable. Retrying a committed production or fulfilment operation reuses its recorded result. Stale revisions require review before another save. [Reports and exports](REPORT_EXPORT.md)
+- Search catalogue entries from forms, reuse prior purchase details, and review suggested model materials or commercial prices before saving. Supported forms offer opt-in local draft recovery. A recovered draft still needs review and submission. [Workflow contracts](architecture/CANONICAL_CONTRACTS_V1_1.md)
+
+## Upgrade from v1.0.1
+
+Use these steps when v1.1.0 artifacts are published. Use a disposable workspace for candidate testing.
+
+1. Export a full ZIP under **Settings → Data & Backups**. Retain the prior installer or complete portable directory. For Self-Hosted, record the old image digest and retain cold copies of all persistent volumes, including TLS storage.
+2. Close the running application. On Windows x64, upgrade the installer installation in place or extract the portable ZIP into a fresh directory. On Linux x64, extract the archive into a fresh directory. For Self-Hosted, use the published Linux AMD64 or ARM64 image pinned by digest. Obtain packages and checksums from the [official releases](https://github.com/GabrielAlmd/maker-track-studio/releases).
+3. Open the migrated workspace twice. Compare existing printer, material and order records, accepted terms, attachments and settings with your pre-upgrade records. Review opening stock before using new reservations or dispatching goods.
+4. For recovery, stop the application and preserve the upgraded workspace separately. Start the previous compatible build with a separate workspace and restore the **pre-upgrade** ZIP, or keep a separate copy of the upgraded volumes and restore the complete pre-upgrade volume set with the previous container digest. The restored workspace contains transactions through the backup date. ZIP format 1 now carries backup schema 26. [SQLite recovery](SQLITE_RECOVERY.md) · [Self-Hosted recovery](SELF_HOSTED.md)
+
+## Desktop updates and limitations
+
+v1.0.1 users install v1.1.0 manually. The Desktop update manager checks official GitHub releases on Stable, RC, Beta or Alpha channels, downloads the compatible package and verifies SHA-256. It can verify a recovery backup before closing for manual installation. A checksum verifies the bytes against the release metadata. Independent publisher verification and unattended installation are unavailable. Offline use continues with the installed version. Self-Hosted upgrades use Compose. [Desktop installation and updates](../apps/desktop/README-DISTRIBUTION.md)
+
+Slicer support covers specific text G-code summaries and Bambu-style 3MF plate layouts. Review unmapped models, quantities, material and time before saving. LAN deployments require an authenticated HTTPS proxy and one SQLite owner. Desktop and Self-Hosted exchange data through explicit backups. [Supported imports](SLICER_IMPORT.md) · [LAN deployment](LAN_SECURITY.md)
+
+## Resumo em português
+
+Notas provisórias. A v1.0.1 é a versão estável publicada. A qualificação e a publicação da v1.1.0 estão pendentes.
+
+A v1.1.0 permite planear várias placas, registar a impressora realmente utilizada, medir o consumo de filamento e distinguir peças aceites de peças rejeitadas. O inventário regista compras, contagens físicas, reservas e expedições. Ao atualizar, faça uma contagem inicial antes de utilizar o stock histórico.
+
+Ative o módulo opcional de Operações Comerciais para preparar orçamentos, emitir propostas em PDF, confirmar encomendas, afetar produção e registar pagamentos ou reembolsos. A Venda Rápida permite produzir por encomenda ou expedir de um lote disponível. As condições aceites ficam guardadas. Os custos estimados podem usar uma combinação de impressoras ponderada pela quantidade de peças aceites.
+
+Quando a v1.1.0 for publicada, exporte uma cópia ZIP e guarde o instalador anterior. Feche a aplicação e instale manualmente a nova versão. No servidor local, guarde também o identificador da imagem e uma cópia dos volumes com os serviços parados. Confira os registos após o arranque. Para recuar, preserve os dados atualizados e restaure a cópia anterior com a versão compatível num espaço separado.
+
+O gestor de atualizações Desktop consulta os canais oficiais, verifica o pacote por SHA-256 e pode preparar uma cópia de recuperação. A instalação é manual. São suportados o instalador e o ZIP para Windows x64, o arquivo para Linux x64 e o servidor em LAN para Linux AMD64/ARM64. [Instalação e recuperação](../apps/desktop/README-DISTRIBUTION.md)

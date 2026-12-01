@@ -1,8 +1,6 @@
-# v1.0.1 — draft patch notes
+# v1.0.1 patch notes
 
-Status: in preparation, not yet published. v1.0.0 is the published baseline.
-The maintainer will create the release after review and merge. Review this list
-against the final release commit before publishing.
+Published 15 November 2026. Download the [official release and checksums](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1).
 
 ## Fixes
 

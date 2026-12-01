@@ -36,10 +36,10 @@ read for setting up and changing the code.
   covers cross-module ownership, cost and printer provenance, reference costs,
   overrides, drafts and recovery.
 - [v1.1.0 production architecture](architecture/PRODUCTION_V1_1.md) — INV-01
-  proposal, quantity examples and BUS-01 integration gate (not shipped behavior).
+  design and quantity examples. See the [implemented production lifecycle](PRODUCTION_LIFECYCLE.md).
 - [v1.1.0 Business Operations architecture](architecture/BUSINESS_V1_1.md) —
   BUS-01 states, ownership, Inventory contracts, legacy API policy and upgrade
-  strategy (not shipped behavior).
+  strategy. See the [implemented commercial workflows](BUSINESS_QUICK_SALE.md).
 
 - [Module architecture](MODULE_ARCHITECTURE.md) — composition, ownership,
   lifecycle, cross-module operations, and adding a built-in module.
@@ -74,7 +74,7 @@ read for setting up and changing the code.
 - [Dependency security](DEPENDENCY_SECURITY.md) — dependency and image scan
   policy and evidence.
 - [Release qualification](PUBLIC_RELEASE.md) and [roadmap](ROADMAP.md) —
-  `v1.0.1` publication gates and remaining project work.
+  [v1.1.0 release notes](RELEASE_NOTES_1.1.0.md) and [candidate evidence](RELEASE_READINESS_1.1.0.md).
 
 ## Product and contributor references
 

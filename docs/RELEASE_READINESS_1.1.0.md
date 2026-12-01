@@ -27,6 +27,21 @@ exercise different profile rates, rejects, waste, allocations and rounding.
 
 ## Candidate evidence pending
 
+The latest published release is v1.0.1. The dependency status below describes
+v1.1.0 preparation at baseline `4f4031a`. The final candidate SHA and
+qualification remain pending.
+
+- [Desktop Updater PR #108](https://github.com/GabrielAlmd/maker-track-studio/pull/108)
+  merged into `develop` at this baseline. Its PR checks apply to its tested head.
+- [Dependency Security PR #110](https://github.com/GabrielAlmd/maker-track-studio/pull/110)
+  passed applicable PR checks, including the locked npm high/critical gate, and
+  awaits authorized integration.
+- [Development Build Identity PR #109](https://github.com/GabrielAlmd/maker-track-studio/pull/109)
+  remains draft. Its current head failed the locked npm gate. Integrate #110
+  first, then update #109 against `develop`, rerun its checks and obtain approval
+  for integration. Qualify the resulting integrated source after documentation
+  and both fixes land.
+
 Record the final `develop` candidate SHA, target `main` SHA, PR and CI run
 before evaluating release readiness. The issue PR and local smoke tests
 provide integration evidence for their tested revisions.
