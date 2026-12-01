@@ -30,7 +30,11 @@ Use these steps when v1.1.0 artifacts are published. Use a disposable workspace 
 
 ## Desktop updates and limitations
 
-v1.0.1 users install v1.1.0 manually. The Desktop update manager checks official GitHub releases on Stable, RC, Beta or Alpha channels, downloads the compatible package and verifies SHA-256. It can verify a recovery backup before closing for manual installation. A checksum verifies the bytes against the release metadata. Independent publisher verification and unattended installation are unavailable. Offline use continues with the installed version. Self-Hosted upgrades use Compose. [Desktop installation and updates](../apps/desktop/README-DISTRIBUTION.md)
+v1.0.1 users install v1.1.0 manually. The Desktop update manager checks official GitHub releases on Stable, RC, Beta or Alpha channels, downloads the compatible package and verifies SHA-256. It can verify a recovery backup before closing for manual installation. A checksum verifies the bytes against the release metadata. Installation is manual because the updater cannot verify an independent publisher identity. Offline use continues with the installed version. Self-Hosted upgrades use Compose. [Desktop installation and updates](../apps/desktop/README-DISTRIBUTION.md)
+
+Development packages from local, pull request and manual workflow builds show a version such as `1.1.0-dev` or `1.1.0-rc.2.dev` in the sidebar. Update those packages manually. Official packages use the exact protected release tag version, such as `1.1.0` or `1.1.0-rc.2`. [Build versioning](../apps/desktop/README.md)
+
+The shared frontend build uses updated React Router and cookie parser dependencies. The build tool lockfile also uses a patched `cross-spawn`. [Dependency security and qualification](DEPENDENCY_SECURITY.md)
 
 Slicer support covers specific text G-code summaries and Bambu-style 3MF plate layouts. Review unmapped models, quantities, material and time before saving. LAN deployments require an authenticated HTTPS proxy and one SQLite owner. Desktop and Self-Hosted exchange data through explicit backups. [Supported imports](SLICER_IMPORT.md) · [LAN deployment](LAN_SECURITY.md)
 
@@ -45,3 +49,5 @@ Ative o módulo opcional de Operações Comerciais para preparar orçamentos, em
 Quando a v1.1.0 for publicada, exporte uma cópia ZIP e guarde o instalador anterior. Feche a aplicação e instale manualmente a nova versão. No servidor local, guarde também o identificador da imagem e uma cópia dos volumes com os serviços parados. Confira os registos após o arranque. Para recuar, preserve os dados atualizados e restaure a cópia anterior com a versão compatível num espaço separado.
 
 O gestor de atualizações Desktop consulta os canais oficiais, verifica o pacote por SHA-256 e pode preparar uma cópia de recuperação. A instalação é manual. São suportados o instalador e o ZIP para Windows x64, o arquivo para Linux x64 e o servidor em LAN para Linux AMD64/ARM64. [Instalação e recuperação](../apps/desktop/README-DISTRIBUTION.md)
+
+A barra lateral identifica os pacotes de desenvolvimento com uma versão como `1.1.0-dev`. Atualize esses pacotes manualmente. Os pacotes oficiais usam a versão exata da etiqueta de lançamento protegida. A v1.1.0 inclui correções de segurança nas dependências do frontend e das ferramentas de compilação. [Segurança das dependências](DEPENDENCY_SECURITY.md)

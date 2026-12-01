@@ -27,31 +27,30 @@ exercise different profile rates, rejects, waste, allocations and rounding.
 
 ## Candidate evidence pending
 
-The latest published release is v1.0.1. The dependency status below describes
-v1.1.0 preparation at baseline `4f4031a`. The final candidate SHA and
-qualification remain pending.
+The latest published release is v1.0.1. The three changes below are integrated
+into `develop` at baseline `7f1974b`. Record the final candidate after the
+documentation lands.
 
 - [Desktop Updater PR #108](https://github.com/GabrielAlmd/maker-track-studio/pull/108)
-  merged into `develop` at this baseline. Its PR checks apply to its tested head.
+  merged at `4f4031a`.
 - [Dependency Security PR #110](https://github.com/GabrielAlmd/maker-track-studio/pull/110)
-  passed applicable PR checks, including the locked npm high/critical gate, and
-  awaits authorized integration.
+  merged at `e787605`. The locked production npm High/Critical gate passed on
+  PR head `9c5255f`.
 - [Development Build Identity PR #109](https://github.com/GabrielAlmd/maker-track-studio/pull/109)
-  remains draft. Its current head failed the locked npm gate. Integrate #110
-  first, then update #109 against `develop`, rerun its checks and obtain approval
-  for integration. Qualify the resulting integrated source after documentation
-  and both fixes land.
+  merged at `7f1974b`. The locked production npm gate and Linux and Windows
+  build/test jobs passed on PR head `255dde9`.
 
 Record the final `develop` candidate SHA, target `main` SHA, PR and CI run
-before evaluating release readiness. The issue PR and local smoke tests
-provide integration evidence for their tested revisions.
+before evaluating release readiness. PR results apply to the revisions those
+jobs tested. Run the required security, package, runtime and recovery checks on
+the exact integrated candidate.
 
 | Gate | Evidence required before approval |
 | --- | --- |
 | Child acceptance | Reconcile the native children of Epic #71 with their integrated PRs and verified acceptance items. Record any remaining item, including #82's CI gate evidence and #83's artifact qualification. A closed issue or a project status alone is insufficient. |
 | Consistency | Apply the [ARC-02 review](../.agents/prompts/review-consistency.md) to the complete candidate against `main`. Record an independent review, disposition of findings, and the deterministic checks on the final revision. |
 | Desktop and Self-Hosted artifacts | Record the Windows installer and archive, Linux archive, and native AMD64 and ARM64 container smoke results, artifact identities and scans from the release run. Follow the [distribution procedure](development/branching-and-releases.md). |
-| Data and physical LAN | Exercise upgrade and rollback from a distinct supported release with disposable data and a verified pre-upgrade backup. Check a second trusted LAN device against the candidate image. Follow the [Self-Hosted qualification](SELF_HOSTED.md) and [public release procedure](PUBLIC_RELEASE.md). |
+| Data and physical LAN | Exercise upgrade and rollback from the published v1.0.1 packages and pinned image digest with disposable data and a verified pre-upgrade backup. Check a second trusted LAN device against the candidate image. Follow the [Self-Hosted qualification](SELF_HOSTED.md) and [public release procedure](PUBLIC_RELEASE.md). |
 | Release owner | Review the completed evidence and resolve any blocking risks before approving promotion. |
 
 

@@ -7,7 +7,7 @@ React interface and SQLite data model.
 
 ## Features
 
-The features and screenshots below describe the upcoming v1.1.0 candidate.
+The features and screenshots below describe the upcoming v1.1.0 release.
 The published stable release is [v1.0.1](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1).
 
 - Track physical printers, filament purchases, models and job costs.
@@ -15,6 +15,8 @@ The published stable release is [v1.0.1](https://github.com/GabrielAlmd/maker-tr
 - Review period reports and export CSV, XLSX and PDF summaries.
 - Export and restore portable ZIP backups.
 - Enable the optional Business Operations module to quote budgets, issue proposals, fulfil orders and record payments.
+- Reuse model estimates and purchase details, and recover drafts in supported forms.
+- Check for Desktop updates on Stable, RC, Beta or Alpha and download checksum-verified packages for manual installation.
 - Use the interface in English or Portuguese (Portugal).
 
 ## Getting started
@@ -43,6 +45,8 @@ per installation. See the [Desktop installation guide](apps/desktop/README-DISTR
 for Windows x64 and Linux x64 installation, backup, update and recovery steps.
 Download the published installers and archives from the official
 [GitHub Releases](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
+Local, PR and manual workflow packages display a development version such as
+`1.1.0-dev` and use manual updates.
 See [release qualification](docs/PUBLIC_RELEASE.md) for the publication gates.
 
 ### Self-Hosted — Raspberry Pi and Linux
