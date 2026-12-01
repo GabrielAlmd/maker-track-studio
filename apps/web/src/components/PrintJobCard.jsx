@@ -52,7 +52,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
             <div className="min-w-0">
               <h2 className="font-semibold ui-text-primary break-words">{name}</h2>
               <p className="mt-1 text-sm ui-text-muted">{formatDate(job.print_date)}</p>
- {job.workflow_version === 2 && <p className="mt-1 text-sm ui-text-secondary">Accepted units: {job.units_printed}</p>}
+              {job.workflow_version === 2 && <p className="mt-1 text-sm ui-text-secondary">{t('printJobCard.acceptedUnits', { units: formatNumber(job.units_printed) })}</p>}
               <p className="mt-1 text-xs ui-text-secondary">{t(job.actual_printer_name ? 'production.actualPrinter' : 'printJobCard.printer')}: {job.actual_printer_name || job.printer_cost?.printer_name || t('dashboard.notAssigned')}</p>
               {job.actual_printer_id && job.actual_printer_id !== job.printer_id && <p className="mt-1 text-xs ui-text-secondary">
                 {t('production.printer')}: {job.printer_cost?.printer_name ?? t('dashboard.notAssigned')}
@@ -67,7 +67,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
         <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[
             [t('models.printTime'), formatDuration(job.print_time_minutes)],
-            [t('printJobCard.materialUsed'), materials.length ? formatWeight(weight) : VALUE_FALLBACKS.notRecorded],
+            [t('printJobCard.materialUsed'), weights.length ? formatWeight(weight) : VALUE_FALLBACKS.notRecorded],
             [t('dashboard.labor'), `${formatNumber(job.labor_hours, { minimumFractionDigits: 1, maximumFractionDigits: 1, fallback: VALUE_FALLBACKS.notRecorded })} h`],
             [t(job.cost?.basis === 'actual' ? 'production.actualCost' : 'dashboard.estimatedCostHeading'), formatProductionCost(job.cost?.total_cents, job.estimated_cost)],
           ].map(([label, value]) => (
@@ -81,7 +81,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
         <div className="mt-5 flex flex-wrap gap-2" aria-label={t('printJobs.filamentsUsed')}>
           {materials.length ? materials.map((row, index) => (
             <span key={row.id ?? index} className="rounded-md ui-surface-input px-2.5 py-1 text-xs ui-text-secondary">
-              {filamentName(row)} <span className="ui-text-muted mx-1">·</span> {formatWeight(row.weight_used)} {job.workflow_version === 2 && row.measurement_state === 'estimated' ? '(estimate)' : ''}
+              {filamentName(row)} <span className="ui-text-muted mx-1">·</span> {formatWeight(row.weight_used)} {job.workflow_version === 2 && row.measurement_state === 'estimated' ? `(${t('printJobs.materialState.estimated')})` : ''}
             </span>
           )) : <p className="text-xs ui-text-muted">{t('printJobCard.noFilaments')}</p>}
         </div>

@@ -495,6 +495,7 @@ export default {
     differentFilter: 'Try a different model or filament.', clearSearch: 'Clear search',
   },
   printJobCard: {
+    acceptedUnits: 'Accepted units: {{units}}',
     loadingCosts: 'Loading cost breakdown…', costError: 'Could not load cost details.', notCalculated: 'Not calculated: {{reason}}.', dataUnavailable: 'required data is unavailable', total: 'Total',
     label: '{{name}} print job', printer: 'Printer', materialUsed: 'Material used', noFilaments: 'No filaments recorded',
     hideCosts: 'Hide cost details', showCosts: 'Cost breakdown', modelNotAssigned: 'Model not assigned', unavailableFilament: 'Unavailable filament',

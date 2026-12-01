@@ -495,6 +495,7 @@ export default {
     differentFilter: 'Tente outro modelo ou filamento.', clearSearch: 'Limpar pesquisa',
   },
   printJobCard: {
+    acceptedUnits: 'Unidades aceites: {{units}}',
     loadingCosts: 'A carregar discriminação de custos…', costError: 'Não foi possível carregar os detalhes de custo.', notCalculated: 'Não calculado: {{reason}}.', dataUnavailable: 'os dados necessários estão indisponíveis', total: 'Total',
     label: 'Impressão de {{name}}', printer: 'Impressora', materialUsed: 'Material utilizado', noFilaments: 'Sem filamentos registados',
     hideCosts: 'Ocultar detalhes de custo', showCosts: 'Discriminação de custos', modelNotAssigned: 'Modelo não atribuído', unavailableFilament: 'Filamento indisponível',

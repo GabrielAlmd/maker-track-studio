@@ -453,6 +453,28 @@ const scenarios = [
     },
   },
   {
+    slug: 'print-job-planned-material-pt', route: 'print-jobs', locale: 'pt-PT',
+    setup: async page => {
+      const job = {
+        ...printJobs[0], workflow_version: 2, units_printed: 0,
+        model_id: null, model: { state: 'production_runs', name: 'Production runs' },
+        print_time_minutes: null, labor_hours: 0, estimated_cost: null,
+        cost: { state: 'not_calculated' },
+        filaments: [{ ...printJobs[0].filaments[0], weight_used: 20, measurement_state: 'estimated' }],
+      };
+      await page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+        items: [job], total: 1, page: 1, page_size: 25,
+      } }));
+    },
+    prepare: async page => {
+      const card = page.getByRole('article');
+      await expect(card.getByRole('heading', { name: 'Execuções de produção' })).toBeVisible();
+      await expect(card.getByText('Unidades aceites: 0')).toBeVisible();
+      await expect(card.getByText('Material utilizado').locator('+ dd')).toHaveText('Não registado');
+      await expect(card.getByText(/20 g \(Estimativa\)/)).toBeVisible();
+    },
+  },
+  {
     slug: 'print-job-actual-costs', route: 'print-jobs', fullPage: true,
     setup: async (page) => {
       const actual = { state: 'calculated', basis: 'actual', total_cents: 1842 };
