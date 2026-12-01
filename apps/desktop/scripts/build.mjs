@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { renderSemanticVersionTemplate, resolveBuildMetadata } from './build-metadata.mjs';
+import { renderSemanticVersionTemplate, resolvePackageMetadata } from './build-metadata.mjs';
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const configPath = resolve(desktopDir, 'wails.json');
@@ -20,11 +20,10 @@ if (args[0] === '--version') {
     args.splice(0, 2);
 }
 const gitTag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : undefined;
-const { semanticVersion, windowsNumericVersion, source } = resolveBuildMetadata({
+const { semanticVersion, windowsNumericVersion, source } = resolvePackageMetadata({
     requested,
-    tag: gitTag,
     configured: config.info.productVersion,
-});
+}, process.env);
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: desktopDir, encoding: 'utf8' }).trim();
 if (!/^[a-f0-9]{40,64}$/.test(commit)) throw new Error('Invalid Git commit');
 if (args.some(arg => /^--?(ldflags|o|output|project)(=|$)/.test(arg))) {
