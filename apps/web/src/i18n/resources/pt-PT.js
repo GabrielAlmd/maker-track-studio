@@ -1,4 +1,88 @@
 export default {
+  updates: {
+    "title": "Atualizações de software",
+    "source": "Consulte as versões oficiais do Maker Track Studio no GitHub.",
+    "installed": "Versão instalada",
+    "latest": "Atualização compatível mais recente",
+    "last": "Última verificação bem-sucedida",
+    "never": "Ainda sem verificações",
+    "channel": "Canal de lançamento",
+    "mode": "Preferência de atualização",
+    "frequency": "Frequência de verificação",
+    "options": {
+      "stable": "Estável",
+      "rc": "Candidata a lançamento",
+      "beta": "Beta",
+      "alpha": "Alfa",
+      "manual": "Verificar manualmente",
+      "notify": "Verificar e notificar",
+      "download": "Descarregar automaticamente",
+      "exit": "Instalar ao sair (apenas descarga por agora)",
+      "startup": "Ao iniciar",
+      "daily": "A cada 24 horas",
+      "weekly": "A cada 7 dias"
+    },
+    "phases": {
+      "idle": "Pronto para verificar",
+      "cached": "Última atualização conhecida. Volte a verificar antes de descarregar.",
+      "checking": "A verificar as versões oficiais…",
+      "available": "Atualização disponível",
+      "current": "Não há uma versão mais recente neste canal. Mantém-se a versão instalada.",
+      "incompatible": "As versões mais recentes não têm um pacote compatível completo.",
+      "downloading": "A descarregar e a verificar…",
+      "verified": "Pacote verificado para instalação manual",
+      "unsupported": "Esta compilação ou distribuição não pode receber atualizações.",
+      "cancelled": "Operação cancelada",
+      "failed": "A operação falhou. A última verificação bem-sucedida é apresentada acima.",
+      "prepared": "Cópia de segurança verificada. A fechar para instalação manual…",
+      "recovery": "Não foi possível confirmar a atualização preparada. Guarde a cópia de segurança e ambas as distribuições.",
+      "success": "A versão esperada iniciou e abriu a área de trabalho."
+    },
+    "manualHelp": "A verificação do editor para instalação automática está indisponível. Instale manualmente após criar uma cópia de segurança e fechar a aplicação. Guarde o pacote anterior. Extraia as atualizações portáteis para uma pasta nova.",
+    "recoveryHelp": "Se a aplicação não iniciar após uma atualização, preserve a área de trabalho atual. Utilize a versão anterior apenas com uma cópia prévia restaurada em separado. Consulte o guia de instalação.",
+    "check": "Procurar atualizações",
+    "downloadButton": "Descarregar pacote",
+    "prepare": "Criar cópia e fechar para instalação manual",
+    "ack": "Confirmar e retomar verificações",
+    "notes": "Notas da versão",
+    "noNotes": "Sem notas da versão.",
+    "package": "{{format}} · {{size}} MiB",
+    "formats": {
+      "linux": "Arquivo Linux AMD64",
+      "portable": "ZIP portátil Windows AMD64",
+      "nsis": "Instalador Windows AMD64"
+    },
+    "progress": "Progresso da descarga do pacote",
+    "file": "Localização do pacote verificado — {{path}}",
+    "backup": "Cópia de recuperação — {{path}}",
+    "retry": "Nova verificação permitida após {{date}}.",
+    "confirm": {
+      "channel": "Utilizar um canal de pré-lançamento?",
+      "mode": "Permitir a instalação ao sair normalmente?",
+      "close": "Criar uma cópia de segurança e fechar a aplicação?"
+    },
+    "warning": {
+      "channel": "Este canal inclui versões de teste. Uma versão estável anterior nunca irá substituir automaticamente a sua versão instalada.",
+      "mode": "Esta preferência permite a instalação automática ao sair. Esta compilação só pode descarregar pacotes. Tem de os instalar manualmente.",
+      "close": "Guarde primeiro a localização do pacote. A aplicação concluirá as operações em curso, verificará uma cópia de recuperação na pasta de atualizações e fechará. Depois, instale o pacote manualmente."
+    },
+    "cancel": "Cancelar",
+    "continue": "Continuar",
+    "commandError": "Não foi possível concluir esta ação.",
+    "loading": "A carregar as preferências de atualização…",
+    "unavailable": "O armazenamento das atualizações está indisponível. Consulte a página oficial de versões e o guia de instalação.",
+    "errors": {
+      "rate": "O GitHub limitou os pedidos.",
+      "network": "Não foi possível contactar a fonte oficial. Verifique a ligação e tente novamente.",
+      "metadata": "Os metadados estão incompletos ou excedem os limites de verificação.",
+      "integrity": "A verificação do pacote ou da soma de controlo falhou. Volte a verificar a versão.",
+      "archive": "O arquivo não corresponde à estrutura de pacote suportada.",
+      "download": "A descarga foi interrompida antes da conclusão.",
+      "space": "Não existe espaço suficiente para o pacote.",
+      "storage": "Não foi possível utilizar a pasta privada de atualizações em segurança.",
+      "backup": "Não foi possível verificar a cópia de recuperação ou preparar a atualização. A área de trabalho continua aberta."
+    }
+  },
   drafts: {
     "leave": "Sair deste editor? As alterações sem rascunho local serão perdidas.",
     "privacy": "Manter um rascunho neste dispositivo até 7 dias? Qualquer pessoa que use este perfil do navegador pode aceder-lhe. Evite guardar palavras-passe, dados de pagamento ou outras informações sensíveis.",

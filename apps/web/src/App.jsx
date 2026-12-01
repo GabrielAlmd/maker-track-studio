@@ -1,4 +1,5 @@
 import { createHashRouter, createRoutesFromElements, RouterProvider, Outlet, Route, Navigate } from 'react-router-dom';
+import SoftwareUpdateProvider from './components/SoftwareUpdateProvider';
 import DraftProvider from './drafts/DraftProvider';
 import { Toaster } from 'react-hot-toast';
 import Layout from './components/layout/Layout';
@@ -16,7 +17,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { FeatureProvider } from './contexts/FeatureContext';
 
 function AppContent() {
-  return <DraftProvider>
+  return <SoftwareUpdateProvider><DraftProvider>
     <Outlet />
     {/* Toast notifications */}
     <Toaster
@@ -42,7 +43,7 @@ function AppContent() {
         },
       }}
     />
-  </DraftProvider>;
+  </DraftProvider></SoftwareUpdateProvider>;
 }
 
 const router = createHashRouter(createRoutesFromElements(

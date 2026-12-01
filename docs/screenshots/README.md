@@ -70,3 +70,6 @@ on failure. The separate
 `npm run screenshots` command explicitly updates the tracked PNGs for review.
 The fixture applies its theme before React mounts and waits for bundled fonts,
 avoiding an initial dark-theme paint in light-theme captures.
+
+
+Desktop Software Updates uses a synthetic Wails bridge in the packaged desktop frontend. English [light](software-updates-light.png) and [dark](software-updates-dark.png) and Portuguese [light](software-updates-pt-light.png) and [dark](software-updates-pt-dark.png) show an eligible release candidate.

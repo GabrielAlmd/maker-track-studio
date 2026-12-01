@@ -37,7 +37,7 @@ export default function DesktopRuntimeGuard({ children }) {
     const message = isDesktopRuntime() && ['API_BIND_FAILED', 'DIAGNOSTICS_IN_USE'].includes(status?.failure_code)
       ? t('runtime.serviceConflict')
       : t(isDesktopRuntime() ? 'runtime.serviceUnavailable' : 'runtime.webApiUnavailable');
-    return <div role="alert" className="p-8 ui-text-inverse"><h1 className="text-xl font-semibold">{t('runtime.unavailable')}</h1><p className="mt-3">{message}</p></div>;
+    return <div role="alert" className="p-8 ui-text-inverse"><h1 className="text-xl font-semibold">{t('runtime.unavailable')}</h1><p className="mt-3">{message}</p>{isDesktopRuntime() && status?.failure_code === 'SQLITE_INIT_FAILED' && <p className="mt-3">{t('updates.recoveryHelp')}</p>}</div>;
   }
   if (!ready) return <p role="status" className="p-8 ui-text-inverse">{t('runtime.starting')}</p>;
   if (!isDesktopRuntime()) return children;

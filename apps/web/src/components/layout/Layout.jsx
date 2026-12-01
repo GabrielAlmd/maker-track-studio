@@ -1,6 +1,6 @@
 // components/layout/Layout.jsx
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink } from 'react-router-dom';
+import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { useFeatures } from '../../contexts/featureState';
 import { navigationContributions } from '../../modules';
 import { getDesktopApp } from '../../platform/runtime';
+
+import { useSoftwareUpdates } from '../../platform/updateState';
 
 function Layout() {
   const { t } = useTranslation();
@@ -32,6 +34,12 @@ function Layout() {
     }
     return () => { active = false; };
   }, []);
+
+  const update = useSoftwareUpdates()?.status;
+  const location = useLocation();
+  const showUpdate = update?.preferences?.mode !== 'manual' &&
+    ['available', 'verified', 'cached', 'recovery', 'success'].includes(update?.phase) &&
+    !(location.pathname === '/settings' && new URLSearchParams(location.search).get('section') === 'updates');
 
   const navigation = [
     { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
@@ -86,6 +94,7 @@ function Layout() {
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-8 lg:p-10">
+          {showUpdate && <NavLink className="mb-4 block rounded-md border ui-border-default p-3 text-sm ui-text-primary-action" to="/settings?section=updates">{t('updates.title')} · {t('updates.phases.' + update.phase)} {update.latest}</NavLink>}
           <Outlet /> {/* This is where your page components render */}
         </main>
       </div>

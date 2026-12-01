@@ -78,6 +78,10 @@ jobs:
         with:
           name: web-frontend
           path: apps/web/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-frontend
+          path: apps/desktop/frontend/dist
       - name: Install Playwright system dependencies
         run: npx playwright install-deps chromium
       - name: Install Playwright Chromium

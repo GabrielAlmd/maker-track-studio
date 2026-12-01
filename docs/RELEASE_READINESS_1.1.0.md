@@ -38,3 +38,8 @@ provide integration evidence for their tested revisions.
 | Desktop and Self-Hosted artifacts | Record the Windows installer and archive, Linux archive, and native AMD64 and ARM64 container smoke results, artifact identities and scans from the release run. Follow the [distribution procedure](development/branching-and-releases.md). |
 | Data and physical LAN | Exercise upgrade and rollback from a distinct supported release with disposable data and a verified pre-upgrade backup. Check a second trusted LAN device against the candidate image. Follow the [Self-Hosted qualification](SELF_HOSTED.md) and [public release procedure](PUBLIC_RELEASE.md). |
 | Release owner | Review the completed evidence and resolve any blocking risks before approving promotion. |
+
+
+## Desktop updater release gate
+
+Record the integrated #70 SHA and package digests. Verify the three desktop distributions with the [upgrade procedure](PUBLIC_RELEASE.md#updater-qualification). Confirm the effective main source/release-gate requirements, immutable publication settings, and protected maintainer-only release tags. Record the first authorized preview's draft verification, prerelease flag and latest-stable identity. Complete clean Windows, physical LAN and native image qualification on the actual candidate, then publish the final bilingual release notes after release-owner approval.

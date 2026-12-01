@@ -100,3 +100,10 @@ inclua logs revistos e os detalhes de instalação pedidos no respetivo guia.
 Os logs locais estão implementados. A exportação de relatórios de diagnóstico e
 a recuperação de diagnóstico no arranque seguinte continuam planeadas; não existe
 um botão para exportar esses relatórios. Consulte [diagnósticos](DIAGNOSTICS.md).
+
+
+## Desktop upgrade recovery / Recuperação da atualização
+
+Keep the previous distribution, the verified pre-upgrade ZIP, and the post-upgrade workspace. Start a previous version only with a separate compatible workspace and restore the matching ZIP there. See the [English instructions](../apps/desktop/README-DISTRIBUTION.md#software-updates).
+
+Guarde a distribuição anterior, a cópia ZIP verificada e a área de trabalho após a atualização. Utilize uma área de trabalho separada e compatível para restaurar a cópia na versão anterior. Consulte as [instruções em português](../apps/desktop/README-DISTRIBUTION.md#atualizações-de-software).

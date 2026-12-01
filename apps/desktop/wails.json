@@ -4,7 +4,7 @@
     "outputfilename": "Maker Track Studio",
     "info": {
         "productName": "Maker Track Studio",
-        "productVersion": "1.0.0"
+        "productVersion": "1.1.0"
     },
     "frontend:dir": "../web",
     "frontend:install": "npm ci",

@@ -72,13 +72,16 @@ func ownDatabase(path string) (string, *os.File, error) {
 }
 
 func (r *Runtime) acquire(ctx context.Context) error {
+	if r.preparingUpdate.Load() {
+		return errors.New("workspace closing for update")
+	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-r.stopped.Done():
 		return errors.New("workspace stopping")
 	case r.gate <- struct{}{}:
-		if r.stopped.Err() != nil {
+		if r.stopped.Err() != nil || r.preparingUpdate.Load() {
 			<-r.gate
 			return errors.New("workspace stopping")
 		}

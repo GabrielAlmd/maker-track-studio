@@ -62,6 +62,19 @@ Antes de instalar uma atualização:
 
 Não altere nem copie manualmente os ficheiros internos da base de dados; use sempre a exportação e importação de cópias de segurança.
 
+### Atualizações de software
+
+Após a primeira atualização manual da série v1.0.x, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
+
+Estável inclui as versões finais. O canal de candidatas a lançamento inclui também as RC, Beta acrescenta as betas e Alfa inclui todos os canais. Confirme a mudança para um canal de pré-lançamento. Ao voltar ao canal Estável, a aplicação aguarda uma versão final mais recente. A descarga automática guarda o pacote verificado. Instalar ao sair exige consentimento e funciona apenas como descarga automática nas três distribuições enquanto a aplicação não puder verificar a identidade do editor.
+
+1. Escolha **Descarregar pacote**, guarde a localização apresentada e selecione **Criar cópia e fechar para instalação manual**. Se a verificação da cópia falhar, resolva o erro antes de prosseguir.
+2. Guarde o instalador ou a pasta portátil anterior. No Windows com NSIS, selecione a pasta de instalação existente e siga os avisos de segurança. Extraia os arquivos portáteis para uma pasta nova.
+3. Inicie a nova versão e confirme os registos e o resultado em Definições. As cópias ficam em pastas individuais `recovery-*` na pasta de configuração `3d-printing-cost-tracker/updates` do utilizador. Mantenha a cópia até validar a atualização.
+4. Se o arranque falhar, preserve a área de trabalho e as alterações posteriores. Abra a versão anterior num perfil separado ou numa área de trabalho descartável e importe a cópia correspondente. Nunca abra dados migrados numa versão anterior.
+
+Na distribuição Self-Hosted, utilize o procedimento de atualização e cópia de segurança dos contentores.
+
 ### Se algo não funcionar
 
 Ao reportar um problema, inclua:
@@ -132,6 +145,19 @@ Before installing an update:
 3. Install the new version and confirm that your data is still visible.
 
 Do not edit or copy the internal database files manually; always use backup export and import.
+
+### Software Updates
+
+After the first manual upgrade from v1.0.x, open **Settings > Software Updates**. Stable, notify-only and daily checks are the defaults. Choose startup (one-hour cooldown), daily or weekly checks. Manual mode sends a request only when you check. A failed or offline check keeps the last successful time. Normal work stays available. A rate limit also applies to manual checks.
+
+Stable offers final releases. RC adds release candidates, Beta also adds betas, and Alpha adds alphas. Confirm preview changes. Returning to Stable waits for a newer final version. Download-only saves a verified package. Install-on-exit requires explicit consent and currently falls back to download-only on all three platforms because this build lacks a pinned publisher identity.
+
+1. Choose **Download package**, record the displayed location, then select **Back up and close for manual installation**. If backup verification fails, keep using the current version and resolve the error first.
+2. Keep the prior installer or portable folder. For NSIS select the existing installation directory and follow Windows security prompts. For ZIP or tar.gz extract to a new folder. The Windows portable build is inside the versioned folder in the ZIP.
+3. Start the new version and verify Settings, your records and the reported upgrade result. Recovery ZIPs are in individual `recovery-*` directories inside the per-user `3d-printing-cost-tracker/updates` configuration folder. Keep the ZIP until you accept the upgrade.
+4. If startup fails, preserve the current workspace and any later changes. Use a separate local profile or disposable workspace with the previous distribution, then import the matching pre-upgrade ZIP. Never open a migrated workspace with an older release. Keep both workspaces for reconciliation.
+
+Self-Hosted administrators use the existing container upgrade and backup procedure.
 
 ### If something goes wrong
 

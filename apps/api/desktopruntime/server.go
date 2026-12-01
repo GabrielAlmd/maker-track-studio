@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
@@ -53,16 +54,17 @@ type Config struct {
 
 // Runtime owns the HTTP server and its database connection pool.
 type Runtime struct {
-	Server      *http.Server
-	db          *gorm.DB
-	owner       *os.File
-	gate        chan struct{}
-	stop        context.CancelFunc
-	stopped     context.Context
-	workers     sync.WaitGroup
-	closeOnce   sync.Once
-	closeErr    error
-	recoveryDir string
+	preparingUpdate atomic.Bool
+	Server          *http.Server
+	db              *gorm.DB
+	owner           *os.File
+	gate            chan struct{}
+	stop            context.CancelFunc
+	stopped         context.Context
+	workers         sync.WaitGroup
+	closeOnce       sync.Once
+	closeErr        error
+	recoveryDir     string
 }
 
 func New(config Config) (*Runtime, error) {

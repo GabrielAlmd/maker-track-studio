@@ -104,9 +104,9 @@ test('release artifact names use the normalized semantic version', () => {
     }
 });
 
-test('Wails fallback metadata uses the first public release version', () => {
+test('Wails fallback metadata matches the planned release series', () => {
     const config = JSON.parse(readFileSync(new URL('../wails.json', import.meta.url), 'utf8'));
-    assert.equal(config.info.productVersion, '1.0.0');
+    assert.equal(config.info.productVersion, '1.1.0');
 });
 
 test('font license notice is included in both desktop package formats', () => {
