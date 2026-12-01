@@ -24,7 +24,8 @@ filament. Unused zero-weight tool slots are omitted while tool numbers are
 preserved. No lengths, preset densities or geometry are converted into grams.
 Model counts in G-code stay blank and must be entered; 3MF instance counts are
 editable. Source names do not automatically match existing catalog identities.
-Import labels are temporary review aids and are not persisted as catalog names.
+In the v1.1.0 candidate, saving a plan preserves plate labels, source model
+names and tool slots as run metadata. Catalogue names remain user-managed.
 Bambu layout structure is read independently of sliced summaries; even a sliced
 3MF currently imports layout only. Export each plate as supported text G-code
 when material/time estimates are needed. This is not universal 3MF compatibility.
@@ -68,8 +69,9 @@ idempotent startup migration. Existing rows and older backups retain null,
 without backfilling actual time into estimates. No IDs, financial snapshots or
 physical balances change. Backup ZIP format remains 1; schema 19 includes the
 column, requires it in schema-19 archives, and accepts supported older schemas.
-Export/restore preserves estimates and operation receipts. Older binaries reject
-schema-19 backups. Back up before upgrading; rollback uses a pre-upgrade backup
+The v1.1.0 candidate exports schema 26, which also preserves source metadata
+and estimate provenance. Export and restore preserve estimates and operation
+receipts. Binaries that predate a schema cannot restore archives of that version. Back up before upgrading; rollback uses a pre-upgrade backup
 with its compatible binary, losing subsequent writes rather than attempting a
 destructive reverse migration. Do not edit upgraded data with an older binary.
 

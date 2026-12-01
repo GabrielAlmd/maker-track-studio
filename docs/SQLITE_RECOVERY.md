@@ -46,8 +46,7 @@ backups and restores. This protects read/calculate/write operations that span
 multiple SQL statements and keeps report reads coherent with application writes.
 Existing transactions still provide atomic purchase batches, Sales allocations,
 spreadsheet imports and archive replacement. Waiting requests respect client
-cancellation. Simultaneous edits to the same field retain the existing
-last-successful-request behavior; there is no collaborative editing/version UI.
+cancellation. Legacy forms retain last-successful-request behavior. Versioned Production and Business commands check the expected revision and reject conflicting stale writes. Refresh and review the current record before resubmitting.
 
 WAL is deliberately not enabled: serialized workspace requests do not require
 parallel SQLite readers/writers, and no WAL checkpoint policy is needed. Do not
@@ -135,8 +134,14 @@ plan and test restores before a workspace exceeds those limits.
 
 ## Compatibility and upgrade procedure
 
-Current desktop and self-hosted builds share backup schema version 25 and ZIP
-format version 1. Schema 25 (Sales module version 11) adds nullable execution
+The v1.1.0 candidate uses backup schema 26 and ZIP format 1 in both Desktop and
+Self-Hosted. Schema 26 preserves optional slicer plate labels, source model names,
+and tool slots, as well as model-derived time and material estimate provenance.
+Restore validates these fields and accepts supported older archives without them.
+Local workflow drafts and Desktop update preferences stay outside the workspace
+archive.
+
+Schema 25 (Sales module version 11) adds nullable execution
 cost evidence, cost attribution for dispatched and restocked output, and
 version 3 weighted printer references. Startup adds the corresponding columns
 without backfilling missing actual evidence. Restore checks recorded printer and
@@ -202,7 +207,7 @@ movements and their audit and retry identifiers. Restoring a pre-ledger archive
 clears local ledger history and leaves balances unverified. Schema 6 adds
 production lifecycle records. Schema 5 adds material estimate, waste and
 measurement provenance to Print Job filament rows. Supported older ZIP schemas
-(1–15) follow the existing migrations. Missing optional-module support fails
+(1–25) follow their respective compatibility paths. Missing optional-module support fails
 closed for databases or archives containing that module's data. Tests use disposable fixtures for
 legacy migrations and current round trips; no live user data is migrated.
 

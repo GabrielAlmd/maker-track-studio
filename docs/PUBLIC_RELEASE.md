@@ -7,7 +7,7 @@ For each candidate, maintainers must record evidence for these gates:
 - Windows and Linux Desktop packaging and smoke tests on clean systems.
 - Native Linux AMD64 and ARM64 Self-Hosted image, browser and runtime checks.
 - SQLite persistence, backup/restore, upgrade and rollback checks using
-  disposable data from the published v1.0.0.
+  disposable data from the previous published stable release (v1.0.1 for this candidate).
 - LAN access controls, TLS trust, anonymous denial and denial of direct API or
   WAN access on supported target devices.
 - Dependency and image security scans, license review, release checksums and
@@ -38,7 +38,7 @@ the exact candidate and outstanding evidence before release owner approval.
   concurrent claims against one lot, and rollback after an interrupted
   dispatch. Verify proposal confirmation, production, allocation, fulfilment,
   invoices, receipts and refunds through the combined regression suite.
-- On a copy of a supported v1.0 workspace and its backup, record order and line
+- On a disposable copy of a published v1.0.1 workspace and its backup, record order and line
   IDs, allocations, prices, status labels and frozen profitability before
   upgrading. Compare after two candidate startups and after backup restore.
   Exercise Business disabled and re-enabled with Inventory still available.

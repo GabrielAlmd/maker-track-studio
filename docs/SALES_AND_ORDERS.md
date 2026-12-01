@@ -232,7 +232,7 @@ Browser and desktop bookmarks under `#/sales`, `#/sales/new` and
 Business Operations hides its views when disabled, including those bookmarks.
 Inventory is always available. Legacy Sales endpoints and the `sales_orders`
 preference remain compatible. See [SQLite recovery](SQLITE_RECOVERY.md) for
-backup schema 18 and rollback instructions.
+the current backup schema and rollback instructions.
 
 ## Money representation
 
@@ -295,14 +295,15 @@ is introduced.
 
 ## Backup compatibility
 
-Desktop exports remain backup schema version 4. The archive contains a SQLite
-snapshot, so the persisted Sales columns and `module_versions` are included.
-Completed profitability restores exactly. No manifest-version bump is required.
+The original legacy Sales export used backup schema version 4. For current
+exports and supported imports, see [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure).
+The schema-4 archive included the persisted Sales columns and `module_versions`
+in its SQLite snapshot. The completed-profitability update kept schema 4.
 
-This build accepts schema versions 1 through 4. Versions 1–3 predate Sales and
+At schema 4, the implementation accepted schema versions 1 through 4. Versions 1–3 predate Sales and
 restore supported production data with empty Sales collections. Earlier
 version-4 backups may contain the four Sales tables without snapshot columns;
-they continue to import with null snapshots. Current version-4 backups preserve
+they continue to import with null snapshots. Version-4 backups written after the Sales snapshot addition preserve
 both order-level and allocation-level cost snapshots. Backups made before
 `module_versions` existed remain supported.
 
@@ -322,10 +323,10 @@ those builds rather than editing a newer archive's manifest.
 
 ## Out of scope
 
-This workflow does not add advanced inventory or raw-material reservation,
-printer scheduling, automatic platform-fee rules, customer CRM, invoices,
-VAT/tax accounting, multi-currency, returns/restocking, partial-payment
-accounting, or marketplace integrations.
+Use the [Business Operations workflow](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
+for invoices and partial payments, and the fulfilment workflow below for
+inspected returns. VAT/tax accounting, multi-currency and marketplace
+integrations remain outside the scope of v1.1.0.
 
 ## Reserve and ship finished goods
 
