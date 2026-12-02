@@ -67,20 +67,44 @@ for PR checkout `ea91754029ebaea3aac708d416064dd0c0189f91` while both native job
 [Phase 2 run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46766050959)
 
 The [published v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1)
-recorded the index digest
-`sha256:6a9ed4b1e2915dd447059eb553cf1459c366eee96fa7f3f7874d924270335483`.
-The archived manifest matches that digest and records these platform manifests.
+records the immutable image reference
+`ghcr.io/gabrielalmd/maker-track-studio:v1.0.1@sha256:6a9ed4b1e2915dd447059eb553cf1459c366eee96fa7f3f7874d924270335483`.
+The archived OCI index hashes to that digest. The native runners pulled the
+pinned platform images using the repository's read token.
 
-| Platform | Published v1.0.1 manifest | Qualification status |
-| --- | --- | --- |
-| Linux AMD64 | `sha256:b45a224beb1c2d122e8f65d7f02e712732e3ffcaae330d08a000326583982e76` | BLOCKED pending a verified pull and a positive run |
-| Linux ARM64 | `sha256:580e5af07cb82d707bf06d9b01f47b5d18a449e363bf6c145a45642bd10b8540` | BLOCKED pending a verified pull and a positive run |
+[PR #117](https://github.com/GabrielAlmd/maker-track-studio/pull/117)
+integrated the mandatory gate into `develop` at
+`6e60d60005649a72b4c7bc1cdac38e74a168d233`. The
+[implementation qualification run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406)
+tested checkout `fc43a373e4a615cc7f6a5153cf4e10599bda2fdc`, attempt 1.
 
-The registry returned HTTP 401 for anonymous pull access and `manifest unknown`
-for the pinned digest with authenticated access during issue verification.
-Confirm that the official GHCR package still retains the exact index, platform
-manifests and blobs, and that the repository's Actions token can pull them.
-If artifacts are missing, the maintainer must recover the original published
-artifacts before running full qualification. Record the workflow URLs, tested
-checkout, candidate image identities and positive artifacts for both platforms.
-The physical LAN and packaged Desktop checks remain separate evidence.
+| Platform | Published v1.0.1 platform manifest | Tested candidate platform manifest | Native result |
+| --- | --- | --- | --- |
+| Linux AMD64 | `sha256:b45a224beb1c2d122e8f65d7f02e712732e3ffcaae330d08a000326583982e76` | `sha256:1c796df250cb3c2d0ce080083e0b0506367e300cb2f3b3784a2b67aaa4d85b7c` | `upgrade_rollback=PASSED` · [job](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406/job/143630211210) · [report](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406/artifacts/15631792173) |
+| Linux ARM64 | `sha256:580e5af07cb82d707bf06d9b01f47b5d18a449e363bf6c145a45642bd10b8540` | `sha256:470006dbd808c18332f39512e4993a5de5680c99b29befeb57f533e2da3241b5` | `upgrade_rollback=PASSED` · [job](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406/job/143630211116) · [report](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406/artifacts/15633970657) |
+
+Both reports record authenticated Compose smoke, upgrade, candidate restart,
+relocated backup restore and cold rollback. The cold snapshot covers the
+workspace, diagnostics, backups and TLS storage. The checks verify historical
+records, SQLite integrity and TLS trust across the rollback. The reports retain
+the image IDs and archive digests. The
+[two-platform verifier](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928337406/job/143632260179)
+passed. The [smoke-only run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46928745661)
+recorded `compose_smoke=PASSED` and `upgrade_rollback=NOT_EXECUTED` on both
+platforms, as expected for optional qualification without a baseline.
+
+The [first promotion attempt](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/attempts/1)
+for [PR #112](https://github.com/GabrielAlmd/maker-track-studio/pull/112)
+tested checkout `bea51d8782f5e00d03b9665e9b5d5efd88d140d2`.
+[AMD64](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/artifacts/15640233737)
+recorded `upgrade_rollback=PASSED` for platform manifest
+`sha256:88f3916266a7274917c8abab844c4a6a43d9436d58a03def46d0b83944b7eae1`.
+[ARM64](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143680304698)
+received HTTP 401 during GHCR login and produced no qualification report.
+The two-platform verifier skipped because one native job failed.
+
+Promotion and any authorized stable tag each require positive native evidence
+for their own checkout and candidate images. If a pinned baseline becomes
+unavailable, the maintainer must check Actions pull permissions and restore
+any missing published manifests and blobs at their original digests. Physical
+LAN and final packaged Desktop qualification require separate evidence.
