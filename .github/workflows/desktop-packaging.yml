@@ -315,7 +315,9 @@ jobs:
         run: python3 scripts/ci/self_hosted_qualification.py gate
 
   publish-self-hosted-image:
+    # Stable tag runs skip PR-only jobs upstream of the release gate.
     if: >-
+      always() && !cancelled() && needs.self-hosted.result == 'success' &&
       needs.release-gate.result == 'success' && needs.release-tag-validation.result == 'success' &&
       needs.release-tag-validation.outputs.kind == 'stable' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY

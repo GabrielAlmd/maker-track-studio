@@ -103,7 +103,25 @@ recorded `upgrade_rollback=PASSED` for platform manifest
 received HTTP 401 during GHCR login and produced no qualification report.
 The [release gate](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143683165555)
 failed because the Self-Hosted workflow did not qualify both architectures.
-Retry all jobs to produce two reports from the same workflow attempt.
+
+The [second attempt](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/attempts/2)
+used the same checkout and pulled the same baseline successfully on both
+platforms. The downloaded reports passed the evidence validator.
+
+| Platform | Tested candidate platform manifest | Native result |
+| --- | --- | --- |
+| Linux AMD64 | `sha256:95bfb21c63fe6566be7f93861b3bbaa553c39dde917456fe2cc64d2039c14944` | `upgrade_rollback=PASSED` · [report](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/artifacts/15642902632) |
+| Linux ARM64 | `sha256:08ae79a750a8ea97e1a4aceb5ae2ee862a3a3492bb30ad0829425e152691cd15` | `upgrade_rollback=PASSED` · [report](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/artifacts/15643371157) |
+
+GitHub Actions skipped the
+[two-platform verifier](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143700382850)
+because the caller already owned preflight and the reusable workflow skipped
+its manual preflight job. The
+[release gate](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143701618214)
+rejected the missing verifier output. The verifier and stable image publisher
+now use explicit prerequisite results so that an intentionally skipped
+ancestor cannot suppress a required job. A fresh promotion run must verify both
+reports and pass the release gate after the scheduling fix reaches `develop`.
 
 Promotion and any authorized stable tag each require positive native evidence
 for their own checkout and candidate images. If a pinned baseline becomes
