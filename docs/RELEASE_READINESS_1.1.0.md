@@ -101,7 +101,9 @@ recorded `upgrade_rollback=PASSED` for platform manifest
 `sha256:88f3916266a7274917c8abab844c4a6a43d9436d58a03def46d0b83944b7eae1`.
 [ARM64](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143680304698)
 received HTTP 401 during GHCR login and produced no qualification report.
-The two-platform verifier skipped because one native job failed.
+The [release gate](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46941945015/job/143683165555)
+failed because the Self-Hosted workflow did not qualify both architectures.
+Retry all jobs to produce two reports from the same workflow attempt.
 
 Promotion and any authorized stable tag each require positive native evidence
 for their own checkout and candidate images. If a pinned baseline becomes
