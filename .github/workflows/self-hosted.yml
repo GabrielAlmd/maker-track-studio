@@ -169,7 +169,10 @@ jobs:
 
   verify:
     name: Require positive native Self-Hosted qualification
-    if: inputs.require-upgrade
+    # Callers supply preflight, so the local quality job is skipped.
+    if: >-
+      always() && !cancelled() && inputs.require-upgrade &&
+      needs.baseline.result == 'success' && needs.validate.result == 'success'
     needs: [baseline, validate]
     runs-on: ubuntu-slim
     timeout-minutes: 5

@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -53,6 +54,36 @@ def archive_image(path, arch, checkout=CHECKOUT):
             entry = tarfile.TarInfo(name)
             entry.size = len(data)
             archive.addfile(entry, io.BytesIO(data))
+
+
+class WorkflowSchedulingTest(unittest.TestCase):
+    def test_release_jobs_handle_intentionally_skipped_ancestors(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        for filename, job, prerequisites in (
+            ("self-hosted.yml", "verify", (
+                "inputs.require-upgrade",
+                "needs.baseline.result == 'success'",
+                "needs.validate.result == 'success'",
+            )),
+            ("desktop-packaging.yml", "publish-self-hosted-image", (
+                "needs.release-gate.result == 'success'",
+                "needs.self-hosted.result == 'success'",
+                "needs.release-tag-validation.result == 'success'",
+                "needs.release-tag-validation.outputs.kind == 'stable'",
+                "github.event_name == 'push'",
+                "startsWith(github.ref, 'refs/tags/v')",
+                "vars.PUBLIC_RELEASE_REPOSITORY != ''",
+                "github.repository == vars.PUBLIC_RELEASE_REPOSITORY",
+            )),
+        ):
+            with self.subTest(job=job):
+                workflow = (workflows / filename).read_text(encoding="utf-8")
+                definition = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", workflow)
+                self.assertIsNotNone(definition)
+                condition = re.search(r"(?m)^    if: >-\n((?: {6}[^\n]*\n)+)", definition[1])
+                self.assertIsNotNone(condition, "expected a folded job condition")
+                clauses = set(" ".join(condition[1].split()).split(" && "))
+                self.assertEqual(clauses, {"always()", "!cancelled()", *prerequisites})
 
 
 class QualificationTest(unittest.TestCase):
