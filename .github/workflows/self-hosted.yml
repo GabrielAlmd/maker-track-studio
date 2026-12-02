@@ -1,14 +1,28 @@
 name: Self-hosted native validation
 on:
   workflow_call:
+    inputs:
+      require-upgrade:
+        type: boolean
+        default: false
+    outputs:
+      baseline:
+        value: ${{ jobs.baseline.outputs.reference }}
+      qualified-sha:
+        value: ${{ jobs.verify.outputs.qualified-sha }}
   workflow_dispatch:
     inputs:
+      require-upgrade:
+        description: 'Require native release qualification against the previous stable release'
+        type: boolean
+        default: false
       baseline-image:
-        description: 'Previous published image tag/digest for upgrade and cold-volume rollback (optional for first release)'
+        description: 'Optional official baseline reference in version@sha256 form'
         type: string
         required: false
 permissions:
   contents: read
+  packages: read
 jobs:
   # PR/tag callers complete preflight before calling this workflow. Manual
   # validation owns that prerequisite and browser checks here.
@@ -21,16 +35,33 @@ jobs:
     needs: quality
     uses: ./.github/workflows/browser-quality.yml
 
+  baseline:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      reference: ${{ steps.baseline.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve previous published baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: ${{ inputs.require-upgrade }}
+          BASELINE: ${{ inputs.baseline-image || (!inputs.require-upgrade && vars.SELF_HOSTED_BASELINE_IMAGE) || '' }}
+        run: python3 scripts/ci/self_hosted_qualification.py resolve "$REQUIRED" "$BASELINE"
+
   validate:
-    needs: quality
+    needs: [quality, baseline]
     if: >-
-      always() && !cancelled() &&
+      always() && !cancelled() && needs.baseline.result == 'success' &&
       ((github.event_name == 'workflow_dispatch' && needs.quality.result == 'success') ||
        (github.event_name != 'workflow_dispatch' && needs.quality.result == 'skipped'))
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
+      fail-fast: ${{ github.event_name == 'pull_request' && !inputs.require-upgrade }}
       matrix:
         include:
           - arch: amd64
@@ -39,6 +70,8 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v4.4.1
       - name: Install OCI image transfer tool
         run: |
@@ -56,6 +89,7 @@ jobs:
           # Refresh OS security packages without recompiling cached Go/Node stages.
           no-cache-filters: runtime
           outputs: type=oci,dest=${{ runner.temp }}/scanned-image/image.tar
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=self-hosted-${{ matrix.arch }}
@@ -72,18 +106,36 @@ jobs:
           retention-days: 14
       - name: Load the scanned image for runtime tests
         run: skopeo copy --override-arch "${{ matrix.arch }}" oci-archive:"${{ runner.temp }}/scanned-image/image.tar" docker-daemon:maker-track:ci
-      - name: Load previous release for upgrade checks
+      - uses: docker/login-action@v4.7.0
+        if: >-
+          inputs.require-upgrade && github.repository == 'GabrielAlmd/maker-track-studio' &&
+          (github.event_name != 'pull_request' ||
+           (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'develop'))
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Verify the native candidate and pull the pinned baseline
+        id: identity
+        shell: bash
         env:
-          BASELINE_IMAGE: ${{ inputs.baseline-image || vars.SELF_HOSTED_BASELINE_IMAGE }}
+          BASELINE: ${{ needs.baseline.outputs.reference }}
+          REQUIRED: ${{ inputs.require-upgrade }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          if [ -n "$BASELINE_IMAGE" ]; then
-            docker pull "$BASELINE_IMAGE"
-            docker tag "$BASELINE_IMAGE" maker-track:baseline
-            echo 'SMOKE_BASELINE=maker-track:baseline' >> "$GITHUB_ENV"
-          fi
+          echo "linux/$ARCH checkout=$GITHUB_SHA baseline=${BASELINE:-none}" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/self_hosted_qualification.py prepare "$RUNNER_TEMP/scanned-image/image.tar" "$ARCH" "$BASELINE" "$REQUIRED" "$RUNNER_TEMP/image-identity.json" |
+            tee -a "$GITHUB_STEP_SUMMARY"
       - name: Smoke test Compose (native execution)
         id: smoke
-        run: bash scripts/ci/self-hosted-smoke.sh maker-track:ci "${SMOKE_BASELINE:-}"
+        env:
+          CANDIDATE_ID: ${{ steps.identity.outputs.candidate }}
+          BASELINE_ID: ${{ steps.identity.outputs.baseline }}
+        run: bash scripts/ci/self-hosted-smoke.sh "$CANDIDATE_ID" "$BASELINE_ID"
+      - name: Record qualification result
+        env:
+          EVIDENCE_DIR: ${{ steps.smoke.outputs.evidence }}
+        run: python3 scripts/ci/self_hosted_qualification.py record "$RUNNER_TEMP/image-identity.json" "$EVIDENCE_DIR" "$EVIDENCE_DIR/qualification.json"
       - name: Summarize execution results
         if: always() && steps.smoke.outputs.evidence != ''
         env:
@@ -99,9 +151,41 @@ jobs:
           path: ${{ steps.smoke.outputs.evidence }}
           retention-days: 7
       - uses: actions/upload-artifact@v7
-        if: success() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY
+        if: inputs.require-upgrade && success()
+        with:
+          name: self-hosted-qualification-${{ matrix.arch }}
+          path: |
+            ${{ steps.smoke.outputs.evidence }}/qualification.json
+            ${{ steps.smoke.outputs.evidence }}/result.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: inputs.require-upgrade && success() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY
         with:
           name: scanned-image-${{ matrix.arch }}
           path: ${{ runner.temp }}/scanned-image/image.tar
           compression-level: 0
           retention-days: 1
+
+  verify:
+    name: Require positive native Self-Hosted qualification
+    if: inputs.require-upgrade
+    needs: [baseline, validate]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      qualified-sha: ${{ steps.proof.outputs.qualified-sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: self-hosted-qualification-*
+          path: qualification
+      - name: Verify both native results for this candidate
+        id: proof
+        shell: bash
+        env:
+          BASELINE: ${{ needs.baseline.outputs.reference }}
+        run: python3 scripts/ci/self_hosted_qualification.py verify qualification "$BASELINE" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -12,11 +12,12 @@ flowchart TD
   C[PR path selection] --> D
   P --> L[Linux Desktop packaging and smoke tests]
   P --> W[Windows Desktop packaging and smoke tests]
-  B --> I[Publish scanned GHCR images]
-  D --> I
-  L --> I
-  W --> I
-  P --> I
+  B --> G[Release validation gate]
+  D --> G
+  L --> G
+  W --> G
+  P --> G
+  G --> I[Publish scanned GHCR images]
   I --> R[Publish GitHub Release]
 ```
 
@@ -43,7 +44,11 @@ user devices occurs in these workflows.
 
 Manual `Self-hosted native validation` owns its preflight and then starts browser
 and native container checks. Calls from the main workflow use its already
-completed preflight. The former `upload-frontend` workflow input is removed.
+completed preflight. The promotion and stable release gate also requires
+positive upgrade and cold-volume rollback evidence from both native platforms
+for the exact checkout. A manual run can request the same qualification.
+[Self-Hosted execution checks](SELF_HOSTED.md#running-execution-checks) describe
+baseline selection, evidence retention and failure handling. The former `upload-frontend` workflow input is removed.
 
 ## Frontend artifact
 
@@ -63,7 +68,8 @@ Docker images retain their self-contained frontend build and native build caches
 
 | Execution | Matrix failure policy | Subsequent jobs |
 | --- | --- | --- |
-| Pull request | Cancel sibling Go/container matrix jobs on failure | Failed preflight prevents heavy jobs; failure of any required heavy check blocks publication |
+| Feature pull request | Cancel sibling Go/container matrix jobs on failure | Failed preflight prevents heavy jobs |
+| Pull request into `main` | Finish both native Self-Hosted targets to collect diagnostics | The release gate requires all checks and both native results |
 | Tag, manual or scheduled scan | Finish matrix targets to collect diagnostics | Publication requires every required target to succeed |
 
 An API scan failure skips the Desktop scan in the same PR job. Non-PR scans

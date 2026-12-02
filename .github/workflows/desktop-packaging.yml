@@ -38,6 +38,7 @@ jobs:
         run: |
           python3 scripts/ci/test_self_hosted_changes.py
           python3 scripts/ci/test_release_source.py
+          python3 scripts/ci/test_self_hosted_qualification.py
       - name: Select desktop package validation
         id: desktop
         run: |
@@ -288,38 +289,43 @@ jobs:
     if: >-
       always() && !cancelled() && needs.quality.result == 'success' &&
       ((github.event_name == 'pull_request' && needs.self-hosted-changes.result == 'success' && (github.base_ref == 'main' || needs.self-hosted-changes.outputs.required == 'true')) ||
-       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY))
-    needs: [quality, self-hosted-changes]
+       (github.event_name == 'push' && needs.release-tag-validation.result == 'success' && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY))
+    needs: [quality, self-hosted-changes, release-tag-validation]
     permissions:
       contents: read
+      packages: read
     uses: ./.github/workflows/self-hosted.yml
+    with:
+      require-upgrade: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || needs.release-tag-validation.outputs.kind == 'stable' }}
 
   release-gate:
     name: Release validation gate
-    if: always() && github.event_name == 'pull_request' && github.base_ref == 'main'
-    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows]
+    if: >-
+      always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && needs.release-tag-validation.outputs.kind == 'stable'))
+    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows, release-tag-validation]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every release validation
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require every release validation and current native qualification
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null || {
-            echo '::error::A required release validation failed, was cancelled, or was skipped.'
-            exit 1
-          }
+        run: python3 scripts/ci/self_hosted_qualification.py gate
 
   publish-self-hosted-image:
     if: >-
-      always() && !cancelled() && needs.quality.result == 'success' && needs.self-hosted.result == 'success' &&
-      needs.browser-quality.result == 'success' && needs.package-desktop-linux.result == 'success' &&
-      needs.package-desktop-windows.result == 'success' && needs.release-tag-validation.outputs.kind == 'stable' &&
+      needs.release-gate.result == 'success' && needs.release-tag-validation.result == 'success' &&
+      needs.release-tag-validation.outputs.kind == 'stable' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY
-    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows, release-tag-validation]
+    needs: [release-gate, self-hosted, release-tag-validation]
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/self-hosted-publish.yml
+    with:
+      baseline: ${{ needs.self-hosted.outputs.baseline }}
 
   publish-desktop-release:
     name: Publish tagged desktop release
@@ -329,9 +335,9 @@ jobs:
       needs.package-desktop-linux.result == 'success' &&
       needs.package-desktop-windows.result == 'success' && needs.self-hosted.result == 'success' &&
       needs.release-tag-validation.result == 'success' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY &&
-      ((needs.release-tag-validation.outputs.kind == 'stable' && needs.publish-self-hosted-image.result == 'success') ||
+      ((needs.release-tag-validation.outputs.kind == 'stable' && needs.release-gate.result == 'success' && needs.publish-self-hosted-image.result == 'success') ||
        (needs.release-tag-validation.outputs.kind == 'preview' && needs.publish-self-hosted-image.result == 'skipped'))
-    needs: [quality, browser-quality, package-desktop-linux, package-desktop-windows, self-hosted, release-tag-validation, publish-self-hosted-image]
+    needs: [quality, browser-quality, package-desktop-linux, package-desktop-windows, self-hosted, release-tag-validation, release-gate, publish-self-hosted-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -358,7 +364,7 @@ jobs:
             printf '%s\n\n' 'Self-hosted: trusted LAN use only. Installation on devices is manual. No public port forwarding.'
             printf '%s\n' 'Pinned multi-platform image (Linux AMD64 and ARM64):'
             cat self-hosted-evidence/image-reference.txt
-            printf '\n%s\n' 'Execution results (NOT_EXECUTED means no previous published baseline was supplied):'
+            printf '\n%s\n' 'Native upgrade and cold-volume rollback results:'
             find self-hosted-evidence/runtime-evidence -name result.txt -print -exec cat {} \;
             printf '\n%s\n' 'Broader browser coverage, physical LAN acceptance and clean staging verification require recorded release qualification evidence. See docs/SELF_HOSTED.md.'
           } > self-hosted-release-notes.md
