@@ -112,19 +112,20 @@ and confirm both platforms. Then verify:
 - Clean shutdown, backup relocation, cross-architecture restore and rollback from
   pre-upgrade volume copies.
 
-The workflow builds each platform and runs a Compose smoke test on native
-AMD64 and ARM64 runners, then gates publication on these tests and shared quality checks. The smoke
-test covers TLS trust, anonymous denial, authenticated record creation, backup export/restore,
-shutdown and restart. When a previous image is supplied, it also checks upgrade
-and rollback from cold volume copies. Broader browser and independent LAN checks
-remain release gates. Deployment to physical devices is performed manually.
-Desktop Windows/Linux packaging remains in its existing workflow.
+The workflow builds and scans each platform before running Compose smoke tests
+on the native AMD64 and ARM64 runners. The smoke tests cover TLS trust,
+anonymous denial, authenticated record creation, backup export and restore,
+shutdown and restart. Promotion and stable publication also require an upgrade
+and cold-volume rollback on each architecture. Broader browser and physical LAN
+checks remain part of release qualification. Deployment to physical devices is
+manual.
 
 ## v1.1.0 release qualification
 
-Pull requests and manual builds validate both target architectures without package
-write permissions or registry login. Only version-tag pushes in the upstream
-repository enter the publishing job. Published images request BuildKit provenance
+Pull requests and manual builds validate both target architectures with read-only
+permissions. Required qualification in the upstream repository uses the workflow's
+read-only token to pull from GHCR. Only authorized stable-tag pushes in the
+upstream repository enter the container publishing job. Published images request BuildKit provenance
 and SBOM attestations; CI checks the combined manifest for AMD64 and ARM64 and
 retains the manifest and immutable image reference as release evidence. Buildx
 uses GitHub Actions caches for both paths.
@@ -150,27 +151,46 @@ be started manually with **Run workflow**, which runs quality/security checks
 once alongside the native matrix. Its matrix uses native
 `ubuntu-24.04` (AMD64) and `ubuntu-24.04-arm` (ARM64) runners; see
 [GitHub runner platforms](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-These jobs create only disposable Compose projects, databases and credentials.
-They do not deploy to your devices. Each job uploads a `self-hosted-runtime-*`
-artifact with phase logs, image identity, architecture and explicit test status,
-including on failure.
+These jobs create disposable Compose projects, databases and credentials.
+Each native job uploads a `self-hosted-runtime-*` artifact with phase logs and
+results once Compose runs. Required runs also retain
+`self-hosted-qualification-amd64` and `self-hosted-qualification-arm64` for 14 days.
 
-For v1.1.0, use the published v1.0.1 image digest as the baseline, verifying
-its availability in GHCR first. Without a baseline, `result.txt` reports
-`upgrade_rollback=NOT_EXECUTED`; a recorded upgrade and rollback result is required for qualification.
-If the matching image cannot be obtained, record the check as blocked.
-Supply `baseline-image` when
-starting the workflow manually, or set repository variable
-`SELF_HOSTED_BASELINE_IMAGE` to its versioned GHCR tag/digest for automatic runs.
-The baseline must be a distinct image and support the same Compose contract.
-A missing/unpullable configured baseline fails the job rather than skipping it.
+Promotions into `main` and stable tags require upgrade qualification. To
+qualify a branch before promotion, manually run **Self-hosted native validation**
+with **Require native release qualification against the previous stable release**
+enabled. Feature PRs, desktop preview tags and ordinary manual runs can run
+smoke tests without a baseline. Their results then say `upgrade_rollback=NOT_EXECUTED`.
+To test an optional baseline, use `baseline-image` on manual dispatch or
+`SELF_HOSTED_BASELINE_IMAGE` on optional workflow runs. The value must be an
+official versioned GHCR reference with an explicit digest.
 
-The baseline test creates a fixture, exports/restores its ZIP backup, stops both
-services and archives all four named volumes. It starts the candidate image on
-the same volumes and verifies the fixture, then adds a post-upgrade record.
-Rollback stops the candidate, restores the cold volumes, starts the baseline
-and verifies the original records without the post-upgrade change. CA storage
-is restored too, and the same trusted certificate is used throughout.
+The workflow pins the published v1.0.1 image for v1.1.0.
+For subsequent releases it reads the immutable reference from
+`self-hosted-image.txt` on the latest published stable release in the official
+repository. That release's version must precede the candidate. A missing
+published reference, invalid digest, missing platform, identical candidate or
+unpullable image fails required qualification. Restore access to the exact
+published artifacts before rerunning a blocked check.
+
+The smoke script creates a fixture using the baseline, verifies backup export
+and restore, stops the application and archives workspace, diagnostics, backups
+and TLS volumes. It starts the candidate on the same volumes and checks the
+historical record and baseline TLS trust. It adds a record, verifies it after a
+restart, and restores a candidate backup into a fresh Compose project. It
+then restores the cold snapshot, starts the baseline, and verifies that the
+original data and CA are present and that the candidate write is gone. It
+checks SQLite integrity on the stopped workspaces.
+
+The qualification JSON records the checkout SHA, Actions run and attempt,
+platform, candidate OCI archive SHA-256, platform manifest and runtime image ID,
+and the baseline's official reference, platform manifest and runtime image ID.
+The gate reads both artifacts and requires `compose_smoke=PASSED`,
+`upgrade_rollback=PASSED` and positive results for the upgrade, candidate
+restart, relocated restore and rollback. Stable publication verifies the
+qualified archives before pushing and verifies both published platform digests
+against the evidence. Rerun all jobs if a new attempt needs qualification
+evidence. Results from older runs or attempts cannot qualify a release.
 
 Tagged Desktop releases complete shared preflight first, then run browser,
 container and native Desktop checks in parallel. Stable tags publish the scanned

@@ -21,7 +21,9 @@ flowchart LR
    update it against `main`, and verify all required checks. The release gate
    requires preflight, browser and visual tests, Windows installer and archive
    smoke tests, Linux archive smoke tests, and native self-hosted AMD64 and ARM64
-   image scans and smoke tests. Complete manual qualification in PUBLIC_RELEASE.
+   image scans, smoke tests, upgrades and cold-volume rollbacks against the
+   previous published stable image. Record the evidence for the tested PR
+   checkout. Complete manual qualification in PUBLIC_RELEASE.
 3. After approval for publication, a maintainer selects **Squash and merge**.
    Use a title that identifies the release and a description that summarizes its
    changes, compatibility impact and validation. Fetch `main`, verify the
@@ -29,11 +31,12 @@ flowchart LR
    `vMAJOR.MINOR.PATCH` tag on that commit;
    push the tag only after authorization.
 4. Monitor Desktop CI and Release. It builds artifacts from the tagged commit,
-   scans and publishes the same self-hosted image archives, then publishes the
-   GitHub release. Verify checksums, Windows installer and archive, Linux archive,
+   scans and qualifies the self-hosted image archives, verifies evidence from
+   both native architectures for the tagged checkout, then publishes those
+   archives and the GitHub release. Verify checksums, Windows installer and archive, Linux archive,
    image manifest and immutable digest, and qualification evidence. See
-   [self-hosted qualification](../SELF_HOSTED.md) for physical LAN and upgrade
-   checks; automated smoke tests without a baseline do not prove upgrade/rollback.
+   [self-hosted qualification](../SELF_HOSTED.md) for physical LAN checks,
+   baseline resolution and the native upgrade and rollback evidence contract.
 
 ```mermaid
 flowchart LR
@@ -48,7 +51,8 @@ flowchart LR
 
 If publication fails, inspect the failed run and existing release and registry
 assets before retrying. Rerun failed jobs only when their inputs and retained
-artifacts remain valid. If an image or release is partially published, record
+artifacts remain valid. Rerun all jobs when native release qualification evidence
+is required for a new run attempt. If an image or release is partially published, record
 its digest and communicate its status; do not move or reuse a published tag.
 Correct the cause through the normal PR process and publish a new version.
 Retain prior artifacts and backups for rollback; follow SELF_HOSTED for data

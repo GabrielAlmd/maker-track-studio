@@ -57,3 +57,30 @@ the exact integrated candidate.
 ## Desktop updater release gate
 
 Record the integrated #70 SHA and package digests. Verify the three desktop distributions with the [upgrade procedure](PUBLIC_RELEASE.md#updater-qualification). Confirm the effective main source/release-gate requirements, immutable publication settings, and protected maintainer-only release tags. Record the first authorized preview's draft verification, prerelease flag and latest-stable identity. Complete clean Windows, physical LAN and native image qualification on the actual candidate, then publish the final bilingual release notes after release-owner approval.
+
+## Native Self-Hosted upgrade and rollback
+
+[Issue #114](https://github.com/GabrielAlmd/maker-track-studio/issues/114)
+tracks mandatory native qualification. The Phase 2 candidate
+`4bb120b7167c5e7084f019ea024a7dec8fcb5bfc` had a successful release gate
+while both native jobs reported `upgrade_rollback=NOT_EXECUTED`.
+[Phase 2 run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46766050959)
+
+The [published v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1)
+recorded the index digest
+`sha256:6a9ed4b1e2915dd447059eb553cf1459c366eee96fa7f3f7874d924270335483`.
+The archived manifest matches that digest and records these platform manifests.
+
+| Platform | Published v1.0.1 manifest | Qualification status |
+| --- | --- | --- |
+| Linux AMD64 | `sha256:b45a224beb1c2d122e8f65d7f02e712732e3ffcaae330d08a000326583982e76` | BLOCKED pending a verified pull and a positive run |
+| Linux ARM64 | `sha256:580e5af07cb82d707bf06d9b01f47b5d18a449e363bf6c145a45642bd10b8540` | BLOCKED pending a verified pull and a positive run |
+
+The registry returned HTTP 401 for anonymous pull access and `manifest unknown`
+for the pinned digest with authenticated access during issue verification.
+Confirm that the official GHCR package still retains the exact index, platform
+manifests and blobs, and that the repository's Actions token can pull them.
+If artifacts are missing, the maintainer must recover the original published
+artifacts before running full qualification. Record the workflow URLs, tested
+checkout, candidate image identities and positive artifacts for both platforms.
+The physical LAN and packaged Desktop checks remain separate evidence.
