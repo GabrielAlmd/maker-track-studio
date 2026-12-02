@@ -1,5 +1,6 @@
 """Regression cases for native runtime evidence and the release gate."""
 import copy
+from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -65,8 +66,10 @@ class QualificationTest(unittest.TestCase):
         for arch, char in (("amd64", "a"), ("arm64", "b")):
             job = self.directory / f"self-hosted-qualification-{arch}"
             job.mkdir()
-            image = {"manifest": digest(char), "image_id": digest("c"), "archive": digest("d")}
-            baseline = {"reference": BASELINE, "manifest": digest("e"), "image_id": digest("f")}
+            image = {"manifest": digest(char), "config": digest("c"), "image_id": digest("1"),
+                     "archive": digest("d")}
+            baseline = {"reference": BASELINE, "manifest": digest("e"), "config": digest("f"),
+                        "image_id": digest("2")}
             self.results[arch] = {
                 **CONTEXT,
                 "platform": f"linux/{arch}",
@@ -124,7 +127,8 @@ class QualificationTest(unittest.TestCase):
         original = self.results["arm64"]
         for field, rejected in (("checkout", "0" * 40), ("run_id", "416"), ("run_attempt", "1"),
                                 ("platform", "linux/amd64"), ("baseline", None),
-                                ("candidate", {**original["candidate"], "image_id": digest("f")}),
+                                ("candidate", {**original["candidate"], "config": digest("f")}),
+                                ("candidate", {**original["candidate"], "image_id": digest("2")}),
                                 ("baseline", {**original["baseline"], "reference": BASELINE[:-1] + "a"}),
                                 ("candidate", {**original["candidate"], "manifest": digest("e")}),
                                 ("candidate", {**original["candidate"], "image_id": digest("7")})):
@@ -140,6 +144,7 @@ class QualificationTest(unittest.TestCase):
             archive = folder / "image.tar"
             archive_image(archive, arch)
             evidence["candidate"] = qualification.candidate_image(archive, arch, CHECKOUT)
+            evidence["candidate"]["image_id"] = evidence["candidate"]["config"]
             evidence["results"]["candidate"] = evidence["candidate"]["image_id"]
             self.write_result(arch, evidence)
         self.assertEqual(self.verify(self.directory), self.results)
@@ -171,10 +176,25 @@ class QualificationTest(unittest.TestCase):
                 patch.object(qualification.platform, "system", return_value="Linux"), \
                 patch.object(qualification.platform, "machine", return_value="x86_64"), \
                 patch.object(qualification, "candidate_image", return_value=candidate), \
-                patch.object(qualification, "check_image"), \
+                patch.object(qualification, "check_image", return_value=candidate["image_id"]), \
                 patch.object(qualification, "baseline_image", return_value=baseline):
-            with self.assertRaisesRegex(ValueError, "must be distinct"):
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "must be distinct"):
                 qualification.prepare(path, "amd64", BASELINE, True, "1.1.0")
+
+    def test_check_image_binds_classic_and_containerd_store_identities(self):
+        config_bytes = b'{"os":"linux","architecture":"amd64"}'
+        config = qualification.sha256(config_bytes)
+        with patch.object(qualification, "command", return_value=f"linux/amd64 {config}\n".encode()) as command:
+            self.assertEqual(qualification.check_image("maker-track:ci", config, "amd64"), config)
+            self.assertEqual(command.call_count, 1)
+        manifest_id = digest("a")
+        for raw in (config_bytes, b"wrong config"):
+            with patch.object(qualification, "command", side_effect=[f"linux/amd64 {manifest_id}\n".encode(), raw]):
+                if raw == config_bytes:
+                    self.assertEqual(qualification.check_image("maker-track:ci", config, "amd64"), manifest_id)
+                else:
+                    with self.assertRaisesRegex(ValueError, "configuration differs"):
+                        qualification.check_image("maker-track:ci", config, "amd64")
 
     def test_inaccessible_manifest_or_pull_blocks(self):
         inaccessible = subprocess.CalledProcessError(1, ["registry"])
@@ -215,11 +235,22 @@ class QualificationTest(unittest.TestCase):
 
     def test_resolution_uses_published_version_policy(self):
         self.assertEqual(qualification.resolve(True, "", "1.1.0"), BASELINE)
-        with patch.object(qualification, "command", return_value=(BASELINE + "\n").encode()) as release:
+        def released(tag):
+            return json.dumps({"tagName": tag, "isDraft": False, "isPrerelease": False}).encode()
+
+        with patch.object(qualification, "command", side_effect=[released("v1.0.1"), (BASELINE + "\n").encode()]) as release:
             self.assertEqual(qualification.resolve(True, "", "1.2.0"), BASELINE)
-            self.assertEqual(release.call_args.args[1:3], ("release", "download"))
-        with patch.object(qualification, "command", return_value=BASELINE.replace("1.0.1", "1.2.0").encode()):
+            self.assertEqual(release.call_args.args[1:4], ("release", "download", "v1.0.1"))
+        with patch.object(qualification, "command", side_effect=[released("v1.1.0"), BASELINE.encode()]):
+            with self.assertRaisesRegex(ValueError, "version differs from the published release tag"):
+                qualification.resolve(True, "", "1.2.0")
+        with patch.object(qualification, "command", side_effect=[
+            released("v1.2.0"), BASELINE.replace("1.0.1", "1.2.0").encode(),
+        ]):
             with self.assertRaisesRegex(ValueError, "must precede"):
+                qualification.resolve(True, "", "1.2.0")
+        with patch.object(qualification, "command", return_value=released("v1.2.0-rc.1")):
+            with self.assertRaisesRegex(ValueError, "must be a published stable version"):
                 qualification.resolve(True, "", "1.2.0")
 
     def test_promotion_and_stable_gates_require_positive_exact_sha(self):

@@ -183,8 +183,9 @@ original data and CA are present and that the candidate write is gone. It
 checks SQLite integrity on the stopped workspaces.
 
 The qualification JSON records the checkout SHA, Actions run and attempt,
-platform, candidate OCI archive SHA-256, platform manifest and runtime image ID,
-and the baseline's official reference, platform manifest and runtime image ID.
+platform, candidate OCI archive SHA-256, and the platform manifest, config
+digest and Docker image ID for each image. It also records the baseline's
+official immutable reference.
 The gate reads both artifacts and requires `compose_smoke=PASSED`,
 `upgrade_rollback=PASSED` and positive results for the upgrade, candidate
 restart, relocated restore and rollback. Stable publication verifies the

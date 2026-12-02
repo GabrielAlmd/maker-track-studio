@@ -63,7 +63,7 @@ Record the integrated #70 SHA and package digests. Verify the three desktop dist
 [Issue #114](https://github.com/GabrielAlmd/maker-track-studio/issues/114)
 tracks mandatory native qualification. The Phase 2 candidate
 `4bb120b7167c5e7084f019ea024a7dec8fcb5bfc` had a successful release gate
-while both native jobs reported `upgrade_rollback=NOT_EXECUTED`.
+for PR checkout `ea91754029ebaea3aac708d416064dd0c0189f91` while both native jobs reported `upgrade_rollback=NOT_EXECUTED`.
 [Phase 2 run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/46766050959)
 
 The [published v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1)

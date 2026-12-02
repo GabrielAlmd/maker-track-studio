@@ -63,7 +63,7 @@ jobs:
         env:
           BASELINE: ${{ inputs.baseline }}
         run: |
-          docker buildx imagetools inspect ghcr.io/gabrielalmd/maker-track-studio:${GITHUB_REF_NAME} --raw > manifest.json
+          docker buildx imagetools inspect "ghcr.io/gabrielalmd/maker-track-studio:$GITHUB_REF_NAME" --raw > manifest.json
           python3 scripts/ci/self_hosted_qualification.py published qualification "$BASELINE" manifest.json
       - uses: actions/download-artifact@v8
         with:

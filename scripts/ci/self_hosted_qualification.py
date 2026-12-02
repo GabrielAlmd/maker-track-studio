@@ -19,6 +19,7 @@ REFERENCE = re.compile(rf"{re.escape(IMAGE)}:v(?P<version>{VERSION})@(?P<digest>
 OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 PHASES = {"upgrade", "candidate_restart", "relocated_restore", "rollback"}
+IMAGE_IDENTITIES = ("manifest", "config", "image_id")
 
 
 def require(condition, message):
@@ -67,10 +68,16 @@ def resolve(required, requested, version):
     if version == "1.1.0":
         reference = f"{IMAGE}:v1.0.1@{V101_DIGEST}"
     else:
-        # Without a tag, gh selects the latest published stable release.
-        reference = command("gh", "release", "download", "--repo", REPOSITORY,
+        latest = json.loads(command("gh", "release", "view", "--repo", REPOSITORY,
+                                    "--json", "tagName,isDraft,isPrerelease"))
+        tag = latest["tagName"]
+        require(re.fullmatch(rf"v{VERSION}", tag)
+                and latest["isDraft"] is False and latest["isPrerelease"] is False,
+                "latest release must be a published stable version")
+        reference = command("gh", "release", "download", tag, "--repo", REPOSITORY,
                             "--pattern", "self-hosted-image.txt", "--output", "-").decode().strip()
-    baseline_ref(reference, version)
+        parsed = baseline_ref(reference, version)
+        require(f"v{parsed['version']}" == tag, "baseline reference version differs from the published release tag")
     require(not requested or requested == reference, "requested baseline differs from the published baseline")
     return reference
 
@@ -124,13 +131,20 @@ def candidate_image(archive, arch, checkout):
         require(metadata["os"] == "linux" and metadata["architecture"] == arch
                 and metadata["config"]["Labels"]["org.opencontainers.image.revision"] == checkout,
                 "candidate OCI image differs from the expected platform or checkout")
-    return {"archive": archive_digest, "manifest": manifest, "image_id": config}
+    return {"archive": archive_digest, "manifest": manifest, "config": config}
 
 
-def check_image(reference, image_id, arch):
+def check_image(reference, config_digest, arch):
     actual = command("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}} {{.Id}}", reference)
-    require(actual.decode().strip() == f"linux/{arch} {image_id}",
-            f"loaded image does not match the linux/{arch} manifest configuration")
+    target, image_id = actual.decode().split()
+    require(target == f"linux/{arch}", "loaded image platform differs from the OCI manifest")
+    digest(image_id)
+    # The classic Docker store reports the config digest as the image ID.
+    # The containerd store may report a manifest ID after transport conversion.
+    if image_id != config_digest:
+        config = command("skopeo", "inspect", "--raw", "--config", f"docker-daemon:{image_id}")
+        require(sha256(config) == config_digest, "loaded image configuration differs from the OCI manifest")
+    return image_id
 
 
 def registry_manifest(reference):
@@ -151,8 +165,8 @@ def baseline_image(reference, arch):
     require(image["mediaType"] == OCI_MANIFEST, "expected a baseline OCI image manifest")
     config = digest(image["config"]["digest"])
     subprocess.run(["docker", "pull", "--platform", f"linux/{arch}", pinned], check=True)
-    check_image(pinned, config, arch)
-    return {"reference": reference, "manifest": manifest, "image_id": config}
+    image_id = check_image(pinned, config, arch)
+    return {"reference": reference, "manifest": manifest, "config": config, "image_id": image_id}
 
 
 def prepare(archive, arch, reference, required, version):
@@ -161,11 +175,17 @@ def prepare(archive, arch, reference, required, version):
     require(platform.system() == "Linux" and platform.machine() == ARCHES[arch],
             f"qualification requires a native linux/{arch} runner")
     candidate = candidate_image(archive, arch, identity["checkout"])
-    check_image("maker-track:ci", candidate["image_id"], arch)
-    baseline = baseline_image(reference, arch)
-    require(not baseline or all(baseline[key] != candidate[key] for key in ("image_id", "manifest")),
+    candidate["image_id"] = check_image("maker-track:ci", candidate["config"], arch)
+    print(f"linux/{arch} checkout={identity['checkout']} candidate={candidate}", flush=True)
+    try:
+        baseline = baseline_image(reference, arch)
+    except subprocess.CalledProcessError:
+        print(f"linux/{arch} upgrade_rollback=BLOCKED baseline={reference} (could not inspect or pull)",
+              flush=True)
+        raise
+    require(not baseline or all(baseline[key] != candidate[key] for key in IMAGE_IDENTITIES),
             "baseline and candidate must be distinct images")
-    print(f"linux/{arch} checkout={identity['checkout']} candidate={candidate} baseline={baseline}", flush=True)
+    print(f"linux/{arch} baseline={baseline}", flush=True)
     return {**identity, "platform": f"linux/{arch}", "candidate": candidate, "baseline": baseline}
 
 
@@ -210,13 +230,14 @@ def verify(directory, reference, context, archives=None):
             require(result["platform"] == f"linux/{arch}", "mismatched platform")
             candidate, baseline = result["candidate"], result["baseline"]
             require(baseline["reference"] == reference, "mismatched baseline reference")
-            for key in ("image_id", "manifest"):
+            for key in IMAGE_IDENTITIES:
                 require(digest(candidate[key]) != digest(baseline[key]), "identical candidate and baseline images")
             digest(candidate["archive"])
             require(record(result, job / "result.txt") == result, "runtime results differ from the recorded evidence")
             if archives:
                 archive = archives / f"scanned-image-{arch}" / "image.tar"
-                require(candidate_image(archive, arch, context["checkout"]) == candidate,
+                archived = candidate_image(archive, arch, context["checkout"])
+                require(all(candidate[key] == value for key, value in archived.items()),
                         "publication archive differs from the tested candidate image")
             evidence[arch] = result
         except (OSError, ValueError, TypeError, KeyError) as error:
@@ -232,7 +253,6 @@ def release_gate(results, checkout, tagged):
         require(results.get(job, {}).get("result") == "success", f"required release validation {job} did not succeed")
     require(results["self-hosted"].get("outputs", {}).get("qualified-sha") == checkout,
             "positive native qualification for this candidate is required")
-
 
 
 def version():
