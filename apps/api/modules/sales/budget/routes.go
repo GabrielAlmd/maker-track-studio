@@ -176,7 +176,7 @@ func businessRequestHandler[Input, Result any](update bool, status int, write fu
 				return
 			}
 			switch any(input).(type) {
-			case AmendmentCommand, ConfirmationCommand, FinanceCommand, QuickSaleCommand, QuickSaleEstimateRequest:
+			case AmendmentCommand, ConfirmationCommand, DeclineCommand, FinanceCommand, QuickSaleCommand, QuickSaleEstimateRequest:
 				decoder := json.NewDecoder(bytes.NewReader(encoded))
 				decoder.DisallowUnknownFields()
 				if err := decoder.Decode(&input); err != nil {

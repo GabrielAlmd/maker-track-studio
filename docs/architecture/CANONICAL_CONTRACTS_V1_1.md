@@ -54,6 +54,12 @@ Code paths below are relative to `apps/api` unless under `apps/web/src`.
 | Proposal, Order and Finance | `modules/sales/budget` snapshots proposal revisions and confirmation terms. Quick Sale can save optional pricing provenance even when no proposal exists. Production links can reference verified run items, and fulfilment uses Inventory reservations and dispatch. Finance uses confirmed terms and separate finance entries. Legacy Sales profitability uses current job cost until completion, then reads frozen cents. The legacy profitability service returns unavailable for v2 orders, and Quick Sale stock selection supplies no actual lot cost. Preserve legacy proportional rounding and snapshots. |
 | Forms and handoffs | `apps/web/src` already provides `SearchableSelect`, `ModelSelect`, `FilamentSelect`, `Modal`, React Hook Form and production material estimate helpers. Production can reuse model material requirements. Budget model selection does not load all saved assumptions. Quick Sale keys the editor by context and can lose inputs on remount. Versioned commands already provide revision checks, but recoverable drafts are not a cross-module feature. |
 
+Business records proposal decline as an internal terminal event on the exact
+issued revision. The decline and confirmation commands share the authoritative
+eligibility check and SQLite writer lock. The event and operation receipt are
+committed together. Decline leaves commercial snapshots and customer PDFs
+intact and makes no postings to orders, Inventory or Finance.
+
 ## Units, rounding and result states
 
 Use explicit quantity basis per piece, plate execution, run, budget line,

@@ -67,7 +67,7 @@ type quickSaleLot struct {
 func createQuickSale(db *gorm.DB, id uuid.UUID, input QuickSaleCommand) (OrderRevision, error) {
 	return execute(db, "order", id, input.Command, input, func(tx *gorm.DB) (OrderRevision, uuid.UUID, int64, error) {
 		var terms OrderRevision
-		if err := requireQuickSaleEnabled(tx); err != nil {
+		if err := requireBusinessEnabled(tx); err != nil {
 			return terms, id, 0, err
 		}
 		reference := strings.TrimSpace(input.Reference)

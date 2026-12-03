@@ -16,6 +16,7 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -26,7 +27,7 @@ const (
 	desktopDataFormatVersion = 1
 	// RecoveryBackupDirectoryKey is supplied only by the owning runtime.
 	RecoveryBackupDirectoryKey = "maker-track-recovery-backup-directory"
-	desktopDataSchemaVersion   = models.ProductionContextBackupSchema
+	desktopDataSchemaVersion   = budget.ProposalDeclineBackupSchema
 	desktopDataMaxImportSize   = 64 << 20
 )
 

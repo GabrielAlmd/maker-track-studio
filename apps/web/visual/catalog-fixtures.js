@@ -210,6 +210,12 @@ export async function installApiFixtures(pageContext) {
 
   const attachments = [{ id: 'attachment-1', name: 'Sample purchase order.pdf',
     size: 24600, created_at: '2026-09-18T09:40:00Z' }];
+  const proposal = {
+    id: 'quote', revision: 2, issued_at: '2026-09-17T09:30:00Z', customer_name: 'Sample workshop',
+    terms: { title: 'Prototype batch', valid_until: '2026-11-30', payment_terms: 'Due on collection' },
+    lines: [{ description: 'Modular Enclosure', quantity: 2, net_cents: 7899 }], net_cents: 7899,
+  };
+  let decline;
 
   await pageContext.route('**/api/**', async (route) => {
     const request = route.request();
@@ -253,6 +259,12 @@ export async function installApiFixtures(pageContext) {
     }
     if (apiPath === '/v2/business/proposals/quote/document/pdf') {
       await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7\n%%EOF\n' });
+      return;
+    }
+    if (apiPath === '/v2/business/proposals/quote/decline' && request.method() === 'POST') {
+      const { expected_revision, reason } = request.postDataJSON();
+      decline = { id: proposal.id, revision: expected_revision, reason, declined_at: '2026-11-21T11:30:00Z' };
+      await route.fulfill({ json: decline });
       return;
     }
 
@@ -321,11 +333,8 @@ export async function installApiFixtures(pageContext) {
       id: 'formal', revision: 1, proposal_id: 'quote', proposal_revision: 2, purchase_order: 'PO-104',
       delivery_terms: 'Collection', confirmed_at: '2026-09-18T09:30:00Z',
     };
-    if (apiPath === '/v2/business/proposals/quote/document') body = {
-      id: 'quote', revision: 2, issued_at: '2026-09-17T09:30:00Z', customer_name: 'Sample workshop',
-      terms: { title: 'Prototype batch', valid_until: '2026-10-30', payment_terms: 'Due on collection' },
-      lines: [{ description: 'Modular Enclosure', quantity: 2, net_cents: 7899 }], net_cents: 7899,
-    };
+    if (apiPath === '/v2/business/proposals/quote/document') body = proposal;
+    if (apiPath === '/v2/business/proposals/quote') body = { ...proposal, status: decline ? 'declined' : 'issued', decline };
     if (apiPath === '/v2/business/orders/formal/attachments') body = { items: attachments };
     if (apiPath === '/v2/business/orders/formal/finance') body = {
       payable_cents: 7899, balance_cents: 5899, net_paid_cents: 2000, estimated_profit_cents: 3490,

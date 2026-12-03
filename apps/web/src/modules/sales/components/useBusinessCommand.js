@@ -35,6 +35,9 @@ export default function useBusinessCommand() {
         cost_unavailable: 'business.quickMissingCost',
         estimate_changed: 'business.quickEstimateChanged',
         printer_mix_stale: 'business.printerMixStale',
+        proposal_declined: 'business.proposalStatus_declined',
+        proposal_clock_conflict: 'business.proposalClockConflict',
+        business_disabled: 'business.disabledCommand',
       }[code];
       setError(t(knownError ?? (status === 409 ? 'business.conflict' : status === 400 ? 'business.invalid' : 'business.saveError')));
       if (status >= 400 && status < 500 && code !== 'concurrent_update') retry.current = null;

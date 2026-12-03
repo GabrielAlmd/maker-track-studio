@@ -134,8 +134,15 @@ plan and test restores before a workspace exceeds those limits.
 
 ## Compatibility and upgrade procedure
 
-The v1.1.0 candidate uses backup schema 26 and ZIP format 1 in both Desktop and
-Self-Hosted. Schema 26 preserves optional slicer plate labels, source model names,
+The v1.1.0 candidate uses backup schema 27 and ZIP format 1 in both Desktop and
+Self-Hosted. Schema 27 (Sales module version 12) adds an internal decline record
+for an issued proposal revision. Startup creates the new table and leaves
+existing commercial records intact. Restore checks the issued revision, reason,
+time, acceptance state and operation receipt. Supported schema 26 and older
+archives restore without decline records. For rollback, retain the upgraded
+workspace and use the pre-upgrade backup with its compatible binary.
+
+Schema 26 preserves optional slicer plate labels, source model names,
 and tool slots, as well as model-derived time and material estimate provenance.
 Restore validates these fields and accepts supported older archives without them.
 Local workflow drafts and Desktop update preferences stay outside the workspace

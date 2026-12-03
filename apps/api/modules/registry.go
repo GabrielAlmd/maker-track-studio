@@ -127,6 +127,7 @@ var legacyModuleTables = map[string]string{
 	"business_order_attachments": "sales_orders", "business_order_events": "sales_orders",
 	"business_customers": "sales_orders", "business_budgets": "sales_orders",
 	"business_budget_operations": "sales_orders", "business_proposals": "sales_orders", "business_order_revisions": "sales_orders",
+	"business_proposal_declines": "sales_orders",
 }
 
 // CheckBackupTables checks legacy module tables and recorded module versions

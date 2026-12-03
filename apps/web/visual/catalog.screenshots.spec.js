@@ -718,6 +718,33 @@ const scenarios = [
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download proposal PDF' }).click();
       expect((await download).suggestedFilename()).toBe('proposal-quote-r2.pdf');
+      await expect(page.getByRole('button', { name: 'Confirm customer acceptance' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Decline proposal' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-declined-proposal-pt', route: 'business/proposals/quote?document=2', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    prepare: async page => {
+      const open = page.getByRole('button', { name: 'Recusar proposta' });
+      await open.click();
+      const dialog = page.getByRole('dialog', { name: 'Recusar proposta' });
+      const reason = dialog.getByLabel('Motivo da recusa');
+      await expect(reason).toBeFocused();
+      await reason.press('Escape');
+      await expect(open).toBeFocused();
+      await open.click();
+      await dialog.getByRole('button', { name: 'Registar recusa' }).click();
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      await reason.fill('O cliente cancelou o projeto.');
+      await dialog.getByRole('button', { name: 'Registar recusa' }).click();
+      const declined = page.getByRole('heading', { name: 'Esta revisão da proposta foi recusada.' });
+      await expect(declined).toBeFocused();
+      await page.reload();
+      await expect(declined).toBeVisible();
+      await expect(page.getByText('O cliente cancelou o projeto.')).toBeVisible();
+      await expect(page.locator('time[datetime="2026-11-21T11:30:00Z"]')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Confirmar aceitação do cliente' })).toHaveCount(0);
     },
   },
   { slug: 'sales', route: 'sales', fullPage: true, prepare: ready.sales },

@@ -10,7 +10,7 @@ Inventory records purchases, measured consumption, physical counts and accepted 
 
 ## Optional Business Operations
 
-Enable Business Operations in **Settings > Features** to prepare an internal budget, issue a priced customer proposal or PDF, and confirm the accepted revision as an order. Plan production across printers, allocate accepted units, then reserve, ship or restock inspected returns. Orders retain agreed prices, attachments, invoice entries, payments, refunds and recorded fulfilment costs. Quick Sale supports made-to-order demand and immediate dispatch from an available lot. [Budgets](BUSINESS_BUDGETS.md) · [Proposals](BUSINESS_PROPOSALS.md) · [Quick Sale](BUSINESS_QUICK_SALE.md) · [Orders and finance](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
+Enable Business Operations in **Settings > Features** to prepare an internal budget, issue a priced customer proposal or PDF, and confirm the accepted revision as an order. Record a customer's rejection with a reason and time in the proposal's revision history. Plan production across printers, allocate accepted units, then reserve, ship or restock inspected returns. Orders retain agreed prices, attachments, invoice entries, payments, refunds and recorded fulfilment costs. Quick Sale supports made-to-order demand and immediate dispatch from an available lot. [Budgets](BUSINESS_BUDGETS.md) · [Proposals](BUSINESS_PROPOSALS.md) · [Quick Sale](BUSINESS_QUICK_SALE.md) · [Orders and finance](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
 
 ## Costs, history and workflow improvements
 
@@ -26,7 +26,7 @@ Use these steps when v1.1.0 artifacts are published. Use a disposable workspace 
 1. Export a full ZIP under **Settings → Data & Backups**. Retain the prior installer or complete portable directory. For Self-Hosted, record the old image digest and retain cold copies of all persistent volumes, including TLS storage.
 2. Close the running application. On Windows x64, upgrade the installer installation in place or extract the portable ZIP into a fresh directory. On Linux x64, extract the archive into a fresh directory. For Self-Hosted, use the published Linux AMD64 or ARM64 image pinned by digest. Obtain packages and checksums from the [official releases](https://github.com/GabrielAlmd/maker-track-studio/releases).
 3. Open the migrated workspace twice. Compare existing printer, material and order records, accepted terms, attachments and settings with your pre-upgrade records. Review opening stock before using new reservations or dispatching goods.
-4. For recovery, stop the application and preserve the upgraded workspace separately. Start the previous compatible build with a separate workspace and restore the **pre-upgrade** ZIP, or keep a separate copy of the upgraded volumes and restore the complete pre-upgrade volume set with the previous container digest. The restored workspace contains transactions through the backup date. ZIP format 1 now carries backup schema 26. [SQLite recovery](SQLITE_RECOVERY.md) · [Self-Hosted recovery](SELF_HOSTED.md)
+4. For recovery, stop the application and preserve the upgraded workspace separately. Start the previous compatible build with a separate workspace and restore the **pre-upgrade** ZIP, or keep a separate copy of the upgraded volumes and restore the complete pre-upgrade volume set with the previous container digest. The restored workspace contains transactions through the backup date. ZIP format 1 now carries backup schema 27. [SQLite recovery](SQLITE_RECOVERY.md) · [Self-Hosted recovery](SELF_HOSTED.md)
 
 ## Desktop updates and limitations
 
@@ -44,7 +44,7 @@ Notas provisórias. A v1.0.1 é a versão estável publicada. A qualificação e
 
 A v1.1.0 permite planear várias placas, registar a impressora realmente utilizada, medir o consumo de filamento e distinguir peças aceites de peças rejeitadas. O inventário regista compras, contagens físicas, reservas e expedições. Ao atualizar, faça uma contagem inicial antes de utilizar o stock histórico.
 
-Ative o módulo opcional de Operações Comerciais para preparar orçamentos, emitir propostas em PDF, confirmar encomendas, afetar produção e registar pagamentos ou reembolsos. A Venda Rápida permite produzir por encomenda ou expedir de um lote disponível. As condições aceites ficam guardadas. Os custos estimados podem usar uma combinação de impressoras ponderada pela quantidade de peças aceites.
+Ative o módulo opcional de Operações Comerciais para preparar orçamentos, emitir propostas em PDF, confirmar encomendas, afetar produção e registar pagamentos ou reembolsos. A recusa de uma proposta fica no histórico da revisão, com o motivo e a hora do registo. A Venda Rápida permite produzir por encomenda ou expedir de um lote disponível. As condições aceites ficam guardadas. Os custos estimados podem usar uma combinação de impressoras ponderada pela quantidade de peças aceites.
 
 Quando a v1.1.0 for publicada, exporte uma cópia ZIP e guarde o instalador anterior. Feche a aplicação e instale manualmente a nova versão. No servidor local, guarde também o identificador da imagem e uma cópia dos volumes com os serviços parados. Confira os registos após o arranque. Para recuar, preserve os dados atualizados e restaure a cópia anterior com a versão compatível num espaço separado.
 

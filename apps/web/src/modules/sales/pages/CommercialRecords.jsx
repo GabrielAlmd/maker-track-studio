@@ -10,13 +10,19 @@ import { formatCurrencyFromCents, formatDate, formatPercentage } from '../../../
 import BusinessNavigation from '../components/BusinessNavigation';
 import EstimateEditor from '../components/EstimateEditor';
 import ProposalEditor from '../components/ProposalEditor';
-import ProposalConfirmation from '../components/ProposalConfirmation';
+import ProposalDisposition from '../components/ProposalDisposition';
 import ProposalDownload from '../components/ProposalDownload';
 import useBusinessCommand from '../components/useBusinessCommand';
 import { allCustomers, getRecord, listRecords } from '../services/businessService';
 
 const pathFor = (kind) => `/business/${kind}`;
 const titleFor = (record) => record.terms?.title ?? record.title ?? record.name;
+
+function ProposalStatusBadge({ record }) {
+  const { t } = useTranslation();
+  if (record.decline || record.declined_at) return <StatusBadge>{t('business.declined')}</StatusBadge>;
+  return <StatusBadge tone={record.issued_at ? 'success' : 'neutral'}>{t(record.issued_at ? 'business.issued' : 'sales.fulfilment.draft')}</StatusBadge>;
+}
 
 function CommercialList({ kind, proposalSource = false, id }) {
   const { t } = useTranslation();
@@ -42,10 +48,13 @@ function CommercialList({ kind, proposalSource = false, id }) {
             {id ? t('business.revision', { revision: record.revision }) : titleFor(record)}
           </Link>
           {record.customer_name && <p className="text-sm ui-text-muted">{record.customer_name}</p>}
+          {id && record.declined_at && <p className="whitespace-pre-wrap text-sm ui-text-muted">
+            <time dateTime={record.declined_at}>{formatDate(record.declined_at, { includeTime: true })}</time> · {record.decline_reason}
+          </p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {kind === 'proposals' && <>
-            <StatusBadge tone={record.issued_at ? 'success' : 'neutral'}>{t(record.issued_at ? 'business.issued' : 'sales.fulfilment.draft')}</StatusBadge>
+            <ProposalStatusBadge record={record} />
             <span>{formatCurrencyFromCents(record.net_cents)}</span>
           </>}
           {record.is_archived && <StatusBadge>{t('sales.archived')}</StatusBadge>}
@@ -88,7 +97,12 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
   const creating = id === 'new';
   const path = creating ? kind : `${kind}/${encodeURIComponent(id)}`;
   const fetch = useCallback(async () => {
-    if (documentRevision) return { record: await getRecord(`${path}/document`, documentRevision) };
+    if (documentRevision) {
+      const [record, issuedRevision] = await Promise.all([
+        getRecord(`${path}/document`, documentRevision), getRecord(path, documentRevision),
+      ]);
+      return { record, issuedRevision };
+    }
     const record = creating ? null : await getRecord(path, revision);
     if (revision) return { record };
     const budgetSource = record?.budget_id ?? budgetId;
@@ -118,7 +132,7 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
     await finish(await command.run(path, previous.args[1], method, { ...draft, operationID: () => previous.id }), draft);
   }
 
-  if (loading) return <LoadingState />;
+  if (loading && !(documentRevision && data)) return <LoadingState />;
   if (error) return <InlineError title={t('business.loadError')} onRetry={refetch} />;
   if (!data) return null;
   const { record, budget, customers } = data;
@@ -135,7 +149,7 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
       <ProposalDownload id={record.id} revision={record.revision} />
     </div>
     <ProposalDocument document={record} />
-    <ProposalConfirmation document={record} />
+    <ProposalDisposition proposal={data.issuedRevision} onReload={refetch} reloading={loading} />
   </div>;
 
   if (creating && !budget) return <CommercialList kind="budgets" proposalSource />;
@@ -143,7 +157,7 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
   return <div className="space-y-4">
     {record && <section className="page-panel space-y-3 p-5 sm:p-6">
       <h2 className="break-words text-lg font-semibold">{titleFor(record)}</h2>
-      <StatusBadge tone={record.issued_at ? 'success' : 'neutral'}>{t(record.issued_at ? 'business.issued' : 'sales.fulfilment.draft')}</StatusBadge>
+      <ProposalStatusBadge record={record} />
       <p>{t('business.revision', { revision: record.revision })} · {record.customer_name}</p>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[

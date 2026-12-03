@@ -2,9 +2,38 @@ package budget
 
 import (
 	"reflect"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+func (data Backup) validateDeclines(refs map[revisionKey]bool) (map[revisionKey]ProposalDecline, error) {
+	declines := make(map[revisionKey]ProposalDecline, len(data.declines))
+	if len(data.declines) == 0 {
+		return declines, nil
+	}
+	proposals := make(map[revisionKey]Proposal)
+	for _, p := range data.proposals {
+		if p.IssuedAt != nil {
+			proposals[revisionKey{proposalDeclineResource, p.ID, p.Revision}] = p
+		}
+	}
+	for _, order := range data.orders {
+		delete(proposals, revisionKey{proposalDeclineResource, order.ProposalID, order.ProposalRevision})
+	}
+	for _, event := range data.declines {
+		key := revisionKey{proposalDeclineResource, event.ID, event.Revision}
+		p := proposals[key]
+		if refs[key] || p.IssuedAt == nil || event.DeclinedAt.IsZero() || event.DeclinedAt.Before(*p.IssuedAt) ||
+			event.DeclinedAt.UTC().Format(time.DateOnly) > p.Terms.ValidUntil ||
+			event.Reason != strings.TrimSpace(event.Reason) || !validText(event.Reason, 1, 500) {
+			return nil, errInvalidBackup
+		}
+		declines[key], refs[key] = event, true
+	}
+	return declines, nil
+}
 
 func (data Backup) validateProposals(refs map[revisionKey]bool) error {
 	if len(data.proposals) == 0 {

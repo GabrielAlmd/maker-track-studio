@@ -57,22 +57,8 @@ func confirmOrder(db *gorm.DB, id uuid.UUID, input ConfirmationCommand) (OrderRe
 			return revision, id, 0, err
 		}
 		now := time.Now().UTC()
-		if p.IssuedAt == nil || p.Terms.ValidUntil < now.Format(time.DateOnly) {
-			return revision, id, 0, conflict("ineligible_revision", "Issue a current, unexpired proposal before accepting it")
-		}
-		var newer int64
-		if err := tx.Model(&Proposal{}).Where("id = ? AND revision > ? AND issued_at IS NOT NULL", p.ID, p.Revision).Count(&newer).Error; err != nil {
+		if err := requireOpenProposal(tx, p, now); err != nil {
 			return revision, id, 0, err
-		}
-		if newer > 0 {
-			return revision, id, 0, conflict("superseded", "Accept the latest issued revision")
-		}
-		var accepted int64
-		if err := tx.Model(&storage.SalesOrder{}).Where("accepted_proposal_id = ?", p.ID).Count(&accepted).Error; err != nil {
-			return revision, id, 0, err
-		}
-		if accepted > 0 {
-			return revision, id, 0, conflict("already_confirmed", "This proposal already has a confirmed order")
 		}
 		estimate, err := readRevision[Record](tx, p.BudgetID, p.BudgetRevision)
 		if err != nil {

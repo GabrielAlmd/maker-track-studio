@@ -99,8 +99,9 @@ changing data. A retry returns the previous result, not another event.
 | --- | --- | --- |
 | Budget | draft → archived; archived → draft | Estimate edits create a new revision if referenced by a proposal. Neither transition affects stock. |
 | Proposal revision | draft → issued | Validate positive quantities, prices/discounts, customer snapshot, validity and totals; freeze this revision. |
-| Proposal revision | issued → accepted | Not expired/withdrawn/superseded; expected revision; atomically create or link exactly one confirmed order and freeze terms. |
-| Proposal revision | issued → declined / expired / withdrawn / superseded | Record reason/time; superseding issues a new revision atomically. Accepted/terminal revisions never return to draft. |
+| Proposal revision | issued → accepted | Current, unexpired and undisposed exact issued revision. Atomically create or link one confirmed order and freeze terms. |
+| Proposal revision | issued → declined | Business Operations enabled, same eligibility as acceptance. Append one internal event with reason and server UTC time. Decline and confirmation acquire the same writer lock before checking state. The declined revision is terminal. |
+| Proposal revision | issued → expired / withdrawn / superseded | Record reason/time where applicable. Issuance of a replacement links the prior issued revision atomically. Existing terminal dispositions remain in history. |
 | Commercial order | draft → confirmed | Accepted proposal or explicit Quick Sale terms; customer required for formal confirmation, optional walk-in identity for Quick Sale. No payment/stock is invented. |
 | Commercial order | draft / confirmed → cancelled | Release only unfulfilled holds, cancel remaining demand, preserve dispatch/payments/terms. Partial shipments require an explicit cancel-remainder event, not erasure. |
 | Commercial order | confirmed → closed | Every non-cancelled line has sufficient verified accepted assigned output and delivery evidence, costs are available, and financial snapshots freeze atomically. Payment/invoice completion is not required. |
