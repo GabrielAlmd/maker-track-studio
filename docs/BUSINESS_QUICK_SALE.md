@@ -20,7 +20,7 @@ available quantity. Select the lot again after changing the model or quantity.
 
 ## Optional cost and price suggestion
 
-Open **Estimate cost and price** after choosing the model, quantity and
+Open **Estimate cost and price (optional)** after choosing the model, quantity and
 fulfilment. For made-to-order sales, Quick Sale starts with the model’s material
 requirements, saved per-unit print time and app cost settings. Choose **Margin**
 or **Markup**, enter the target and calculate the estimate. If print time is
@@ -45,11 +45,9 @@ The unit display is rounded separately. The total in the preview and saved
 estimate comes from the API. Manual unit costs are already in exact cents,
 so their total is unit cents multiplied by quantity.
 
-Current finished stock lots provide verified accepted quantities. The production
-records lack an immutable total cost attributed to each lot. Live filament
-prices and shared costs from mixed runs are unsuitable for historical lot cost.
-For stock dispatch, enter a manual cost based on your records or leave
-estimation off. Both options retain the same stock availability checks.
+For stock dispatch, use **Manual cost** if you want an optional estimate
+based on your records. You can also leave estimation off. Both options retain
+the same stock availability checks.
 
 **Margin** is profit divided by sale price. **Markup** is profit divided by
 cost. For a €5.00 cost and a 40% target, the suggested unit price is €8.33
@@ -57,7 +55,31 @@ with margin or €7.00 with markup. Prices round half-up to cents. Choose
 **Cost only** to track estimated profit using your own price. The suggestion
 can be applied with one click and edited before confirmation. Quantity, model,
 lot and cost assumptions affect the estimate. Calculate the estimate again
-after changing them, or turn off estimation to continue with only a sale price.
+after changing them, or turn off estimation and enter the agreed price directly.
+The final unit price you confirm determines the amount payable, whether you
+entered it manually, applied the suggestion or edited the suggested price.
+
+## Actual cost for dispatch from stock
+
+A verified lot identifies accepted units that can be dispatched when enough
+stock is available. If Production captured complete cost evidence and
+attributed it to those units, Quick Sale freezes their share of actual
+production cost at dispatch. Financials shows it as **Actual cost at dispatch**.
+You can leave estimation off and still see this cost and the
+actual margin. A manual cost estimate stays separate from the captured cost,
+and later changes to catalogue prices do not reprice the dispatch.
+
+Verified quantities can be available even when cost evidence is missing or
+incomplete. You can dispatch at the agreed price in that case, and Financials
+shows the amount payable while actual cost and actual margin remain unavailable.
+An optional estimate can show estimated profit in this case. A known zero
+cost is recorded as €0.00 when supported by complete evidence. An unknown
+cost remains unavailable.
+
+In [Phase 2 qualification](RELEASE_READINESS_1.1.0.md#quick-sale-stock-cost-qualification),
+a two-unit sale at €5.00 per unit had €10.00 in agreed revenue and €0.65 in
+frozen actual production cost with estimation off. Another verified stock
+sale had €5.00 payable, with actual cost and actual margin unavailable.
 
 Use **Financials** to record receipts, administrative invoices or refunds.
 The order's **History** records confirmation and any fulfilment events. Quick
@@ -118,7 +140,9 @@ order revision's `quick_sale_pricing` snapshot, with the cost source and
 applicable assumptions, target and suggestion. Financials derives
 `estimated_profit_cents` from that frozen cost and the final amount. Sales
 confirmed without estimation and older Quick Sales retain a null profit
-estimate. Estimates are independent of realized profitability.
+estimate. For a costed stock dispatch, the finance summary exposes
+`actual_production_cents` and marks the cost as frozen. The optional
+`quick_sale_pricing` snapshot is independent of that dispatch cost.
 Stock movements remain in Inventory. Order, line, terms, allocation,
 reservation and dispatch commit together when dispatching from stock. Payment
 uses the separate versioned finance command. See [SQLite recovery](SQLITE_RECOVERY.md)

@@ -25,6 +25,21 @@ two dispatches freeze €1.28 of actual production cost against €24.00 of
 accepted revenue. The [ARC-11 costing cases](architecture/REGRESSION_GATES_V1_1.md)
 exercise different profile rates, rejects, waste, allocations and rounding.
 
+### Quick Sale stock cost qualification
+
+[Issue #116](https://github.com/GabrielAlmd/maker-track-studio/issues/116)
+records the Phase 2 stock sale and finance observations (BUS-C and FIN-02)
+for candidate `4bb120b7167c5e7084f019ea024a7dec8fcb5bfc` in PR #112.
+With the optional estimate disabled, a two-unit stock sale recorded €10.00
+in agreed revenue and €0.65 in frozen actual production cost. A separate sale
+from verified stock recorded €5.00 payable with actual cost and margin
+unavailable. The [Quick Sale guide](BUSINESS_QUICK_SALE.md#actual-cost-for-dispatch-from-stock)
+documents both outcomes. The
+[runtime regression cases](architecture/REGRESSION_GATES_V1_1.md)
+exercise attribution and frozen dispatch costs using their own fixtures.
+Include the documentation correction in the next integrated candidate and
+record that candidate's release qualification below.
+
 ## Candidate evidence pending
 
 The latest published release is v1.0.1. The three changes below are integrated
