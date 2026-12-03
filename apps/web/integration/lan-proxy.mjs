@@ -557,6 +557,59 @@ async function exerciseAcceptedOrder(page, orderId) {
   expect(await readOutputStock()).toMatchObject({ on_hand: 0, reserved: 0 });
 }
 
+async function exerciseProposalDecline(page, budgetURL) {
+  await page.goto(budgetURL);
+  await page.getByRole('link', { name: 'Create proposal from budget' }).click();
+  await page.getByLabel('Valid until').fill('2099-12-31');
+  await page.getByLabel('Amount (EUR cents)', { exact: true }).fill('1200');
+  await page.getByRole('button', { name: 'Save draft revision' }).click();
+  await page.getByRole('button', { name: 'Issue proposal' }).click();
+  await page.getByRole('link', { name: 'View issued document' }).click();
+  const download = page.getByRole('button', { name: 'Download proposal PDF' });
+  const before = await downloadFile(page, download);
+  const stalePage = await page.context().newPage();
+  try {
+    await stalePage.goto(page.url());
+    const accept = stalePage.getByRole('button', { name: 'Confirm customer acceptance' });
+    await expect(accept).toBeVisible();
+    const decline = page.getByRole('button', { name: 'Decline proposal' });
+    await decline.focus();
+    await decline.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Decline proposal' });
+    const reason = dialog.getByLabel('Decline reason');
+    await expect(reason).toBeFocused();
+    await reason.press('Escape');
+    await expect(decline).toBeFocused();
+    await decline.press('Enter');
+    const record = dialog.getByRole('button', { name: 'Record decline' });
+    await record.click();
+    await expect(reason).toHaveAttribute('aria-invalid', 'true');
+    const sampleReason = 'Synthetic customer chose a different option';
+    await reason.fill(sampleReason);
+    await record.click();
+    const declinedHeading = page.getByRole('heading', { name: 'This proposal revision was declined.' });
+    await expect(declinedHeading).toBeFocused();
+    await expect(page.getByText(sampleReason)).toBeVisible();
+    expect((await downloadFile(page, download)).content.equals(before.content)).toBe(true);
+
+    const rejected = stalePage.waitForResponse(response => response.url().endsWith('/api/v2/business/orders')
+      && response.request().method() === 'POST');
+    await accept.click();
+    expect((await rejected).status()).toBe(409);
+    await expect(stalePage.getByRole('alert')).toHaveText('This proposal revision was declined.');
+    await stalePage.getByRole('button', { name: 'Reload proposal status' }).click();
+    await expect(accept).toHaveCount(0);
+    await expect(stalePage.getByText(sampleReason)).toBeVisible();
+    await page.reload();
+    await expect(declinedHeading).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm customer acceptance' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Back to proposal', exact: true }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: sampleReason }).getByText('Declined', { exact: true })).toBeVisible();
+  } finally {
+    await stalePage.close();
+  }
+}
+
 async function exerciseBusinessOperations(page) {
   await page.goto(`${origin}/#/settings?section=features`);
   const feature = page.getByRole('checkbox', { name: 'Business Operations' });
@@ -589,6 +642,7 @@ async function exerciseBusinessOperations(page) {
   await page.getByLabel('Post-processing per unit (EUR cents)').fill('250');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Internal estimate €6.18')).toBeVisible();
+  const budgetURL = page.url();
   await page.getByRole('link', { name: 'Create proposal from budget' }).click();
 
   await page.getByLabel('Valid until').fill('2099-12-31');
@@ -601,6 +655,9 @@ async function exerciseBusinessOperations(page) {
   const proposalFile = await downloadFile(page, page.getByRole('button', { name: 'Download proposal PDF' }));
   expect(proposalFile.name).toMatch(/^proposal-[a-f0-9-]+-r2\.pdf$/);
   expect(proposalFile.content.subarray(0, 5).toString()).toBe('%PDF-');
+  const staleAcceptance = await page.context().newPage();
+  await staleAcceptance.goto(page.url());
+  await expect(staleAcceptance.getByRole('button', { name: 'Confirm customer acceptance' })).toBeVisible();
   await page.getByLabel('Customer PO').fill('SYNTH-PO-1');
   await page.getByRole('button', { name: 'Confirm customer acceptance' }).click();
   await expect(page).toHaveURL(/#\/business\/orders\/[a-f0-9-]+$/);
@@ -633,13 +690,19 @@ async function exerciseBusinessOperations(page) {
   await page.getByRole('link', { name: 'Documents', exact: true }).click();
   await page.getByRole('link', { name: 'View accepted proposal' }).click();
   await expect(page.getByText('Proposal total €24.00')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This proposal revision was accepted.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm customer acceptance' })).toHaveCount(0);
 
   // SQLite must reject repeat acceptance while retaining the original order.
-  const conflict = page.waitForResponse((response) =>
-    response.url().endsWith('/api/v2/business/orders') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Confirm customer acceptance' }).click();
-  expect((await conflict).status()).toBe(409);
-  await expect(page.getByRole('alert')).toContainText('this action is no longer available');
+  try {
+    const conflict = staleAcceptance.waitForResponse((response) =>
+      response.url().endsWith('/api/v2/business/orders') && response.request().method() === 'POST');
+    await staleAcceptance.getByRole('button', { name: 'Confirm customer acceptance' }).click();
+    expect((await conflict).status()).toBe(409);
+    await expect(staleAcceptance.getByRole('alert')).toContainText('this action is no longer available');
+  } finally {
+    await staleAcceptance.close();
+  }
   await page.goto(`${origin}/#/business/orders`);
   await expect(page.getByRole('link', { name: 'Synthetic housing' })).toHaveCount(1);
   await exerciseAcceptedOrder(page, orderId);
@@ -661,6 +724,7 @@ async function exerciseBusinessOperations(page) {
   await expect(feature).toBeChecked();
   await page.goto(`${origin}/#/business/orders/${saleId}`);
   await expect(page.getByRole('heading', { name: 'Synthetic counter sale' })).toBeVisible();
+  await exerciseProposalDecline(page, budgetURL);
 }
 
 try {
@@ -701,7 +765,7 @@ try {
     ['Model material requirements', exerciseModelMaterials],
     ['Standalone production estimates', exerciseProductionEstimate],
     ['Draft recovery after reload', exerciseDraftRecovery],
-    ['Proposal, multi-printer production, fulfilment, finance and Quick Sale', exerciseBusinessOperations],
+    ['Proposal confirmation and decline, multi-printer production, fulfilment, finance and Quick Sale', exerciseBusinessOperations],
   ]) {
     console.log(`Chromium: ${label}`);
     await exercise(page);

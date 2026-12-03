@@ -13,6 +13,7 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -90,8 +91,8 @@ func TestSalesBackupSchemaAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(files["manifest.json"], &manifest); err != nil {
 		t.Fatal(err)
 	}
-	if manifest["schema_version"] != float64(models.ProductionContextBackupSchema) {
-		t.Fatalf("expected backup schema %d, got %#v", models.ProductionContextBackupSchema, manifest["schema_version"])
+	if manifest["schema_version"] != float64(budget.ProposalDeclineBackupSchema) {
+		t.Fatalf("expected backup schema %d, got %#v", budget.ProposalDeclineBackupSchema, manifest["schema_version"])
 	}
 
 	target, targetDB := setupDesktopTestRouter(t)

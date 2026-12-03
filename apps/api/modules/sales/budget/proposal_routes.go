@@ -17,6 +17,12 @@ type ProposalView struct {
 	MarkupPercent *float64 `json:"markup_percent"`
 }
 
+type proposalDetailView struct {
+	ProposalView
+	Status  string           `json:"status"`
+	Decline *ProposalDecline `json:"decline,omitempty"`
+}
+
 type proposalSummary struct {
 	ID                 uuid.UUID     `json:"id"`
 	Revision           int64         `json:"revision"`
@@ -27,6 +33,8 @@ type proposalSummary struct {
 	CreatedAt          time.Time     `json:"created_at"`
 	IssuedAt           *time.Time    `json:"issued_at"`
 	SupersedesRevision int64         `json:"supersedes_revision,omitempty"`
+	DeclinedAt         *time.Time    `json:"declined_at,omitempty"`
+	DeclineReason      string        `json:"decline_reason,omitempty"`
 }
 
 // ProposalDocument is an allowlisted contract for customer-facing output.
@@ -82,7 +90,7 @@ func registerProposalRoutes(internal *gin.RouterGroup, db *gorm.DB) {
 	bind := func(factory func(*gorm.DB) gin.HandlerFunc) gin.HandlerFunc {
 		return modules.WithRequestDB(db, factory)
 	}
-	internal.GET("/proposals", bind(list[Proposal, proposalSummary]))
+	internal.GET("/proposals", bind(proposalList))
 	internal.GET("/proposals/:id", bind(proposalDetail))
 	internal.GET("/proposals/:id/document", bind(issuedProposal(false)))
 	internal.GET("/proposals/:id/document/pdf", bind(issuedProposal(true)))
@@ -90,6 +98,7 @@ func registerProposalRoutes(internal *gin.RouterGroup, db *gorm.DB) {
 	internal.POST("/proposals", bind(command(false, proposalCommand(writeProposal))))
 	internal.PUT("/proposals/:id", bind(command(true, proposalCommand(writeProposal))))
 	internal.POST("/proposals/:id/issue", bind(command(true, proposalCommand(issueProposal))))
+	internal.POST("/proposals/:id/decline", bind(command(true, declineProposal)))
 }
 
 func proposalCommand[Input any](write func(*gorm.DB, uuid.UUID, Input) (Proposal, error)) func(*gorm.DB, uuid.UUID, Input) (ProposalView, error) {
@@ -111,12 +120,17 @@ func proposalDetail(db *gorm.DB) gin.HandlerFunc {
 			reply(c, 0, nil, err)
 			return
 		}
-		record, err := readRevision[Proposal](db, id, revision)
-		if err != nil {
-			reply(c, 0, nil, err)
-			return
-		}
-		reply(c, http.StatusOK, proposalView(record), nil)
+		var result proposalDetailView
+		err = db.Transaction(func(tx *gorm.DB) error {
+			record, err := readRevision[Proposal](tx, id, revision)
+			if err != nil {
+				return err
+			}
+			result.ProposalView = proposalView(record)
+			result.Status, result.Decline, err = proposalLifecycle(tx, record, time.Now())
+			return err
+		})
+		reply(c, http.StatusOK, result, err)
 	}
 }
 
@@ -165,6 +179,22 @@ func proposalHistory(db *gorm.DB) gin.HandlerFunc {
 			reply(c, 0, nil, missing(err, "id", "Proposal was not found"))
 			return
 		}
-		paginate[proposalSummary](c, db.Model(&Proposal{}).Where("id = ?", id).Order("revision DESC"))
+		paginate[proposalSummary](c, proposalSummaries(db).Where("business_proposals.id = ?", id).
+			Order("business_proposals.revision DESC"))
 	}
+}
+
+func proposalList(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		latest := db.Model(&Proposal{}).Select("id, MAX(revision) AS revision").Group("id")
+		paginate[proposalSummary](c, proposalSummaries(db).
+			Where("(business_proposals.id, business_proposals.revision) IN (?)", latest).
+			Order("business_proposals.created_at DESC, business_proposals.id ASC"))
+	}
+}
+
+func proposalSummaries(db *gorm.DB) *gorm.DB {
+	return db.Model(&Proposal{}).
+		Select("business_proposals.id, business_proposals.revision, customer_name, terms, estimated_cost_cents, net_cents, created_at, issued_at, supersedes_revision, declines.declined_at, declines.reason AS decline_reason").
+		Joins("LEFT JOIN business_proposal_declines AS declines ON declines.id = business_proposals.id AND declines.revision = business_proposals.revision")
 }

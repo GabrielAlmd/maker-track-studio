@@ -16,6 +16,7 @@ type Backup struct {
 	customers  []Customer
 	budgets    []Record
 	proposals  []Proposal
+	declines   []ProposalDecline
 	orders     []OrderRevision
 	finance    []FinanceEntry
 	operations []operation
@@ -64,6 +65,13 @@ func ReadBackup(source *gorm.DB, schemaVersion int) (Backup, error) {
 		}
 	} else if !source.Migrator().HasTable(&Proposal{}) ||
 		source.Order("id, revision").Find(&data.proposals).Error != nil {
+		return data, errInvalidBackup
+	}
+	if schemaVersion < ProposalDeclineBackupSchema {
+		if requireEmptyTable(source, &ProposalDecline{}) != nil {
+			return data, errInvalidBackup
+		}
+	} else if source.Find(&data.declines).Error != nil {
 		return data, errInvalidBackup
 	}
 	if source.Order("id, revision").Find(&data.customers).Error != nil ||
@@ -147,6 +155,10 @@ func (data Backup) validate(schemaVersion int) error {
 	if err := data.validateOrderHistory(refs, schemaVersion); err != nil {
 		return err
 	}
+	declines, err := data.validateDeclines(refs)
+	if err != nil {
+		return err
+	}
 	for _, entry := range data.finance {
 		refs[revisionKey{"finance", entry.ID, entry.Revision}] = true
 	}
@@ -162,6 +174,14 @@ func (data Backup) validate(schemaVersion int) error {
 		if op.ID == uuid.Nil || usedOperations[op.ID] || !ok || err != nil || len(decoded) != 32 ||
 			target != wantTarget.String() || !refs[key] {
 			return errInvalidBackup
+		}
+		if op.Resource == proposalDeclineResource {
+			hash, err := operationHash(op.ResourceID, DeclineCommand{
+				Command: Command{OperationID: op.ID, ExpectedRevision: op.Revision}, Reason: declines[key].Reason,
+			})
+			if err != nil || hash != op.Hash {
+				return errInvalidBackup
+			}
 		}
 		usedOperations[op.ID] = true
 		delete(refs, key)
@@ -196,6 +216,11 @@ func RestoreBackup(tx *gorm.DB, data Backup) error {
 	}
 	if len(data.proposals) > 0 {
 		if err := tx.CreateInBatches(&data.proposals, 100).Error; err != nil {
+			return err
+		}
+	}
+	if len(data.declines) > 0 {
+		if err := tx.CreateInBatches(&data.declines, 100).Error; err != nil {
 			return err
 		}
 	}

@@ -53,7 +53,7 @@ type QuickSaleEstimateResult struct {
 func previewQuickSale(db *gorm.DB, _ uuid.UUID, input QuickSaleEstimateRequest) (QuickSaleEstimateResult, error) {
 	var result QuickSaleEstimateResult
 	err := db.Transaction(func(tx *gorm.DB) error {
-		if err := requireQuickSaleEnabled(tx); err != nil {
+		if err := requireBusinessEnabled(tx); err != nil {
 			return err
 		}
 		var err error
@@ -63,13 +63,13 @@ func previewQuickSale(db *gorm.DB, _ uuid.UUID, input QuickSaleEstimateRequest) 
 	return result, err
 }
 
-func requireQuickSaleEnabled(db *gorm.DB) error {
+func requireBusinessEnabled(db *gorm.DB) error {
 	features, err := models.LoadFeatureConfig(db)
 	if err != nil {
 		return err
 	}
 	if !features["sales_orders"] {
-		return conflict("business_disabled", "Enable Business Operations before using Quick Sale")
+		return conflict("business_disabled", "Enable Business Operations to use this action")
 	}
 	return nil
 }

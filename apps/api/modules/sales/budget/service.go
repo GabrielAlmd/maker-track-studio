@@ -64,6 +64,15 @@ func readRevision[T any](tx *gorm.DB, id uuid.UUID, revision int64) (T, error) {
 	return row, missing(err, "id", "Record or revision was not found")
 }
 
+func operationHash(id uuid.UUID, input any) (string, error) {
+	payload, err := json.Marshal(input)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(payload)
+	return id.String() + ":" + hex.EncodeToString(digest[:]), nil
+}
+
 // Inserting the operation first takes the SQLite writer lock before revisions
 // or cost inputs are read. Failed mutations roll back the operation as well.
 func execute[T any](db *gorm.DB, resource string, id uuid.UUID, command Command, input any,
@@ -81,14 +90,13 @@ func execute[T any](db *gorm.DB, resource string, id uuid.UUID, command Command,
 		(id != uuid.Nil && (command.ExpectedRevision < minRevision || command.ExpectedRevision >= maxSafeInteger)) {
 		return result, invalid("expected_revision", "Provide the current revision for this command")
 	}
-	payload, err := json.Marshal(input)
+	hash, err := operationHash(id, input)
 	if err != nil {
 		return result, err
 	}
-	digest := sha256.Sum256(payload)
 	op := operation{
 		ID: command.OperationID, Resource: resource,
-		Hash: id.String() + ":" + hex.EncodeToString(digest[:]),
+		Hash: hash,
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&op)

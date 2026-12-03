@@ -24,6 +24,11 @@ use its **Documents** tab to manage [order attachments](#proposal-pdfs-and-order
    revision of the same budget. Issuing the replacement links it to the
    previous issued revision. Issued documents remain readable with their
    original terms and prices.
+5. To record a customer's rejection, open **View issued document**, choose
+   **Decline proposal**, enter the reason, then select **Record decline**.
+   The issued document and proposal revision history show the recorded reason
+   and time. The declined revision stays available for PDF export. To quote
+   again, save and issue a new revision.
 
 ## API contract
 
@@ -35,11 +40,12 @@ pricing inputs. The document endpoint also requires operator access.
 | Method and resource | Behavior |
 | --- | --- |
 | `GET /proposals` | Summary of the latest revision of each proposal, ordered by creation time descending. Includes drafts. |
-| `GET /proposals/:id` | Latest full internal comparison, or the exact revision selected by `?revision=N`. |
-| `GET /proposals/:id/revisions` | Summaries of all immutable revisions, newest first. |
+| `GET /proposals/:id` | Latest full internal comparison, or the exact revision selected by `?revision=N`. Includes `status` and the internal `decline` event when recorded. |
+| `GET /proposals/:id/revisions` | Summaries of all immutable revisions, newest first. Summaries include `declined_at` and `decline_reason` for declined revisions. |
 | `POST /proposals` | Creates a proposal and draft revision 1. Returns 201. |
 | `PUT /proposals/:id` | Saves a complete new draft after the expected latest revision. Returns 200. |
 | `POST /proposals/:id/issue` | Copies the expected latest draft into a new issued revision. Returns 200. |
+| `POST /proposals/:id/decline` | Records a decline for the exact eligible issued revision. Returns 200 with `id`, `revision`, `reason` and UTC `declined_at`. |
 | `GET /proposals/:id/document?revision=N` | Explicit issued revision in EUR, with customer name/address, commercial terms, line descriptions, quantities, applied discounts and net amounts. Draft or absent revisions return 404. |
 
 The list endpoints return `items`, `page`, `page_size`, and `has_more`.
@@ -90,6 +96,25 @@ current. Issuing its replacement records the link and timestamp atomically.
 Confirmation links the order to the exact issued revision. Proposal writes have no effects on
 orders, payments, Print Jobs or Inventory.
 
+### Record a decline
+
+Send `operation_id`, `expected_revision` and `reason` (1–500 characters
+after trimming). The API records the time and stores the decline against the
+issued revision. Detail status is `draft`, `issued`, `declined`, `expired`,
+`superseded` or `accepted`. Decline and confirmation both require the current
+unexpired issued revision. A newer draft leaves it eligible. A later issuance
+supersedes it for acceptance and retains any previously recorded decline.
+
+Decline and confirmation share the SQLite writer lock around eligibility and
+persistence. The first valid action commits. The losing request receives 409
+with `proposal_declined` or `already_confirmed`. New decline commands also
+return 409 for stale revisions, ineligible states or disabled Business
+Operations. Replaying a committed operation UUID and the same normalized
+payload returns the original event, even after issuing a newer revision.
+Reusing that UUID with a different payload returns `operation_conflict`.
+The internal decline reason and timestamp stay outside the customer-facing
+document and PDF.
+
 ## Upgrade and recovery
 
 Sales module version 3 adds the SQLite table `business_proposals` and uses the
@@ -100,6 +125,12 @@ archives restore with no proposals. Imports validate proposal, customer and
 budget revision references, repriced totals, issued snapshots and operation
 records before replacing the workspace in a transaction.
 
+Sales module version 12 adds `business_proposal_declines`. Backup schema 27
+requires the table and validates each decline against its issued revision and
+matching operation receipt. Restore rejects a decline on an accepted revision.
+Supported earlier archives carry no decline history. The migration adds the
+table without rewriting the existing proposal or order rows.
+
 Export a backup before upgrading. To roll back the application version, stop
 the app, retain the upgraded workspace separately, and restore the pre-upgrade
 archive with the compatible previous binary. See [SQLite recovery](SQLITE_RECOVERY.md).
@@ -109,8 +140,8 @@ archive with the compatible previous binary. See [SQLite recovery](SQLITE_RECOVE
 After the customer accepts, send `POST /v2/business/orders` with a fresh
 `operation_id`, `expected_revision: 0`, `proposal_id`, `proposal_revision`
 and optional `purchase_order` (up to 160 characters). Select the latest
-**issued** revision. A newer draft leaves it eligible until another revision is
-issued or the validity date passes in UTC. A successful response (201) gives
+**issued** revision. A newer draft leaves it eligible until decline, replacement
+issuance or expiration in UTC. A successful response (201) gives
 the new Sales Order ID, revision 1, customer ID, accepted proposal reference,
 confirmation timestamp, PO and delivery terms. Save the operation UUID for
 retries. A second independent acceptance returns 409.

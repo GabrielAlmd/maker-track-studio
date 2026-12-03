@@ -102,15 +102,16 @@ func TestProposalSQLiteRuntimeUpgrade(t *testing.T) {
 			}
 
 			runtime = open()
-			var proposal budget.ProposalView
-			request("POST", "/v2/business/proposals", budget.ProposalCommand{
+			proposalInput := budget.ProposalCommand{
 				Command: budget.Command{OperationID: uuid.New()}, BudgetID: estimate.ID, BudgetRevision: 1, CustomerID: customer.ID,
 				Terms: budget.ProposalTerms{Title: "Sample quote", ValidUntil: time.Now().UTC().AddDate(0, 0, 10).Format(time.DateOnly)},
 				Lines: []budget.ProposalLineInput{{
 					BudgetLineID: estimate.Items[0].ID, Description: "Sample item",
 					Price: budget.PriceSelection{Mode: "manual", Value: new(int64(500))},
 				}},
-			}, &proposal, 201)
+			}
+			var proposal budget.ProposalView
+			request("POST", "/v2/business/proposals", proposalInput, &proposal, 201)
 			path := "/v2/business/proposals/" + proposal.ID.String()
 			request("POST", path+"/issue", budget.Command{OperationID: uuid.New(), ExpectedRevision: 1}, nil, 200)
 			if err := runtime.Shutdown(context.Background()); err != nil {
@@ -176,6 +177,55 @@ func TestProposalSQLiteRuntimeUpgrade(t *testing.T) {
 			activity := send("GET", base+"/activity", "", nil, 200)
 			if !strings.Contains(activity.Body.String(), "proposal_accepted") || !strings.Contains(activity.Body.String(), "attachment_added") {
 				t.Fatal("timeline did not preserve acceptance and attachment")
+			}
+			// A Sales v11 workspace already contains commercial records but
+			// predates decline data. Run the additive migration on reopening it.
+			if err := runtime.db.Migrator().DropTable(&budget.ProposalDecline{}); err != nil {
+				t.Fatal(err)
+			}
+			if err := runtime.db.Exec("UPDATE module_versions SET version = 11 WHERE id = ?", "sales_orders").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := runtime.Shutdown(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			runtime = open()
+			pdfAfterMigration := send("GET", path+"/document/pdf?revision=2", "", nil, 200)
+			if !bytes.Equal(pdfAfterMigration.Body.Bytes(), pdf.Body.Bytes()) {
+				t.Fatal("decline migration changed prior issued PDF bytes")
+			}
+			request("GET", "/v2/business/orders/"+order.ID.String(), nil, &accepted, 200)
+			if accepted.ProposalID != proposal.ID || accepted.PurchaseOrder != "Sample PO" || accepted.Revision != 1 {
+				t.Fatalf("decline migration changed accepted terms: %+v", accepted)
+			}
+			proposalInput.OperationID = uuid.New()
+			var rejected budget.ProposalView
+			request("POST", "/v2/business/proposals", proposalInput, &rejected, 201)
+			rejectedPath := "/v2/business/proposals/" + rejected.ID.String()
+			request("POST", rejectedPath+"/issue", budget.Command{OperationID: uuid.New(), ExpectedRevision: 1}, nil, 200)
+			decline := budget.DeclineCommand{Command: budget.Command{OperationID: uuid.New(), ExpectedRevision: 2}, Reason: "Sample customer declined"}
+			var recorded budget.ProposalDecline
+			request("POST", rejectedPath+"/decline", decline, &recorded, 200)
+			if err := runtime.Shutdown(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			runtime = open()
+			var replay budget.ProposalDecline
+			request("POST", rejectedPath+"/decline", decline, &replay, 200)
+			if replay != recorded {
+				t.Fatalf("decline replay changed after restart: %+v vs %+v", replay, recorded)
+			}
+			var status struct {
+				Status  string
+				Decline budget.ProposalDecline
+			}
+			request("GET", rejectedPath+"?revision=2", nil, &status, 200)
+			if status.Status != "declined" || status.Decline != recorded {
+				t.Fatalf("decline history after restart: %+v", status)
+			}
+			var integrity string
+			if err := runtime.db.Raw("PRAGMA integrity_check").Scan(&integrity).Error; err != nil || integrity != "ok" {
+				t.Fatalf("SQLite integrity after repeated startup: %s (%v)", integrity, err)
 			}
 			request("GET", "/desktop-data/export", nil, nil, 200)
 		})
