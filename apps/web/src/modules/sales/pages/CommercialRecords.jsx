@@ -132,8 +132,9 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
     await finish(await command.run(path, previous.args[1], method, { ...draft, operationID: () => previous.id }), draft);
   }
 
-  if (loading && !(documentRevision && data)) return <LoadingState />;
-  if (error) return <InlineError title={t('business.loadError')} onRetry={refetch} />;
+  const canKeepDocument = documentRevision && data;
+  if (loading && !canKeepDocument) return <LoadingState />;
+  if (error && !canKeepDocument) return <InlineError title={t('business.loadError')} onRetry={refetch} />;
   if (!data) return null;
   const { record, budget, customers } = data;
 
@@ -149,7 +150,7 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
       <ProposalDownload id={record.id} revision={record.revision} />
     </div>
     <ProposalDocument document={record} />
-    <ProposalDisposition proposal={data.issuedRevision} onReload={refetch} reloading={loading} />
+    <ProposalDisposition proposal={data.issuedRevision} onReload={refetch} reloading={loading} reloadError={Boolean(error)} />
   </div>;
 
   if (creating && !budget) return <CommercialList kind="budgets" proposalSource />;

@@ -9,12 +9,13 @@ import useBusinessCommand from './useBusinessCommand';
 
 const schema = yup.object({ purchase_order: textField(160) });
 
-export default function ProposalConfirmation({ document, onReload, reloading, declineAction }) {
+export default function ProposalConfirmation({ document, onReload, reloading, reloadError, declineAction }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const command = useBusinessCommand();
   const { register, handleSubmit, formState: { errors } } = useForm({ resolver: yupResolver(schema), defaultValues: { purchase_order: '' } });
   return <form className="page-panel p-5 sm:p-6" noValidate onSubmit={handleSubmit(async (values) => {
+    if (reloadError) return;
     const order = await command.run('orders', {
       ...values, expected_revision: 0, proposal_id: document.id, proposal_revision: document.revision,
     });
@@ -23,11 +24,13 @@ export default function ProposalConfirmation({ document, onReload, reloading, de
     <fieldset disabled={command.busy || reloading} className="space-y-3">
       <legend className="mb-3 text-lg font-semibold">{t('business.proposalDecision')}</legend>
       <Field label="po" maxLength={160} {...register('purchase_order')} error={errors.purchase_order} />
-      {command.error && <p className="page-form-error" role="alert">{command.error}</p>}
+      {(reloadError || command.error) && <p className="page-form-error" role="alert">
+        {reloadError ? t('business.loadError') : command.error}
+      </p>}
       <div className="flex flex-wrap gap-2">
-        <button className="page-action" type="submit">{t('business.confirm')}</button>
+        <button className="page-action" type="submit" disabled={reloadError}>{t('business.confirm')}</button>
         {declineAction}
-        {command.conflict && onReload && <button type="button" className="page-action page-action-secondary" onClick={onReload}>{t('business.reloadProposal')}</button>}
+        {(reloadError || command.conflict) && onReload && <button type="button" className="page-action page-action-secondary" onClick={onReload}>{t('business.reloadProposal')}</button>}
       </div>
     </fieldset>
   </form>;

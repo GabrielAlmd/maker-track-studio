@@ -13,7 +13,7 @@ const schema = yup.object({
   reason: yup.string().trim().required().test('reason-length', value => [...value].length <= 500 && !value.includes('\0')),
 });
 
-function DeclineDialog({ proposal, onClose, onDeclined, onReload, reloading }) {
+function DeclineDialog({ proposal, onClose, onDeclined, onReload, reloading, reloadError }) {
   const { t } = useTranslation();
   const command = useBusinessCommand();
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -23,6 +23,7 @@ function DeclineDialog({ proposal, onClose, onDeclined, onReload, reloading }) {
 
   return <Modal title={t('business.declineProposal')} onClose={() => { if (!busy) onClose(); }}>
     <form noValidate onSubmit={handleSubmit(async ({ reason }) => {
+      if (reloadError) return;
       const event = await command.run(`proposals/${encodeURIComponent(proposal.id)}/decline`, {
         expected_revision: proposal.revision, reason,
       });
@@ -31,18 +32,20 @@ function DeclineDialog({ proposal, onClose, onDeclined, onReload, reloading }) {
       <fieldset disabled={busy} className="space-y-4">
         <p>{t('business.declinePrompt', { revision: proposal.revision })}</p>
         <Field label="declineReason" multiline required {...register('reason')} error={errors.reason} />
-        {command.error && <p className="page-form-error" role="alert">{command.error}</p>}
+        {(reloadError || command.error) && <p className="page-form-error" role="alert">
+          {reloadError ? t('business.loadError') : command.error}
+        </p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="page-action">{t('business.recordDecline')}</button>
+          <button type="submit" className="page-action" disabled={reloadError}>{t('business.recordDecline')}</button>
           <button type="button" className="page-action page-action-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          {command.conflict && <button type="button" className="page-action page-action-secondary" onClick={onReload}>{t('business.reloadProposal')}</button>}
+          {(reloadError || command.conflict) && <button type="button" className="page-action page-action-secondary" onClick={onReload}>{t('business.reloadProposal')}</button>}
         </div>
       </fieldset>
     </form>
   </Modal>;
 }
 
-export default function ProposalDisposition({ proposal, onReload, reloading }) {
+export default function ProposalDisposition({ proposal, onReload, reloading, reloadError }) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -71,12 +74,12 @@ export default function ProposalDisposition({ proposal, onReload, reloading }) {
   </section>;
 
   return <>
-    <ProposalConfirmation document={proposal} onReload={onReload} reloading={reloading} declineAction={
-      <button type="button" className="page-action page-action-secondary ui-text-danger" onClick={() => setDialog(true)}>
+    <ProposalConfirmation document={proposal} onReload={onReload} reloading={reloading} reloadError={reloadError && !dialog} declineAction={
+      <button type="button" className="page-action page-action-secondary ui-text-danger" disabled={reloadError} onClick={() => setDialog(true)}>
         {t('business.declineProposal')}
       </button>
     } />
-    {dialog && <DeclineDialog proposal={proposal} onClose={() => setDialog(false)} onReload={onReload} reloading={reloading}
+    {dialog && <DeclineDialog proposal={proposal} onClose={() => setDialog(false)} onReload={onReload} reloading={reloading} reloadError={reloadError}
       onDeclined={(event) => {
         setDialog(false);
         setSaved(event);

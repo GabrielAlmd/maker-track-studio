@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ProposalConfirmation from './ProposalConfirmation';
@@ -89,4 +89,31 @@ it('validates the reason, retains it on failure and reuses the retry receipt', a
     expected_revision: 3, reason, operation_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
   }, undefined]);
   expect(saveRecord.mock.calls[1]).toEqual(saveRecord.mock.calls[0]);
+});
+
+it('retains the decline reason while retrying a failed status refresh', async () => {
+  const proposal = { ...document, status: 'issued' };
+  const onReload = vi.fn();
+  const view = (reloadError = false, current = proposal) => <MemoryRouter>
+    <ProposalDisposition proposal={current} onReload={onReload} reloadError={reloadError} />
+  </MemoryRouter>;
+  const { rerender } = render(view());
+  const user = userEvent.setup();
+  saveRecord.mockRejectedValue({ response: { status: 409, data: { error: { code: 'superseded' } } } });
+  await user.click(screen.getByRole('button', { name: 'Decline proposal' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const reason = dialog.getByRole('textbox', { name: 'Decline reason' });
+  await user.type(reason, 'Sample reason');
+  await user.click(dialog.getByRole('button', { name: 'Record decline' }));
+  await user.click(await dialog.findByRole('button', { name: 'Reload proposal status' }));
+  expect(onReload).toHaveBeenCalledOnce();
+  rerender(view(true));
+  expect(dialog.getByRole('alert')).toHaveTextContent('Could not load this information');
+  expect(dialog.getByRole('button', { name: 'Record decline' })).toBeDisabled();
+  expect(reason).toHaveValue('Sample reason');
+  await user.click(dialog.getByRole('button', { name: 'Reload proposal status' }));
+  expect(onReload).toHaveBeenCalledTimes(2);
+  rerender(view(false, { ...proposal, status: 'superseded' }));
+  expect(screen.getByRole('heading', { name: 'A newer revision replaced this proposal revision.' })).toHaveFocus();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
