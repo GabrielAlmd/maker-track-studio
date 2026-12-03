@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -31,6 +32,7 @@ type Module interface {
 }
 
 var ErrPrintJobDeleteConflict = errors.New("print job is used by a module")
+var ErrRunItemPlanConflict = errors.New("Release linked Sales Order plans before changing the model or reducing planned units")
 
 type PrintJobDeleteConflict struct{ Message string }
 
@@ -86,6 +88,16 @@ func (registry *Registry) Migrate(db *gorm.DB) error {
 		if err := tx.AutoMigrate(&moduleVersion{}); err != nil {
 			return fmt.Errorf("initialize module version registry: %w", err)
 		}
+		if tx.Migrator().HasTable("inventory_movements") {
+			if err := tx.Save(&moduleVersion{ID: "core_inventory", Version: 5}).Error; err != nil {
+				return err
+			}
+		}
+		if tx.Migrator().HasTable("print_runs") {
+			if err := tx.Save(&moduleVersion{ID: "core_production", Version: 1}).Error; err != nil {
+				return err
+			}
+		}
 		for _, module := range registry.modules {
 			var recorded moduleVersion
 			err := tx.Where("id = ?", module.ID()).First(&recorded).Error
@@ -106,11 +118,16 @@ func (registry *Registry) Migrate(db *gorm.DB) error {
 	})
 }
 
-// Legacy module tables predate module_versions. This compatibility map is only
-// used to recognize backups and databases written by those older builds.
+// Recognize built-in module tables even if version metadata is absent.
 var legacyModuleTables = map[string]string{
 	"sales_channels": "sales_orders", "sales_orders": "sales_orders",
 	"sales_order_items": "sales_orders", "sales_order_allocations": "sales_orders",
+	"sales_production_plans":     "sales_orders",
+	"business_finance_entries":   "sales_orders",
+	"business_order_attachments": "sales_orders", "business_order_events": "sales_orders",
+	"business_customers": "sales_orders", "business_budgets": "sales_orders",
+	"business_budget_operations": "sales_orders", "business_proposals": "sales_orders", "business_order_revisions": "sales_orders",
+	"business_proposal_declines": "sales_orders",
 }
 
 // CheckBackupTables checks legacy module tables and recorded module versions
@@ -135,6 +152,27 @@ func (registry *Registry) CheckBackupTables(db *gorm.DB) error {
 			return err
 		}
 		for _, row := range recorded {
+			if row.ID == "core_inventory" {
+				if (row.Version < 1 || row.Version > 5) || !db.Migrator().HasTable("inventory_movements") || (row.Version >= 2 && !db.Migrator().HasColumn("inventory_movements", "source_key")) {
+					return errors.New("unsupported or missing inventory schema")
+				}
+				if row.Version >= 5 && (!db.Migrator().HasColumn("filaments", "warnings_disabled") || !db.Migrator().HasColumn("filaments", "archived")) {
+					return errors.New("missing filament lifecycle settings")
+				}
+				if row.Version >= 4 && (!db.Migrator().HasColumn("inventory_movements", "units") || !db.Migrator().HasColumn("inventory_movements", "reference")) {
+					return errors.New("missing finished goods history fields")
+				}
+				if row.Version >= 3 && (!db.Migrator().HasColumn("inventory_movements", "counted_quantity") || !db.Migrator().HasColumn("inventory_movements", "expected_revision")) {
+					return errors.New("missing inventory count history")
+				}
+				continue
+			}
+			if row.ID == "core_production" {
+				if row.Version != 1 {
+					return errors.New("unsupported production schema")
+				}
+				continue
+			}
 			found := false
 			for _, module := range registry.modules {
 				if row.ID == module.ID() {
@@ -199,6 +237,38 @@ func (registry *Registry) CheckPrintJobDeletion(tx *gorm.DB, id string) error {
 	for _, module := range registry.modules {
 		if err := module.CheckPrintJobDeletion(tx, id); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// CheckRunItemPlanChange protects linked model identities and planned quantities
+// while core holds SQLite's writer lock.
+func (registry *Registry) CheckRunItemPlanChange(tx *gorm.DB, before, after models.PrintRunItem) error {
+	for _, module := range registry.modules {
+		guard, ok := module.(interface {
+			CheckRunItemPlanChange(*gorm.DB, models.PrintRunItem, models.PrintRunItem) error
+		})
+		if ok {
+			if err := guard.CheckRunItemPlanChange(tx, before, after); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// RecordRunTransition lets an installed module record activity within the core
+// production transaction. Core does not need to know which orders are linked.
+func (registry *Registry) RecordRunTransition(tx *gorm.DB, run models.PrintRun) error {
+	for _, module := range registry.modules {
+		recorder, ok := module.(interface {
+			RecordRunTransition(*gorm.DB, models.PrintRun) error
+		})
+		if ok {
+			if err := recorder.RecordRunTransition(tx, run); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

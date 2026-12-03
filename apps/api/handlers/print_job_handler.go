@@ -2,26 +2,148 @@ package handlers
 
 import (
 	"errors"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"math"
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 )
 
 type PrintJobInput struct {
-	PrinterID        *uuid.UUID `json:"printer_id"`
-	ModelID          *uuid.UUID `json:"model_id"`
-	PrintDate        time.Time  `json:"print_date" binding:"required"`
-	UnitsPrinted     int        `json:"units_printed" binding:"required,gt=0"`
-	LaborHours       *float32   `json:"labor_hours" binding:"required,gte=0"`
-	PrintTimeMinutes *int       `json:"print_time_minutes"`
+	PrinterID        *uuid.UUID               `json:"printer_id"`
+	ModelID          *uuid.UUID               `json:"model_id"`
+	PrintDate        time.Time                `json:"print_date" binding:"required"`
+	UnitsPrinted     int                      `json:"units_printed" binding:"required,gt=0"`
+	LaborHours       *float32                 `json:"labor_hours" binding:"required,gte=0"`
+	PrintTimeMinutes *int                     `json:"print_time_minutes"`
+	Filaments        *[]PrintJobMaterialInput `json:"filaments"`
+}
+
+type PrintJobMaterialInput struct {
+	ModelEstimateSources *[]models.ModelMaterialEstimate `json:"model_estimate_sources,omitempty"`
+	SourceTool           *int                            `json:"source_tool,omitempty"`
+	ID                   *uuid.UUID                      `json:"id"`
+	FilamentID           uuid.UUID                       `json:"filament_id"`
+	WeightUsed           float64                         `json:"weight_used"`
+	EstimatedWeightG     *float64                        `json:"estimated_weight_g"`
+	WasteWeightG         *float64                        `json:"waste_weight_g"`
+	MeasurementState     string                          `json:"measurement_state"`
+}
+
+var errPrintJobMaterialConflict = errors.New("print job material conflict")
+
+func validatePrintJobMaterials(db *gorm.DB, rows *[]PrintJobMaterialInput) error {
+	if rows == nil {
+		return nil
+	}
+	if len(*rows) > 100 {
+		return errors.New("Too many material rows")
+	}
+	seen := make(map[uuid.UUID]bool, len(*rows))
+	seenIDs := make(map[uuid.UUID]bool, len(*rows))
+	totalGrams := 0.0
+	for _, row := range *rows {
+		if row.FilamentID == uuid.Nil || !validPrintJobFilamentWeight(row.WeightUsed) {
+			return errors.New("Each material needs a filament and finite positive grams")
+		}
+		totalGrams += row.WeightUsed
+		if math.IsInf(totalGrams, 0) {
+			return errors.New("Total material grams are too large")
+		}
+		if row.MeasurementState != "" && row.MeasurementState != "verified" && row.MeasurementState != "estimated" && row.MeasurementState != "legacy_unverified" {
+			return errors.New("Invalid material measurement state")
+		}
+		if row.EstimatedWeightG != nil && (!validPrintJobFilamentWeight(*row.EstimatedWeightG)) {
+			return errors.New("Estimated grams must be finite and positive")
+		}
+		if row.WasteWeightG != nil && (*row.WasteWeightG < 0 || *row.WasteWeightG > row.WeightUsed || math.IsNaN(*row.WasteWeightG) || math.IsInf(*row.WasteWeightG, 0)) {
+			return errors.New("Physical waste must be between zero and total grams")
+		}
+		if row.MeasurementState == "estimated" && row.EstimatedWeightG == nil {
+			return errors.New("Estimated material needs estimated grams")
+		}
+		if row.MeasurementState == "estimated" && row.EstimatedWeightG != nil && *row.EstimatedWeightG != row.WeightUsed {
+			return errors.New("Estimated material total must match estimated grams")
+		}
+		if seen[row.FilamentID] {
+			return errors.New("Duplicate filament in material rows")
+		}
+		seen[row.FilamentID] = true
+		if row.ID != nil {
+			if *row.ID == uuid.Nil || seenIDs[*row.ID] {
+				return errors.New("Invalid material row ID")
+			}
+			seenIDs[*row.ID] = true
+		}
+		var count int64
+		if err := db.Model(&models.Filament{}).Where("id = ?", row.FilamentID).Count(&count).Error; err != nil {
+			return errors.New("Unable to validate filament")
+		}
+		if count != 1 {
+			return errors.New("Filament not found")
+		}
+	}
+	return nil
+}
+
+func savePrintJobMaterials(tx *gorm.DB, jobID uuid.UUID, rows *[]PrintJobMaterialInput) error {
+	if rows == nil {
+		return syncLegacyProductionJob(tx, jobID)
+	}
+	var existing []models.PrintJobFilament
+	if err := tx.Where("print_job_id = ?", jobID).Find(&existing).Error; err != nil {
+		return err
+	}
+	byID := make(map[uuid.UUID]models.PrintJobFilament, len(existing))
+	for _, row := range existing {
+		byID[row.ID] = row
+	}
+	kept := make(map[uuid.UUID]bool, len(*rows))
+	for _, row := range *rows {
+		if row.ID != nil {
+			stored, ok := byID[*row.ID]
+			if !ok {
+				return errPrintJobMaterialConflict
+			}
+			kept[stored.ID] = true
+			state := row.MeasurementState
+			if state == "" {
+				state = materialMeasurementState(stored)
+				row.EstimatedWeightG = stored.EstimatedWeightG
+				row.WasteWeightG = stored.WasteWeightG
+			}
+			if row.WasteWeightG != nil && *row.WasteWeightG > row.WeightUsed {
+				return errPrintJobMaterialConflict
+			}
+			if err := tx.Model(&stored).Updates(map[string]any{"filament_id": row.FilamentID, "weight_used": row.WeightUsed, "estimated_weight_g": row.EstimatedWeightG, "waste_weight_g": row.WasteWeightG, "measurement_state": state}).Error; err != nil {
+				return err
+			}
+		} else {
+			state := row.MeasurementState
+			if state == "" {
+				state = "legacy_unverified"
+			}
+			material := models.PrintJobFilament{PrintJobID: jobID, FilamentID: row.FilamentID, WeightUsed: row.WeightUsed, EstimatedWeightG: row.EstimatedWeightG, WasteWeightG: row.WasteWeightG, MeasurementState: state}
+			if err := tx.Create(&material).Error; err != nil {
+				return err
+			}
+		}
+	}
+	for _, row := range existing {
+		if !kept[row.ID] {
+			if err := tx.Delete(&row).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return syncLegacyProductionJob(tx, jobID)
 }
 
 // GetPrintJobs godoc
@@ -66,7 +188,9 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 						c.JSON(400, gin.H{"error": "Invalid reference filter"})
 						return
 					}
-					if column != "" {
+					if key == "printer_id" {
+						query = query.Where(productioncost.PhysicalPrinterSQL+" = ?", id)
+					} else if column != "" {
 						query = query.Where(column+" = ?", id)
 					} else {
 						query = query.Where("EXISTS (SELECT 1 FROM print_job_filaments WHERE print_job_filaments.print_job_id = print_jobs.id AND print_job_filaments.filament_id = ?)", id)
@@ -83,12 +207,12 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 			}
 			query = query.Order(params.Sort + " " + params.Direction).Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
 		}
-		if err := query.Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
+		if err := query.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
@@ -124,12 +248,12 @@ func GetPrintJob(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var pj models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
 			c.JSON(404, gin.H{"error": "Print job not found"})
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
@@ -157,6 +281,18 @@ func CreatePrintJob(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(400, gin.H{"error": "Model not found"})
 			return
 		}
+		if err := validatePrintJobMaterials(db, input.Filaments); err != nil {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return
+		}
+		if input.Filaments != nil {
+			for _, material := range *input.Filaments {
+				if material.ID != nil {
+					c.JSON(400, gin.H{"error": "New material rows cannot have IDs"})
+					return
+				}
+			}
+		}
 		printJob := models.PrintJob{
 			ModelID:          input.ModelID,
 			PrintDate:        input.PrintDate,
@@ -170,7 +306,10 @@ func CreatePrintJob(db *gorm.DB) gin.HandlerFunc {
 			if err := assignPrintJobPrinter(tx, &printJob, input.PrinterID, true); err != nil {
 				return err
 			}
-			return tx.Create(&printJob).Error
+			if err := tx.Create(&printJob).Error; err != nil {
+				return err
+			}
+			return savePrintJobMaterials(tx, printJob.ID, input.Filaments)
 		})
 		if err != nil {
 			printJobPrinterError(c, err)
@@ -215,6 +354,10 @@ func UpdatePrintJob(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(400, gin.H{"error": "Model not found"})
 			return
 		}
+		if err := validatePrintJobMaterials(db, input.Filaments); err != nil {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return
+		}
 		printJob.ModelID = input.ModelID
 		printJob.PrintDate = input.PrintDate
 		printJob.UnitsPrinted = input.UnitsPrinted
@@ -229,13 +372,23 @@ func UpdatePrintJob(db *gorm.DB) gin.HandlerFunc {
 			if err := tx.Where("id = ?", printJob.ID).First(&current).Error; err != nil {
 				return err
 			}
+			if current.WorkflowVersion > 1 {
+				return errPrintJobMaterialConflict
+			}
 			printJob.PrinterID, printJob.PrinterCost = current.PrinterID, current.PrinterCost
 			if err := assignPrintJobPrinter(tx, &printJob, input.PrinterID, false); err != nil {
 				return err
 			}
-			return tx.Save(&printJob).Error
+			if err := tx.Save(&printJob).Error; err != nil {
+				return err
+			}
+			return savePrintJobMaterials(tx, printJob.ID, input.Filaments)
 		})
 		if err != nil {
+			if errors.Is(err, errPrintJobMaterialConflict) {
+				c.JSON(409, gin.H{"error": "Material row does not belong to this print job"})
+				return
+			}
 			printJobPrinterError(c, err)
 			return
 		}
@@ -286,8 +439,26 @@ func deletePrintJob(db *gorm.DB, installed *modules.Registry, id string) error {
 			return err
 		}
 
+		var job models.PrintJob
+		if err := tx.Where("id = ?", id).Find(&job).Error; err != nil {
+			return err
+		}
+		if job.WorkflowVersion > 1 {
+			return modules.PrintJobDeleteConflict{Message: "Production runs must be retained; cancel an unstarted run instead"}
+		}
 		if err := installed.CheckPrintJobDeletion(tx, id); err != nil {
 			return err
+		}
+		if tx.Migrator().HasTable(&models.PrintRun{}) {
+			if err := tx.Where("print_job_id = ?", id).Delete(&models.PrintJobFilament{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("print_run_id IN (?)", tx.Model(&models.PrintRun{}).Select("id").Where("print_job_id = ?", id)).Delete(&models.PrintRunItem{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("print_job_id = ?", id).Delete(&models.PrintRun{}).Error; err != nil {
+				return err
+			}
 		}
 		return tx.Where("id = ?", id).Delete(&models.PrintJob{}).Error
 	})
@@ -310,128 +481,43 @@ func GetPrintJobCost(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var pj models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Where("id = ?", id).First(&pj).Error; err != nil {
 			c.JSON(404, gin.H{"error": "Print job not found"})
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
 		}
-		costState := calculatePrintJobCostState(pj, cfg)
-		if costState.State != "calculated" {
-			c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: costState.State, Reason: costState.Reason})
+		cost, err := productioncost.Job(pj, cfg)
+		if err != nil {
+			c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "not_calculated", Reason: err.Error()})
 			return
 		}
-
-		cfg = printJobEffectiveConfig(pj, cfg)
-		// Defaults if not found
-		electricityCostKwh := cfg["electricity_cost_kwh"]
-		printerWearCostHour := cfg["printer_wear_cost_hour"]
-		laborCostHour := cfg["labor_cost_hour"]
-		filamentWasteFactor := cfg["filament_waste_factor"]
-		if filamentWasteFactor == 0 {
-			filamentWasteFactor = 1.0
-		}
-		filamentCost, electricityCost, wearCost, laborCost, totalCost := calculatePrintJobCostParts(
-			pj,
-			electricityCostKwh,
-			printerWearCostHour,
-			laborCostHour,
-			filamentWasteFactor,
-		)
-
-		filamentCost, electricityCost, wearCost, laborCost, totalCost = round2(filamentCost), round2(electricityCost), round2(wearCost), round2(laborCost), round2(totalCost)
-		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", FilamentCost: &filamentCost, ElectricityCost: &electricityCost, WearCost: &wearCost, LaborCost: &laborCost, TotalCost: &totalCost})
+		filament, energy := float64(cost.Material)/100, float64(cost.Energy)/100
+		machine, labor := float64(cost.Machine)/100, float64(cost.Labor)/100
+		total := float64(cost.Total) / 100
+		c.JSON(200, dto.PrintJobCostDTO{PrintJobID: pj.ID, State: "calculated", Basis: jobCostBasis(pj), CalculatorVersion: costing.LegacyVersion,
+			FilamentCost: &filament, ElectricityCost: &energy, WearCost: &machine, LaborCost: &labor, TotalCost: &total, TotalCents: &cost.Total, ComponentsCents: &cost})
 	}
-}
-
-func loadCostConfig(db *gorm.DB) (map[string]float64, error) {
-	cfg, err := loadRawCostConfig(db)
-	if err != nil {
-		return nil, err
-	}
-	return normalizeCostConfig(cfg), nil
-}
-
-// LoadProductionCostConfig exposes the production cost inputs to installed modules.
-func LoadProductionCostConfig(db *gorm.DB) (map[string]float64, error) {
-	return loadCostConfig(db)
-}
-
-func loadRawCostConfig(db *gorm.DB) (map[string]float64, error) {
-	var configRows []models.AppConfig
-	if err := db.Find(&configRows).Error; err != nil {
-		return nil, err
-	}
-	return models.PrinterCostConfigFromAppConfig(configRows), nil
-}
-
-// Work on a copy; neither persisted tariff nor captured inputs are mutated.
-func normalizeCostConfig(raw map[string]float64) map[string]float64 {
-	cfg := make(map[string]float64, len(raw))
-	for key, value := range raw {
-		cfg[key] = value
-	}
-	if cfg["filament_waste_factor"] == 0 {
-		cfg["filament_waste_factor"] = 1
-	}
-	// Normalize to effective hourly rates once for every cost consumer.
-	// The persisted kWh tariff and manual wear rate are never changed here.
-	if cfg["machine_cost_mode"] == 1 {
-		years, uptime := cfg["printer_lifetime_years"], cfg["printer_uptime_percent"]
-		if years < 0.001 {
-			years = 3
-		}
-		if uptime < 0.001 || uptime > 100 {
-			uptime = 50
-		}
-		buffer := cfg["printer_buffer_factor"]
-		if buffer < 1 {
-			buffer = 1.3
-		}
-		lifetime := cfg["printer_purchase_cost"] + cfg["printer_upfront_cost"] + cfg["printer_annual_maintenance"]*years
-		cfg["printer_wear_cost_hour"] = lifetime / (8760 * uptime / 100 * years) * buffer
-		cfg["electricity_cost_kwh"] *= cfg["printer_power_watts"] / 1000 * buffer
-	}
-	return cfg
-}
-
-func calculatePrintJobTotalCost(pj models.PrintJob, cfg map[string]float64) float64 {
-	_, _, _, _, total := calculatePrintJobCostParts(
-		pj,
-		cfg["electricity_cost_kwh"],
-		cfg["printer_wear_cost_hour"],
-		cfg["labor_cost_hour"],
-		cfg["filament_waste_factor"],
-	)
-	rounded := round2(total)
-	return rounded
 }
 
 func calculatePrintJobCostState(pj models.PrintJob, cfg map[string]float64) dto.PrintJobCostStateDTO {
-	// A nil snapshot identifies a legacy job. Those rows remain calculable
-	// from AppConfig; modern jobs must keep using their captured snapshot.
-	if pj.PrinterCost != nil && models.ValidatePrinterCostSnapshot(pj.PrinterCost) != nil {
-		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "Printer cost snapshot is unavailable or invalid"}
+	cost, err := productioncost.Job(pj, cfg)
+	if err != nil {
+		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: err.Error()}
 	}
-	if pj.PrintTimeMinutes == nil && (pj.Model == nil || pj.Model.ID == uuid.Nil || pj.Model.PrintTime <= 0) {
-		return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "Print time is not available"}
-	}
-	for _, usage := range pj.Filaments {
-		if usage.Filament.ID == uuid.Nil {
-			return dto.PrintJobCostStateDTO{State: "not_calculated", Reason: "A referenced filament is unavailable"}
-		}
-	}
-	total := calculatePrintJobTotalCost(pj, cfg)
-	return dto.PrintJobCostStateDTO{State: "calculated", Total: &total}
+	total := float64(cost.Total) / 100
+	return dto.PrintJobCostStateDTO{State: "calculated", Basis: jobCostBasis(pj), CalculatorVersion: costing.LegacyVersion, Total: &total, TotalCents: &cost.Total}
 }
 
-// CalculateProductionPrintJobCostState uses the same cost rules as the core API.
-func CalculateProductionPrintJobCostState(pj models.PrintJob, cfg map[string]float64) dto.PrintJobCostStateDTO {
-	return calculatePrintJobCostState(pj, cfg)
+func jobCostBasis(pj models.PrintJob) string {
+	if pj.WorkflowVersion == 2 {
+		return "actual"
+	}
+	return "estimate"
 }
 
 func modelIDExists(db *gorm.DB, id *uuid.UUID) bool {
@@ -440,41 +526,6 @@ func modelIDExists(db *gorm.DB, id *uuid.UUID) bool {
 	}
 	var count int64
 	return db.Model(&models.Model{}).Where("id = ?", *id).Count(&count).Error == nil && count == 1
-}
-
-func calculatePrintJobCostParts(
-	pj models.PrintJob,
-	electricityCostKwh float64,
-	printerWearCostHour float64,
-	laborCostHour float64,
-	filamentWasteFactor float64,
-) (float64, float64, float64, float64, float64) {
-	if pj.PrinterCost != nil {
-		cfg := normalizeCostConfig(pj.PrinterCost.Config)
-		electricityCostKwh = cfg["electricity_cost_kwh"]
-		printerWearCostHour = cfg["printer_wear_cost_hour"]
-		laborCostHour = cfg["labor_cost_hour"]
-		filamentWasteFactor = cfg["filament_waste_factor"]
-	}
-	var filamentCost float64
-	for _, pjf := range pj.Filaments {
-		filamentCost += (pjf.WeightUsed / 1000.0) * pjf.Filament.AvgPrice * filamentWasteFactor
-	}
-
-	var printTimeMinutes int
-	if pj.PrintTimeMinutes != nil {
-		printTimeMinutes = *pj.PrintTimeMinutes
-	} else if pj.Model != nil {
-		printTimeMinutes = pj.Model.PrintTime
-	}
-	printTimeHours := float64(printTimeMinutes) / 60.0
-
-	electricityCost := printTimeHours * electricityCostKwh
-	wearCost := printTimeHours * printerWearCostHour
-	laborCost := float64(pj.LaborHours) * laborCostHour
-	totalCost := filamentCost + electricityCost + wearCost + laborCost
-
-	return filamentCost, electricityCost, wearCost, laborCost, totalCost
 }
 
 func round2(v float64) float64 {
@@ -491,18 +542,22 @@ func round2(v float64) float64 {
 func GetPrintJobStats(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var printJobs []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
 		}
 
-		stats := buildPrintJobStats(printJobs, cfg)
+		stats, err := buildPrintJobStats(printJobs, cfg)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Print Job cost totals exceed the supported range"})
+			return
+		}
 		c.JSON(200, stats)
 	}
 }
@@ -538,19 +593,23 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		cfg, err := loadCostConfig(db)
+		cfg, err := productioncost.LoadConfig(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load app config"})
 			return
 		}
 
 		var allPrintJobs []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Find(&allPrintJobs).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&allPrintJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 			return
 		}
 
-		costStats := buildPrintJobStats(allPrintJobs, cfg)
+		costStats, err := buildPrintJobStats(allPrintJobs, cfg)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Print Job cost totals exceed the supported range"})
+			return
+		}
 		expenses, err := buildDashboardExpenses(db)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve dashboard expenses"})
@@ -558,7 +617,7 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var recentRows []models.PrintJob
-		if err := db.Preload("Filaments.Filament").Preload("Model").Order("print_date DESC").Limit(5).Find(&recentRows).Error; err != nil {
+		if err := db.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Order("print_date DESC").Limit(5).Find(&recentRows).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve recent print jobs"})
 			return
 		}
@@ -567,19 +626,22 @@ func GetDashboardSummary(db *gorm.DB) gin.HandlerFunc {
 		for _, pj := range recentRows {
 			model := modelReference(pj)
 			cost := calculatePrintJobCostState(pj, cfg)
+			actualID, actualName := productioncost.ActualPrinter(pj)
 
 			recent = append(recent, dto.DashboardRecentPrintJobDTO{
-				ID:            pj.ID,
-				PrinterID:     pj.PrinterID,
-				PrinterName:   printJobPrinterName(pj),
-				ModelID:       modelReferenceID(pj),
-				ModelName:     model.Name,
-				PrintDate:     pj.PrintDate,
-				UnitsPrinted:  pj.UnitsPrinted,
-				LaborHours:    pj.LaborHours,
-				EstimatedCost: cost.Total,
-				Model:         model,
-				Cost:          cost,
+				ID:                pj.ID,
+				PrinterID:         pj.PrinterID,
+				PrinterName:       printJobPrinterName(pj),
+				ActualPrinterID:   actualID,
+				ActualPrinterName: actualName,
+				ModelID:           modelReferenceID(pj),
+				ModelName:         model.Name,
+				PrintDate:         pj.PrintDate,
+				UnitsPrinted:      pj.UnitsPrinted,
+				LaborHours:        pj.LaborHours,
+				EstimatedCost:     legacyEstimate(pj, cost),
+				Model:             model,
+				Cost:              cost,
 			})
 		}
 
@@ -666,54 +728,59 @@ func printJobPrinterName(job models.PrintJob) string {
 	}
 	return name
 }
-func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) dto.PrintJobStatsDTO {
-	electricityCostKwh := cfg["electricity_cost_kwh"]
-	printerWearCostHour := cfg["printer_wear_cost_hour"]
-	laborCostHour := cfg["labor_cost_hour"]
-	filamentWasteFactor := cfg["filament_waste_factor"]
-	if filamentWasteFactor == 0 {
-		filamentWasteFactor = 1.0
-	}
-
-	var stats dto.PrintJobStatsDTO
-	stats.TotalJobs = len(printJobs)
+func buildPrintJobStats(printJobs []models.PrintJob, cfg map[string]float64) (dto.PrintJobStatsDTO, error) {
+	stats := dto.PrintJobStatsDTO{TotalJobs: len(printJobs)}
+	var material, energy, machine, labor, total int64
+	var actual, historical int64
 
 	for _, pj := range printJobs {
 		stats.TotalUnitsPrinted += pj.UnitsPrinted
 		stats.TotalLaborHours += float64(pj.LaborHours)
+		for _, pjf := range pj.Filaments {
+			if materialMeasurementState(pjf) != "estimated" {
+				stats.TotalFilamentWeightG += pjf.WeightUsed
+			}
+		}
 
-		costState := calculatePrintJobCostState(pj, cfg)
-		if costState.State != "calculated" {
+		cost, err := productioncost.Job(pj, cfg)
+		if err != nil {
 			continue
 		}
-		stats.CalculatedJobs++
-		filamentCost, electricityCost, wearCost, laborCost, _ := calculatePrintJobCostParts(
-			pj,
-			electricityCostKwh,
-			printerWearCostHour,
-			laborCostHour,
-			filamentWasteFactor,
-		)
-
-		for _, pjf := range pj.Filaments {
-			stats.TotalFilamentWeightG += pjf.WeightUsed
+		if cost.Total > costing.MaxCents-total {
+			return dto.PrintJobStatsDTO{}, costing.ErrRange
 		}
-
-		stats.TotalFilamentCost += filamentCost
-		stats.TotalElectricityCost += electricityCost
-		stats.TotalWearCost += wearCost
-		stats.TotalLaborCost += laborCost
+		stats.CalculatedJobs++
+		if pj.WorkflowVersion == 2 {
+			actual += cost.Total
+			stats.ActualCostCents = &actual
+		} else {
+			historical += cost.Total
+			stats.LegacyEstimateCents = &historical
+		}
+		material += cost.Material
+		energy += cost.Energy
+		machine += cost.Machine
+		labor += cost.Labor
+		total += cost.Total
 	}
-
-	stats.TotalCost = stats.TotalFilamentCost + stats.TotalElectricityCost + stats.TotalWearCost + stats.TotalLaborCost
 
 	stats.TotalLaborHours = round2(stats.TotalLaborHours)
 	stats.TotalFilamentWeightG = round2(stats.TotalFilamentWeightG)
-	stats.TotalFilamentCost = round2(stats.TotalFilamentCost)
-	stats.TotalElectricityCost = round2(stats.TotalElectricityCost)
-	stats.TotalWearCost = round2(stats.TotalWearCost)
-	stats.TotalLaborCost = round2(stats.TotalLaborCost)
-	stats.TotalCost = round2(stats.TotalCost)
+	stats.TotalFilamentCost = float64(material) / 100
+	stats.TotalElectricityCost = float64(energy) / 100
+	stats.TotalWearCost = float64(machine) / 100
+	stats.TotalLaborCost = float64(labor) / 100
+	stats.TotalCost = float64(total) / 100
+	if stats.CalculatedJobs > 0 {
+		stats.ComponentsCents = &costing.Breakdown{Material: material, Energy: energy, Machine: machine, Labor: labor, Total: total}
+	}
+	return stats, nil
+}
 
-	return stats
+func syncLegacyProductionJob(tx *gorm.DB, id uuid.UUID) error {
+	var job models.PrintJob
+	if err := tx.First(&job, "id = ?", id).Error; err != nil {
+		return err
+	}
+	return models.SyncLegacyProduction(tx, job)
 }

@@ -30,19 +30,19 @@ function fallbackFor(value, fallback) {
   return toFiniteNumber(value) === null ? fallback : null;
 }
 
-export function formatNumber(value, { maximumFractionDigits = 0, minimumFractionDigits, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
+export function formatNumber(value, { maximumFractionDigits = 0, minimumFractionDigits, signDisplay, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
   const missing = fallbackFor(value, fallback);
   if (missing) return missing;
 
-  return new Intl.NumberFormat(activeIntlLocale(), { maximumFractionDigits, minimumFractionDigits }).format(toFiniteNumber(value));
+  return new Intl.NumberFormat(activeIntlLocale(), { maximumFractionDigits, minimumFractionDigits, signDisplay }).format(toFiniteNumber(value));
 }
 
-export function formatCurrency(value, { fractionDigits = 2, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
+export function formatCurrency(value, { fractionDigits = 2, maximumFractionDigits = fractionDigits, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
   const missing = fallbackFor(value, fallback);
   if (missing) return missing;
 
   return new Intl.NumberFormat(activeIntlLocale(), {
-    style: 'currency', currency: 'EUR', minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
+    style: 'currency', currency: 'EUR', minimumFractionDigits: fractionDigits, maximumFractionDigits,
   }).format(toFiniteNumber(value));
 }
 
@@ -50,7 +50,19 @@ export function formatCurrencyFromCents(value, { fractionDigits = 2, fallback = 
   const cents = toFiniteNumber(value);
   if (cents === null) return fallback;
 
+  if (fractionDigits === 2 && Number.isSafeInteger(cents)) {
+    const formatter = new Intl.NumberFormat(activeIntlLocale(), { style: 'currency', currency: 'EUR' });
+    const fraction = String(Math.abs(cents % 100)).padStart(2, '0');
+    const wholeEuros = Math.trunc((cents - cents % 100) / 100);
+    const signedEuros = cents < 0 && wholeEuros === 0 ? -0 : wholeEuros;
+    return formatter.formatToParts(signedEuros).map(part => part.type === 'fraction' ? fraction : part.value).join('');
+  }
   return formatCurrency(cents / 100, { fractionDigits, fallback });
+}
+
+export function formatProductionCost(cents, euros) {
+  const options = { fallback: VALUE_FALLBACKS.notCalculated };
+  return cents == null ? formatCurrency(euros, options) : formatCurrencyFromCents(cents, options);
 }
 
 export function formatWeight(value, { fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
@@ -86,8 +98,8 @@ export function formatDuration(value, { fallback = VALUE_FALLBACKS.notRecorded }
   return `${Math.floor(wholeMinutes / 60)}h${wholeMinutes % 60 ? ` ${wholeMinutes % 60}m` : ''}`;
 }
 
-export function formatDate(value, { fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
+export function formatDate(value, { includeTime = false, fallback = VALUE_FALLBACKS.dataUnavailable } = {}) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return fallback;
-  return new Intl.DateTimeFormat(activeIntlLocale(), { year: 'numeric', month: 'short', day: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat(activeIntlLocale(), { year: 'numeric', month: 'short', day: 'numeric', ...(includeTime && { hour: '2-digit', minute: '2-digit' }) }).format(date);
 }

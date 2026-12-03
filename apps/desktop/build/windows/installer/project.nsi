@@ -127,6 +127,9 @@ Section
     SetOutPath $INSTDIR
 
     !insertmacro wails.files
+    FileOpen $0 "$INSTDIR\.maker-track-nsis" w
+    FileWrite $0 "nsis"
+    FileClose $0
 
     # This writes a preference without opening or creating SQLite. Existing
     # application preferences are deliberately left untouched on upgrades.

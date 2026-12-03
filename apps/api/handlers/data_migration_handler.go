@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -56,12 +57,16 @@ var migrationSections = []migrationSectionDefinition{
 		{Key: "avg_price", Label: "Average price per kg", Required: true, Aliases: []string{"average_price", "price_per_kg", "price"}, Example: "24.99"},
 		{Key: "personal_score", Label: "Personal score", Aliases: []string{"rating", "score"}, Example: "4"},
 		{Key: "times_used", Label: "Times used", Aliases: []string{"uses"}, Example: "0"},
+		{Key: "product_url", Label: "Product URL"},
 		{Key: "times_purchased", Label: "Times purchased", Aliases: []string{"purchases"}, Example: "1"},
 	}},
 	{Key: "purchases", Label: "Purchases", Fields: []migrationField{
 		{Key: "filament", Label: "Filament", Required: true, Aliases: []string{"filament_name", "material"}, Example: "Bambu Lab | PLA | Black"},
 		{Key: "price", Label: "Price", Required: true, Aliases: []string{"total_price", "cost"}, Example: "24.99"},
 		{Key: "amount", Label: "Amount (kg)", Required: true, Aliases: []string{"amount_kg", "weight_kg", "quantity"}, Example: "1"},
+		{Key: "supplier", Label: "Supplier"},
+		{Key: "supplier_reference", Label: "Supplier reference"},
+		{Key: "purchase_url", Label: "Purchase URL"},
 		{Key: "purchase_date", Label: "Purchase date", Required: true, Aliases: []string{"date", "bought_at"}, Example: "2026-10-02"},
 	}},
 	{Key: "models", Label: "Models", Fields: []migrationField{
@@ -149,6 +154,7 @@ type migrationPreviewResponse struct {
 }
 
 type preparedPurchase struct {
+	Details    purchaseDetailsInput
 	ID         uuid.UUID
 	FilamentID uuid.UUID
 	Price      float64
@@ -163,12 +169,14 @@ type preparedPrintJob struct {
 }
 
 type migrationLookups struct {
-	printers       map[string][]uuid.UUID
-	activePrinters map[string][]uuid.UUID
-	filaments      map[string][]uuid.UUID
-	models         map[string][]uuid.UUID
-	purchases      map[string][]uuid.UUID
-	jobs           map[string][]uuid.UUID
+	structuredJobs   map[uuid.UUID]bool
+	structuredModels map[uuid.UUID]bool
+	printers         map[string][]uuid.UUID
+	activePrinters   map[string][]uuid.UUID
+	filaments        map[string][]uuid.UUID
+	models           map[string][]uuid.UUID
+	purchases        map[string][]uuid.UUID
+	jobs             map[string][]uuid.UUID
 }
 
 func GetDataMigrationSchema(_ *gorm.DB) gin.HandlerFunc {
@@ -638,7 +646,11 @@ func validateMigrationRow(section string, rowNumber int, values map[string]strin
 			}
 		}
 		used, purchased := integer("times_used", 0, true), integer("times_purchased", 0, true)
-		filament := models.Filament{ID: uuid.New(), Brand: brand, Type: filamentType, Color: color, AvgPrice: price, PersonalScore: score, TimesUsed: used, TimesPurchased: purchased}
+		productURL := values["product_url"]
+		if !optionalPurchaseURL(&productURL) {
+			issue("product_url", "url", "Enter a valid HTTP or HTTPS product URL")
+		}
+		filament := models.Filament{ProductURL: productURL, ID: uuid.New(), Brand: brand, Type: filamentType, Color: color, AvgPrice: price, PersonalScore: score, TimesUsed: used, TimesPurchased: purchased}
 		key := filamentLookupKey(brand, filamentType, color)
 		row.prepared, duplicate = filament, lookups.filaments[key]
 		if len(row.Issues) == 0 {
@@ -676,7 +688,17 @@ func validateMigrationRow(section string, rowNumber int, values map[string]strin
 		if err != nil {
 			issue("purchase_date", "date", "Enter a valid date")
 		}
-		prepared := preparedPurchase{ID: uuid.New(), Price: price, Amount: amount, Date: date}
+		supplier, supplierRef, purchaseURL := values["supplier"], values["supplier_reference"], values["purchase_url"]
+		for field, value := range map[string]*string{"supplier": &supplier, "supplier_reference": &supplierRef} {
+			if !optionalText(value, 200) {
+				issue(field, "text", "Enter up to 200 characters without control characters")
+			}
+		}
+		if !optionalPurchaseURL(&purchaseURL) {
+			issue("purchase_url", "url", "Enter a valid HTTP or HTTPS purchase URL")
+		}
+		details := purchaseDetailsInput{Supplier: &supplier, SupplierRef: &supplierRef, PurchaseURL: &purchaseURL}
+		prepared := preparedPurchase{Details: details, ID: uuid.New(), Price: price, Amount: amount, Date: date}
 		if len(filamentIDs) == 1 {
 			prepared.FilamentID = filamentIDs[0]
 		}
@@ -734,6 +756,9 @@ func validateMigrationRow(section string, rowNumber int, values map[string]strin
 		prepared := preparedPrintJob{Job: job, FilamentID: filamentID, FilamentWeight: weight}
 		key := printJobLookupKey(job.PrinterID, modelID, date)
 		row.prepared, duplicate = prepared, lookups.jobs[key]
+		if strategy == "update" && len(duplicate) > 0 && lookups.structuredJobs[duplicate[0]] {
+			issue("", "production_workflow", "Choose Skip to preserve the existing production runs")
+		}
 		if len(row.Issues) == 0 {
 			addLookup(lookups.jobs, key, selectedMigrationID(job.ID, duplicate, strategy))
 		}
@@ -750,6 +775,9 @@ func validateMigrationRow(section string, rowNumber int, values map[string]strin
 		case "update":
 			row.Status, row.Action = "warning", "update"
 			issue("", "duplicate_update", "An existing record will be updated")
+			if section == "models" && lookups.structuredModels[row.existing] {
+				issue("material_weight", "model_requirements_preserved", "Existing material requirements and their totals will be kept")
+			}
 		case "create":
 			row.Status, row.Action = "warning", "create"
 			issue("", "duplicate_create", "A new record will be created alongside an existing match")
@@ -766,7 +794,7 @@ func selectedMigrationID(created uuid.UUID, duplicates []uuid.UUID, strategy str
 }
 
 func loadMigrationLookups(db *gorm.DB) (*migrationLookups, error) {
-	lookups := &migrationLookups{printers: map[string][]uuid.UUID{}, activePrinters: map[string][]uuid.UUID{}, filaments: map[string][]uuid.UUID{}, models: map[string][]uuid.UUID{}, purchases: map[string][]uuid.UUID{}, jobs: map[string][]uuid.UUID{}}
+	lookups := &migrationLookups{structuredJobs: map[uuid.UUID]bool{}, printers: map[string][]uuid.UUID{}, activePrinters: map[string][]uuid.UUID{}, filaments: map[string][]uuid.UUID{}, models: map[string][]uuid.UUID{}, purchases: map[string][]uuid.UUID{}, jobs: map[string][]uuid.UUID{}}
 	var printers []models.Printer
 	if err := db.Find(&printers).Error; err != nil {
 		return nil, err
@@ -791,6 +819,14 @@ func loadMigrationLookups(db *gorm.DB) (*migrationLookups, error) {
 	for _, item := range modelRows {
 		addLookup(lookups.models, lookupKey(item.Name), item.ID)
 	}
+	var structuredModelIDs []uuid.UUID
+	if err := db.Model(&models.ModelMaterialRequirement{}).Distinct("model_id").Pluck("model_id", &structuredModelIDs).Error; err != nil {
+		return nil, err
+	}
+	lookups.structuredModels = make(map[uuid.UUID]bool, len(structuredModelIDs))
+	for _, id := range structuredModelIDs {
+		lookups.structuredModels[id] = true
+	}
 	var purchases []models.FilamentPurchase
 	if err := db.Find(&purchases).Error; err != nil {
 		return nil, err
@@ -803,6 +839,7 @@ func loadMigrationLookups(db *gorm.DB) (*migrationLookups, error) {
 		return nil, err
 	}
 	for _, item := range jobs {
+		lookups.structuredJobs[item.ID] = item.WorkflowVersion > 1
 		addLookup(lookups.jobs, printJobLookupKey(item.PrinterID, item.ModelID, item.PrintDate), item.ID)
 	}
 	return lookups, nil
@@ -814,7 +851,7 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 		if err := tx.Exec("UPDATE printers SET is_default = is_default WHERE is_default = 1").Error; err != nil {
 			return err
 		}
-		config, err := loadRawCostConfig(tx)
+		config, err := productioncost.LoadConfig(tx)
 		if err != nil {
 			return err
 		}
@@ -860,7 +897,7 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 					if row.Action == "update" {
 						value.ID = row.existing
 						updates := map[string]any{"brand": value.Brand, "type": value.Type, "color": value.Color, "avg_price": value.AvgPrice}
-						for key, fieldValue := range map[string]any{"personal_score": value.PersonalScore, "times_used": value.TimesUsed, "times_purchased": value.TimesPurchased} {
+						for key, fieldValue := range map[string]any{"personal_score": value.PersonalScore, "times_used": value.TimesUsed, "times_purchased": value.TimesPurchased, "product_url": value.ProductURL} {
 							if row.provided[key] {
 								updates[key] = fieldValue
 							}
@@ -873,10 +910,22 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 					}
 				case models.Model:
 					if row.Action == "update" {
-						updates := map[string]any{"name": value.Name, "material_weight": value.MaterialWeight, "print_time": value.PrintTime}
-						for key, fieldValue := range map[string]any{"image_url": value.ImageURL, "waste_material": value.WasteMaterial, "is_multicolor": value.IsMulticolor} {
-							if row.provided[key] {
-								updates[key] = fieldValue
+						updates := map[string]any{"name": value.Name, "print_time": value.PrintTime}
+						if row.provided["image_url"] {
+							updates["image_url"] = value.ImageURL
+						}
+						var hasRequirements bool
+						requirements := tx.Model(&models.ModelMaterialRequirement{}).Select("1").Where("model_id = ?", row.existing)
+						if err := tx.Raw("SELECT EXISTS (?)", requirements).Scan(&hasRequirements).Error; err != nil {
+							return err
+						}
+						if !hasRequirements {
+							updates["material_weight"] = value.MaterialWeight
+							if row.provided["waste_material"] {
+								updates["waste_material"] = value.WasteMaterial
+							}
+							if row.provided["is_multicolor"] {
+								updates["is_multicolor"] = value.IsMulticolor
 							}
 						}
 						if err := tx.Model(&models.Model{}).Where("id = ?", row.existing).Updates(updates).Error; err != nil {
@@ -887,8 +936,23 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 					}
 				case preparedPurchase:
 					purchase := models.FilamentPurchase{ID: value.ID, FilamentID: value.FilamentID, Price: value.Price, Amount: value.Amount, PurchaseDate: value.Date}
+					value.Details.apply(&purchase)
 					if row.Action == "update" {
-						if err := tx.Model(&models.FilamentPurchase{}).Where("id = ?", row.existing).Updates(map[string]any{"filament_id": value.FilamentID, "price": value.Price, "amount": value.Amount, "purchase_date": value.Date}).Error; err != nil {
+						var previous models.FilamentPurchase
+						if err := tx.First(&previous, "id = ?", row.existing).Error; err != nil {
+							return err
+						}
+						updates := map[string]any{"filament_id": value.FilamentID, "price": value.Price, "amount": value.Amount, "purchase_date": value.Date}
+						for key, fieldValue := range map[string]string{"supplier": purchase.Supplier, "supplier_reference": purchase.SupplierReference, "purchase_url": purchase.PurchaseURL} {
+							if row.provided[key] {
+								updates[key] = fieldValue
+							}
+						}
+						if err := tx.Model(&models.FilamentPurchase{}).Where("id = ?", row.existing).Updates(updates).Error; err != nil {
+							return err
+						}
+						purchase.ID = row.existing
+						if err := syncPurchaseStock(tx, purchase, &previous); err != nil {
 							return err
 						}
 					} else if err := tx.Create(&purchase).Error; err != nil {
@@ -902,6 +966,9 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 						var current models.PrintJob
 						if err := tx.First(&current, "id = ?", row.existing).Error; err != nil {
 							return err
+						}
+						if current.WorkflowVersion > 1 {
+							return errors.New("historical import cannot replace a production workflow")
 						}
 						job.ID, job.PrinterID, job.PrinterCost, job.CreatedAt = current.ID, current.PrinterID, current.PrinterCost, current.CreatedAt
 						if !row.provided["model"] {
@@ -937,6 +1004,9 @@ func commitMigration(db *gorm.DB, preview migrationPreviewResponse) (map[string]
 						if err := tx.Create(&usage).Error; err != nil {
 							return err
 						}
+					}
+					if err := models.SyncLegacyProduction(tx, job); err != nil {
+						return err
 					}
 				}
 				counts[section.Section]++

@@ -88,6 +88,37 @@ function renderDashboard(salesOrders = false) {
 }
 
 describe('Dashboard page', () => {
+  it('shows authoritative component cents and distinguishes zero, legacy and unavailable data', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        components_cents: { material_cents: 123, energy_cents: 0 },
+        total_wear_cost: null,
+      },
+    });
+    renderDashboard();
+    const breakdown = await screen.findByRole('region', { name: 'Cost Breakdown' });
+    expect(within(breakdown).getAllByRole('definition').map(row => row.textContent)).toEqual([
+      '€1.23', '€0.00', 'Not calculated', '€15.00',
+    ]);
+  });
+
+  it('keeps the exact last cent in a large production total', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        total_cost: 90_000_000_000_000.02,
+        components_cents: { total_cents: 9_000_000_000_000_001 },
+      },
+    });
+    renderDashboard();
+    expect(await screen.findByText('€90,000,000,000,000.01')).toBeInTheDocument();
+    expect(screen.queryByText('€90,000,000,000,000.02')).not.toBeInTheDocument();
+  });
+
+
   beforeEach(() => {
     vi.clearAllMocks();
     getSalesSummary.mockResolvedValue(businessSummary);
@@ -231,7 +262,7 @@ describe('Dashboard page', () => {
     expect(screen.getByText('€200.00')).toBeInTheDocument();
     expect(screen.getByText('€120.00')).toBeInTheDocument();
     expect(screen.getByText('60.0%')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'WEB-1042' })).toHaveAttribute('href', '/sales/order-1');
+    expect(screen.getByRole('link', { name: 'WEB-1042' })).toHaveAttribute('href', '/business/orders/order-1');
     expect(screen.getByText('Etsy')).toBeInTheDocument();
     expect(getSalesSummary).toHaveBeenCalledOnce();
   });
@@ -245,7 +276,7 @@ describe('Dashboard page', () => {
     expect(await screen.findByText('€42.50')).toBeInTheDocument();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not load business metrics');
-    expect(alert).toHaveTextContent('Sales unavailable');
+    expect(alert).not.toHaveTextContent('Sales unavailable');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('link', { name: 'WEB-1042' })).toBeInTheDocument();
     expect(getDashboardSummary).toHaveBeenCalledOnce();

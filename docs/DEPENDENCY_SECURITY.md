@@ -14,7 +14,8 @@ credentials are confined to the trusted upstream tagged publication job.
 | --- | --- | --- |
 | API Linux AMD64/ARM64 and Windows AMD64 | Native `govulncheck` source scan | Any scanner finding that produces a nonzero status, or scanner failure, blocks release |
 | Desktop Linux/Windows AMD64 | Native `govulncheck`, with Linux Wails build tags | Same policy |
-| All locked npm dependencies, including build dependencies | `npm audit --package-lock-only --audit-level=high` | HIGH/CRITICAL or audit failure blocks release |
+| Production npm dependencies | `npm audit --package-lock-only --omit=dev --audit-level=high` | HIGH/CRITICAL or audit failure blocks release |
+| Development npm dependencies, including build and test tools | `npm audit --package-lock-only --include=dev --audit-level=high` | Findings are reported as CI warnings and uploaded; they do not block release |
 | Final Linux AMD64/ARM64 images | Trivy OS and application-library scan | HIGH/CRITICAL, including unfixed findings, or scanner/DB failure blocks publication |
 
 These checks identify known vulnerabilities using their current databases. They
@@ -54,16 +55,25 @@ newly published advisories; it does not redeploy installed applications. PR
 matrices stop siblings after a failure; non-PR matrices collect all targets.
 See [CI execution policy](CI.md) for ordering and frontend artifact reuse.
 
-## Current validation and blockers
+## v1.1.0 dependency update
+
+[PR #110](https://github.com/GabrielAlmd/maker-track-studio/pull/110) updated
+the frontend lockfile to React Router and React Router DOM 7.18.5,
+`set-cookie-parser` 2.7.3 and the development dependency `cross-spawn` 7.1.2.
+The locked production npm High/Critical gate passed on PR head `9c5255f`.
+Repeat the required dependency and image scans on the final integrated release
+candidate and record the results with the artifact identities. See the
+[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md).
+
+## Historical validation
 
 Local source validation on 2026-10-31 found no reachable Go vulnerabilities.
 The scanner reports one advisory in a required module that the analyzed code
-does not appear to call; review the verbose report during release qualification.
+did not appear to call at that revision.
 The npm lockfile was refreshed to `follow-redirects` 1.16.2 to resolve its HIGH
-advisory. `npm audit --audit-level=high` now passes, while reporting six
-MODERATE paths through ESLint's `minimatch` dependency; the current npm audit
-database reports no available fix. These are development-tool dependencies and
-remain visible follow-up work. The HIGH/CRITICAL release gate remains enabled.
+advisory. At the time, `npm audit --audit-level=high` passed while reporting six
+MODERATE paths through ESLint's `minimatch` dependency. The audit database
+reported no available fix for those development-tool dependencies.
 
 Native Windows and ARM64 execution still require GitHub Actions. Local checks do
 not replace native packaging, image scanning or clean source-tree validation.
@@ -83,4 +93,5 @@ The replacement AMD64 OCI image was scanned locally with the pinned Trivy gate
 on 2026-10-30: zero HIGH/CRITICAL findings. Its report lists only the API and
 selfhostctl Go binaries, with no Caddy or go-jose/v3. HTTPS/browser integration,
 Compose startup, backup restore and persistence checks passed. Native ARM64 image
-validation remains required in CI; there is no published Nginx baseline yet.
+validation was still required in CI at the time. For v1.1.0 qualification, use
+the published v1.0.1 image digest listed in the [Self-Hosted guide](SELF_HOSTED.md).

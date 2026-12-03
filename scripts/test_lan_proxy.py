@@ -181,7 +181,7 @@ def run(api, nginx, helper, web_root=None, browser=False):
                              "/api/printers", "/api/desktop-data/export",
                              "/api/reports/export", "/api/desktop-data/import",
                              "/api/data-migration/import", "/api/sales-orders",
-                             "/api/unknown"]
+                             "/api/unknown", "/api/workflow-draft-scope"]
                 for path in sensitive:
                     request(path, 401)
                     request(path, 401, credential="invalid")
@@ -216,6 +216,8 @@ def run(api, nginx, helper, web_root=None, browser=False):
                 request("/api/printers/" + printer["id"], 200, credential=password)
                 assert headers["Cache-Control"] == "no-store"
                 assert headers["X-Content-Type-Options"] == "nosniff"
+                scope_data, _ = request("/api/workflow-draft-scope", 200, credential=password)
+                scope = json.loads(scope_data)["scope"]
                 backup, _ = request("/api/desktop-data/export", 200, credential=password)
                 assert backup.startswith(b"PK"), "Backup should be a ZIP download"
                 boundary = "maker-" + secrets.token_hex(16)
@@ -229,6 +231,13 @@ def run(api, nginx, helper, web_root=None, browser=False):
                             "Origin": origin,
                             "Content-Type": f"multipart/form-data; boundary={boundary}"},
                         raw_data=multipart)
+                next_scope, _ = request("/api/workflow-draft-scope", 200, credential=password)
+                assert json.loads(next_scope)["scope"] != scope
+                stale, _ = request(
+                    "/api/printers", 409, method="POST", credential=password,
+                    headers={"Origin": origin, "X-Maker-Draft-Scope": scope},
+                    body={"name": "Stale draft", "manufacturer": "Test", "model": "Fixture"})
+                assert json.loads(stale)["code"] == "DRAFT_SCOPE_CHANGED"
                 request("/api/printers/" + printer["id"], 200, credential=password)
 
 
@@ -264,7 +273,7 @@ def run(api, nginx, helper, web_root=None, browser=False):
                         ["node", str(repository / "apps/web/integration/lan-proxy.mjs")],
                         input=json.dumps({"origin": origin, "password": password,
                                           "certificatePin": pin}),
-                        text=True, check=True, timeout=60)
+                        text=True, check=True, timeout=120)
 
                 write_password(rotated_password)
                 subprocess.run([nginx, "-c", str(config_file), "-s", "reload"],

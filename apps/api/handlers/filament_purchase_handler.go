@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 )
 
 type FilamentPurchaseInput struct {
+	purchaseDetailsInput
 	FilamentID   uuid.UUID `json:"filament_id" binding:"required"`
 	Price        float64   `json:"price" binding:"required,gt=0"`
 	Amount       float64   `json:"amount" binding:"required,gt=0"`
@@ -87,16 +89,9 @@ func GetFilamentPurchases(db *gorm.DB) gin.HandlerFunc {
 		}
 		dtoList := make([]dto.FilamentPurchaseDTO, 0)
 		for _, p := range purchases {
-			dtoList = append(dtoList, dto.FilamentPurchaseDTO{
-				ID:           p.ID,
-				FilamentID:   p.FilamentID,
-				Price:        p.Price,
-				Amount:       p.Amount,
-				PurchaseDate: p.PurchaseDate,
-				CreatedAt:    p.CreatedAt,
-				UpdatedAt:    p.UpdatedAt,
-				Filament:     &dto.FilamentDTO{ID: p.Filament.ID, Brand: p.Filament.Brand, Type: p.Filament.Type, Color: p.Filament.Color},
-			})
+			item := purchaseDTO(p)
+			item.Filament = &dto.FilamentDTO{Archived: p.Filament.Archived, ID: p.Filament.ID, Brand: p.Filament.Brand, Type: p.Filament.Type, Color: p.Filament.Color}
+			dtoList = append(dtoList, item)
 		}
 		if params.Enabled {
 			c.JSON(200, PageResponse[dto.FilamentPurchaseDTO]{Items: dtoList, Total: total, Page: params.Page, PageSize: params.PageSize})
@@ -126,16 +121,7 @@ func GetFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(404, gin.H{"error": "Filament purchase not found"})
 			return
 		}
-		dtoObj := dto.FilamentPurchaseDTO{
-			ID:           p.ID,
-			FilamentID:   p.FilamentID,
-			Price:        p.Price,
-			Amount:       p.Amount,
-			PurchaseDate: p.PurchaseDate,
-			CreatedAt:    p.CreatedAt,
-			UpdatedAt:    p.UpdatedAt,
-		}
-		c.JSON(200, dtoObj)
+		c.JSON(200, purchaseDTO(p))
 	}
 }
 
@@ -150,7 +136,7 @@ func GetFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 func CreateFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input FilamentPurchaseInput
-		if err := c.ShouldBindJSON(&input); err != nil || math.IsInf(input.Price/input.Amount, 0) || math.IsNaN(input.Price/input.Amount) {
+		if err := c.ShouldBindJSON(&input); err != nil || math.IsInf(input.Price/input.Amount, 0) || math.IsNaN(input.Price/input.Amount) || !validPurchaseAmount(input.Amount) || !input.valid() {
 			c.JSON(400, gin.H{"error": "Invalid input"})
 			return
 		}
@@ -162,20 +148,25 @@ func CreateFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 			CreatedAt:    time.Now(),
 			UpdatedAt:    time.Now(),
 		}
-		if err := db.Create(&purchase).Error; err != nil {
+		input.apply(&purchase)
+		if err := printerTransaction(db, func(tx *gorm.DB) error {
+			var filament models.Filament
+			if err := tx.First(&filament, "id = ?", input.FilamentID).Error; err != nil {
+				return err
+			}
+			if err := tx.Create(&purchase).Error; err != nil {
+				return err
+			}
+			return syncPurchaseStock(tx, purchase, nil)
+		}); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(404, gin.H{"error": "Filament not found"})
+				return
+			}
 			c.JSON(500, gin.H{"error": "Failed to create filament purchase"})
 			return
 		}
-		dtoObj := dto.FilamentPurchaseDTO{
-			ID:           purchase.ID,
-			FilamentID:   purchase.FilamentID,
-			Price:        purchase.Price,
-			Amount:       purchase.Amount,
-			PurchaseDate: purchase.PurchaseDate,
-			CreatedAt:    purchase.CreatedAt,
-			UpdatedAt:    purchase.UpdatedAt,
-		}
-		c.JSON(201, dtoObj)
+		c.JSON(201, purchaseDTO(purchase))
 	}
 }
 
@@ -201,29 +192,36 @@ func UpdateFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var input FilamentPurchaseInput
-		if err := c.ShouldBindJSON(&input); err != nil || math.IsInf(input.Price/input.Amount, 0) || math.IsNaN(input.Price/input.Amount) {
+		if err := c.ShouldBindJSON(&input); err != nil || math.IsInf(input.Price/input.Amount, 0) || math.IsNaN(input.Price/input.Amount) || !validPurchaseAmount(input.Amount) || !input.valid() {
 			c.JSON(400, gin.H{"error": "Invalid input"})
 			return
 		}
-		purchase.FilamentID = input.FilamentID
-		purchase.Price = input.Price
-		purchase.Amount = input.Amount
-		purchase.PurchaseDate = input.PurchaseDate
-		purchase.UpdatedAt = time.Now()
-		if err := db.Save(&purchase).Error; err != nil {
-			c.JSON(500, gin.H{"error": "Failed to update filament purchase"})
+		err := printerTransaction(db, func(tx *gorm.DB) error {
+			if err := tx.First(&purchase, "id = ?", id).Error; err != nil {
+				return err
+			}
+			var filament models.Filament
+			if err := tx.First(&filament, "id = ?", input.FilamentID).Error; err != nil {
+				return err
+			}
+			previous := purchase
+			input.apply(&purchase)
+			purchase.FilamentID = input.FilamentID
+			purchase.Price = input.Price
+			purchase.Amount = input.Amount
+			purchase.PurchaseDate = input.PurchaseDate
+			purchase.UpdatedAt = time.Now()
+			if err := tx.Omit("Filament").Save(&purchase).Error; err != nil {
+				return err
+			}
+			return syncPurchaseStock(tx, purchase, &previous)
+		})
+		if err != nil {
+			inventoryError(c, err)
 			return
 		}
-		dtoObj := dto.FilamentPurchaseDTO{
-			ID:           purchase.ID,
-			FilamentID:   purchase.FilamentID,
-			Price:        purchase.Price,
-			Amount:       purchase.Amount,
-			PurchaseDate: purchase.PurchaseDate,
-			CreatedAt:    purchase.CreatedAt,
-			UpdatedAt:    purchase.UpdatedAt,
-		}
-		c.JSON(200, dtoObj)
+
+		c.JSON(200, purchaseDTO(purchase))
 	}
 }
 
@@ -242,10 +240,26 @@ func DeleteFilamentPurchase(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(400, gin.H{"error": "Invalid UUID"})
 			return
 		}
-		if err := db.Where("id = ?", id).Delete(&models.FilamentPurchase{}).Error; err != nil {
-			c.JSON(500, gin.H{"error": "Failed to delete filament purchase"})
+		err := printerTransaction(db, func(tx *gorm.DB) error {
+			var purchase models.FilamentPurchase
+			if err := tx.First(&purchase, "id = ?", id).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil
+				}
+				return err
+			}
+			previous := purchase
+			purchase.Amount = 0
+			if err := syncPurchaseStock(tx, purchase, &previous); err != nil {
+				return err
+			}
+			return tx.Delete(&purchase).Error
+		})
+		if err != nil {
+			inventoryError(c, err)
 			return
 		}
+
 		c.Status(204)
 	}
 }

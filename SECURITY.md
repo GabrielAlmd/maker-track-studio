@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the latest supported release. `v1.0.0` is published;
-`v1.0.1` is in preparation. Consult [release qualification](docs/PUBLIC_RELEASE.md)
+Security fixes target the latest supported release. The published stable release is `v1.0.1`. The `v1.1.0` candidate is under qualification. Consult [release qualification](docs/PUBLIC_RELEASE.md)
 for patch-release security gates.
 
 ## Reporting a vulnerability

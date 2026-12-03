@@ -3,8 +3,8 @@
 `develop` is the integration branch; `main` contains validated releases. Fork the
 repository, branch from current `develop` as `feature/name` or `fix/name`, and
 open a pull request to `develop`. Resolve review conversations and pass CI.
-Maintainers squash merge contributions; neither permanent branch accepts direct
-pushes. Delete temporary branches after integration when appropriate.
+Maintainers use **Squash and merge** for contributions. Both permanent branches
+require pull requests. Delete temporary branches after integration when appropriate.
 
 ```mermaid
 flowchart LR
@@ -21,23 +21,28 @@ flowchart LR
    update it against `main`, and verify all required checks. The release gate
    requires preflight, browser and visual tests, Windows installer and archive
    smoke tests, Linux archive smoke tests, and native self-hosted AMD64 and ARM64
-   image scans and smoke tests. Complete manual qualification in PUBLIC_RELEASE.
-3. A maintainer approves the version for publication and merges with a **merge
-   commit**, preserving ancestry. Fetch `main`, verify the merge commit and its
-   checks, and create an annotated `vMAJOR.MINOR.PATCH` tag on that commit;
-   prerelease suffixes are supported. Push the tag only after authorization.
+   image scans, smoke tests, upgrades and cold-volume rollbacks against the
+   previous published stable image. Record the evidence for the tested PR
+   checkout. Complete manual qualification in PUBLIC_RELEASE.
+3. After approval for publication, a maintainer selects **Squash and merge**.
+   Use a title that identifies the release and a description that summarizes its
+   changes, compatibility impact and validation. Fetch `main`, verify the
+   resulting squash commit and its checks, and create an annotated
+   `vMAJOR.MINOR.PATCH` tag on that commit;
+   push the tag only after authorization.
 4. Monitor Desktop CI and Release. It builds artifacts from the tagged commit,
-   scans and publishes the same self-hosted image archives, then publishes the
-   GitHub release. Verify checksums, Windows installer and archive, Linux archive,
+   scans and qualifies the self-hosted image archives, verifies evidence from
+   both native architectures for the tagged checkout, then publishes those
+   archives and the GitHub release. Verify checksums, Windows installer and archive, Linux archive,
    image manifest and immutable digest, and qualification evidence. See
-   [self-hosted qualification](../SELF_HOSTED.md) for physical LAN and upgrade
-   checks; automated smoke tests without a baseline do not prove upgrade/rollback.
+   [self-hosted qualification](../SELF_HOSTED.md) for physical LAN checks,
+   baseline resolution and the native upgrade and rollback evidence contract.
 
 ```mermaid
 flowchart LR
   D[develop] --> P[PR to main]
   P --> V[Release validation and approval]
-  V -->|merge commit| M[main]
+  V -->|squash| M[main]
   M --> T[Version tag]
   T --> B[Build and validate]
   B --> I[Publish scanned images]
@@ -46,13 +51,20 @@ flowchart LR
 
 If publication fails, inspect the failed run and existing release and registry
 assets before retrying. Rerun failed jobs only when their inputs and retained
-artifacts remain valid. If an image or release is partially published, record
+artifacts remain valid. Rerun all jobs when native release qualification evidence
+is required for a new run attempt. If an image or release is partially published, record
 its digest and communicate its status; do not move or reuse a published tag.
 Correct the cause through the normal PR process and publish a new version.
 Retain prior artifacts and backups for rollback; follow SELF_HOSTED for data
 rollback. Restrict tag creation and deletion to trusted maintainers: tag-based
 workflows execute the workflow definition in the tagged commit, so ancestry
 checks alone cannot prevent a malicious tagger from altering that workflow.
+
+## Desktop previews
+
+A maintainer may authorize a protected annotated `vMAJOR.MINOR.PATCH-rc.N`, `-beta.N` or `-alpha.N` tag on a validated commit already on `develop`. Stable tags require `main` ancestry. The tag core must match the configured Wails version. The gate resolves the tag to its commit, verifies the checkout and actual ancestry, and requires a protected ref in the official repository before signing. All applicable tagged quality, native desktop, browser and Self-Hosted validation must pass.
+
+The workflow verifies exact uploaded asset sizes and digests while the release is a draft. It publishes previews with the prerelease flag and latest disabled. Only stable tags publish container images and release image evidence. A failed draft upload requires maintainer inspection before retry. Protect tag creation, update and deletion for `v*`, restrict bypass to release maintainers and enable immutable releases before authorizing publication. Review these settings directly since an in-tag workflow cannot protect itself against a malicious tag creator.
 
 ## Urgent fixes
 
@@ -76,12 +88,12 @@ administrator should configure GitHub Actions as the source for each context:
   only; retain existing required preflight and LAN checks.
 - **main**: active, target default branch, restrict deletion and force pushes,
   require PRs, zero approvals, resolve conversations, disable linear history,
-  permit merge commits, require branch up to date. Require existing preflight,
+  allow squash only, require branch up to date. Require existing preflight,
   dependency, LAN and visual contexts plus `Release validation gate` and
   `Only develop can merge to main`. Verify exact displayed context names from
-  actual runs. Remove squash as an allowed method for this branch.
+  actual runs.
 - Restrict release tag creation, update and deletion to trusted maintainers.
-  Repository-wide merge methods must allow both squash and merge commits.
+  Enable squash merging at repository level for both protected branches.
 
 A skipped job can report success as a required check; the release gate itself
 runs unconditionally on main PRs and rejects any non-success dependency. A

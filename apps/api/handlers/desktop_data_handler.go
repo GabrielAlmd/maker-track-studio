@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/gin-gonic/gin"
@@ -24,7 +26,7 @@ const (
 	desktopDataFormatVersion = 1
 	// RecoveryBackupDirectoryKey is supplied only by the owning runtime.
 	RecoveryBackupDirectoryKey = "maker-track-recovery-backup-directory"
-	desktopDataSchemaVersion   = 4
+	desktopDataSchemaVersion   = 27
 	desktopDataMaxImportSize   = 64 << 20
 )
 
@@ -145,6 +147,67 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing printer cost data"})
 			return
 		}
+		if manifest.SchemaVersion >= 5 && (!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "estimated_weight_g") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "waste_weight_g") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "measurement_state")) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing material measurement data"})
+			return
+		}
+		if manifest.SchemaVersion >= 6 && (!sourceDB.Migrator().HasTable(&models.PrintRun{}) || !sourceDB.Migrator().HasTable(&models.PrintRunItem{}) || !sourceDB.Migrator().HasTable(&models.ProductionOperation{}) || !sourceDB.Migrator().HasColumn(&models.PrintJob{}, "workflow_version") || !sourceDB.Migrator().HasColumn(&models.PrintJob{}, "revision") || !sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "print_run_id")) {
+			c.JSON(400, gin.H{"error": "Backup is missing production data"})
+			return
+		}
+		if manifest.SchemaVersion >= 19 && !sourceDB.Migrator().HasColumn(&models.PrintRun{}, "estimated_time_minutes") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing production estimates"})
+			return
+		}
+		if manifest.SchemaVersion >= models.RunCostBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "cost") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "cost_weight")) {
+			c.JSON(400, gin.H{"error": "Backup is missing production cost evidence columns"})
+			return
+		}
+		if manifest.SchemaVersion >= models.ProductionContextBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "source_label") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "estimated_time_basis") || !sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "source_model") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "model_minutes_per_unit") || !sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "source_tool") ||
+			!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "model_estimate_sources")) {
+			c.JSON(400, gin.H{"error": "Backup is missing production estimate provenance columns"})
+			return
+		}
+		if manifest.SchemaVersion >= 23 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "product_url") ||
+			!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "purchase_url") ||
+			!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "supplier") ||
+			!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "supplier_reference")) {
+			c.JSON(400, gin.H{"error": "Backup is missing filament supplier fields"})
+			return
+		}
+		if manifest.SchemaVersion >= 21 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "warnings_disabled") || !sourceDB.Migrator().HasColumn(&models.Filament{}, "archived")) {
+			c.JSON(400, gin.H{"error": "Backup is missing material lifecycle settings"})
+			return
+		}
+		if manifest.SchemaVersion >= 20 && !sourceDB.Migrator().HasTable(&models.ModelMaterialRequirement{}) {
+			c.JSON(400, gin.H{"error": "Backup is missing model material requirements"})
+			return
+		}
+		if manifest.SchemaVersion >= 7 && !sourceDB.Migrator().HasTable(&inventory.Movement{}) {
+			c.JSON(400, gin.H{"error": "Backup is missing inventory history"})
+			return
+		}
+		if manifest.SchemaVersion >= 8 && !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "source_key") {
+			c.JSON(400, gin.H{"error": "Backup is missing inventory source references"})
+			return
+		}
+		if manifest.SchemaVersion >= 9 && (!sourceDB.Migrator().HasColumn(&inventory.Movement{}, "counted_quantity") || !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "expected_revision")) {
+			c.JSON(400, gin.H{"error": "Backup is missing inventory count history"})
+			return
+		}
+		if manifest.SchemaVersion >= 10 && !sourceDB.Migrator().HasColumn(&models.Filament{}, "stock_threshold_mg") {
+			c.JSON(400, gin.H{"error": "Backup is missing inventory thresholds"})
+			return
+		}
+		if manifest.SchemaVersion >= 11 && (!sourceDB.Migrator().HasColumn(&inventory.Movement{}, "units") || !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "reference")) {
+			c.JSON(400, gin.H{"error": "Backup is missing finished goods fields"})
+			return
+		}
 		backupData, err := installed.ValidateBackups(sourceDB, manifest.SchemaVersion)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -158,7 +221,15 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			}
 			return recoveryErr
 		}
-		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace); err != nil {
+		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace, manifest.SchemaVersion); err != nil {
+			if errors.Is(err, models.ErrInvalidModelMaterials) {
+				c.JSON(400, gin.H{"error": "Backup contains invalid model material requirements"})
+				return
+			}
+			if errors.Is(err, inventory.ErrInvalid) {
+				c.JSON(400, gin.H{"error": "Backup contains invalid inventory history"})
+				return
+			}
 			message := "Failed to import desktop data"
 			if recoveryErr != nil {
 				message = "Could not save recovery backup; restore cancelled"
@@ -196,7 +267,13 @@ func buildDesktopDataArchive(db *gorm.DB) ([]byte, string, error) {
 		return nil, "", err
 	}
 	defer snapshotSQLDB.Close()
-	if err := removeUnmanagedAppConfig(snapshotDB); err != nil {
+	if err := snapshotDB.Connection(func(conn *gorm.DB) error {
+		// The exported file must exclude unmanaged settings even in free pages.
+		if err := conn.Exec("PRAGMA secure_delete = ON").Error; err != nil {
+			return err
+		}
+		return removeUnmanagedAppConfig(conn)
+	}); err != nil {
 		return nil, "", err
 	}
 	if err := snapshotSQLDB.Close(); err != nil {
@@ -384,15 +461,21 @@ func writeImportedSnapshot(snapshotBytes []byte) (string, error) {
 	return tempFile.Name(), nil
 }
 
-func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error) error {
+func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error, schemaVersion int) error {
 	var (
 		appConfigs        []models.AppConfig
 		filaments         []models.Filament
 		modelsList        []models.Model
+		modelMaterials    []models.ModelMaterialRequirement
 		filamentPurchases []models.FilamentPurchase
+		purchaseReceipts  []models.PurchaseBatchReceipt
 		printJobs         []models.PrintJob
 		printJobFilaments []models.PrintJobFilament
 		printers          []models.Printer
+		runs              []models.PrintRun
+		items             []models.PrintRunItem
+		operations        []models.ProductionOperation
+		movements         []inventory.Movement
 	)
 
 	// Version 1 snapshots have no printers table. They are upgraded inside the
@@ -433,11 +516,44 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	if err := sourceDB.Order("created_at asc").Find(&filaments).Error; err != nil {
 		return err
 	}
+	for i := range filaments {
+		filament := &filaments[i]
+		if !optionalPurchaseURL(&filament.ProductURL) {
+			return errors.New("Backup contains an invalid filament product URL")
+		}
+		if filament.StockThresholdMG < 0 || filament.StockThresholdMG > inventory.MaxQuantity {
+			return fmt.Errorf("invalid inventory threshold")
+		}
+	}
 	if err := sourceDB.Order("created_at asc").Find(&modelsList).Error; err != nil {
 		return err
 	}
+	if sourceDB.Migrator().HasTable(&models.ModelMaterialRequirement{}) {
+		if err := readModelMaterialBackup(sourceDB, modelsList, filaments, &modelMaterials); err != nil {
+			return err
+		}
+	}
 	if err := sourceDB.Order("created_at asc").Find(&filamentPurchases).Error; err != nil {
 		return err
+	}
+	for i := range filamentPurchases {
+		purchase := &filamentPurchases[i]
+		details := purchaseDetailsInput{Supplier: &purchase.Supplier, SupplierRef: &purchase.SupplierReference, PurchaseURL: &purchase.PurchaseURL}
+		if !details.valid() {
+			return errors.New("Backup contains invalid purchase details")
+		}
+	}
+	// The receipt table was added without changing the underlying business data
+	// format. Backups made before receipts existed are still valid.
+	if sourceDB.Migrator().HasTable(&models.PurchaseBatchReceipt{}) {
+		if err := sourceDB.Find(&purchaseReceipts).Error; err != nil {
+			return err
+		}
+		for _, receipt := range purchaseReceipts {
+			if err := models.ValidatePurchaseBatchReceipt(receipt); err != nil {
+				return err
+			}
+		}
 	}
 	if err := sourceDB.Order("created_at asc").Find(&printJobs).Error; err != nil {
 		return err
@@ -463,7 +579,56 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	if err := sourceDB.Order("created_at asc").Find(&printJobFilaments).Error; err != nil {
 		return err
 	}
+	for i := range printJobFilaments {
+		row := &printJobFilaments[i]
+		if row.MeasurementState == "" {
+			row.MeasurementState = "legacy_unverified"
+		}
+		if row.MeasurementState != "legacy_unverified" && row.MeasurementState != "estimated" && row.MeasurementState != "verified" {
+			return errors.New("Backup has an invalid material measurement state")
+		}
+		if row.MeasurementState != "legacy_unverified" && (row.WeightUsed <= 0 || math.IsNaN(row.WeightUsed) || math.IsInf(row.WeightUsed, 0)) ||
+			row.EstimatedWeightG != nil && (*row.EstimatedWeightG <= 0 || math.IsNaN(*row.EstimatedWeightG) || math.IsInf(*row.EstimatedWeightG, 0)) ||
+			row.WasteWeightG != nil && (*row.WasteWeightG < 0 || *row.WasteWeightG > row.WeightUsed || math.IsNaN(*row.WasteWeightG) || math.IsInf(*row.WasteWeightG, 0)) {
+			return errors.New("Backup has invalid material grams")
+		}
+	}
 
+	if sourceDB.Migrator().HasTable(&models.PrintRun{}) {
+		if err := sourceDB.Find(&runs).Error; err != nil {
+			return err
+		}
+		if err := sourceDB.Find(&items).Error; err != nil {
+			return err
+		}
+		if err := sourceDB.Find(&operations).Error; err != nil {
+			return err
+		}
+		if err := validateProductionBackup(printJobs, runs, items, printJobFilaments, operations, printerIDs, schemaVersion); err != nil {
+			return err
+		}
+	}
+	if sourceDB.Migrator().HasTable(&inventory.Movement{}) {
+		columns := "sequence, operation_id, source_id, item_type, item_id, kind, quantity, reason, actor, created_at"
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "source_key") {
+			columns += ", source_key"
+		}
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "counted_quantity") {
+			columns += ", counted_quantity, expected_revision"
+		}
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "units") {
+			columns += ", units, reference"
+		}
+		if err := sourceDB.Select(columns).Order("sequence").Find(&movements).Error; err != nil {
+			return err
+		}
+		if err := inventory.ValidateOutputSources(movements, runs, items); err != nil {
+			return err
+		}
+		if err := inventory.ValidateHistory(movements, filaments, modelsList); err != nil {
+			return err
+		}
+	}
 	// All source rows have been read and validated; take the recovery snapshot
 	// immediately before the first destructive operation.
 	if err := beforeReplace(); err != nil {
@@ -489,8 +654,9 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		return err
 	}
 	for _, model := range []any{
-		&models.PrintJobFilament{},
-		&models.FilamentPurchase{},
+		&models.PrintJobFilament{}, &models.ModelMaterialRequirement{},
+		&inventory.Movement{}, &models.PrintRunItem{}, &models.PrintRun{}, &models.ProductionOperation{},
+		&models.FilamentPurchase{}, &models.PurchaseBatchReceipt{},
 		&models.PrintJob{},
 		&models.Printer{},
 		&models.Model{},
@@ -515,6 +681,18 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		tx.Rollback()
 		return err
 	}
+	if err := createBatch(tx, &modelMaterials); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &movements); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &purchaseReceipts); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := createBatch(tx, &filamentPurchases); err != nil {
 		tx.Rollback()
 		return err
@@ -525,11 +703,24 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		tx.Rollback()
 		return err
 	}
+	if err := createBatch(tx, &runs); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &items); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &operations); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := installed.RestoreBackups(tx, backupData); err != nil {
 		tx.Rollback()
 		return err
 	}
-	if err := createBatch(tx, &printJobFilaments); err != nil {
+	// Material estimate/waste nulls require the same SQLite-safe row batches.
+	if err := createBatch(tx.Session(&gorm.Session{CreateBatchSize: 1}), &printJobFilaments); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -551,6 +742,17 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		}
 	}
 
+	if err := models.NormalizeLegacyProduction(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	// Restored data may have identical IDs and revisions but different history.
+	// Rotate the local draft scope in the same transaction as replacement.
+	scope := models.NewDraftScope()
+	if err := tx.Create(&scope).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
 	return tx.Commit().Error
 }
 

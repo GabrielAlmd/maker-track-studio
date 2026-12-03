@@ -100,3 +100,69 @@ func TestPurchaseBatchValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestPurchaseBatchRetryKeepsStockAndIDsThroughRestore(t *testing.T) {
+	r, db := setupTestRouter(t)
+	filament := models.Filament{Brand: "Fixture", Type: "PLA", Color: "Gray"}
+	if err := db.Create(&filament).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := "/filament-purchases/batch"
+	line := map[string]any{"filament_id": filament.ID, "price": 20, "amount": 0.5}
+	payload := map[string]any{
+		"operation_id": uuid.New(), "purchase_date": "2026-04-01T00:00:00Z",
+		"items": []any{line},
+	}
+	first := performRequest(t, r, http.MethodPost, path, payload)
+	if first.Code != 201 {
+		t.Fatalf("initial batch: %d %s", first.Code, first.Body)
+	}
+	retry := performRequest(t, r, http.MethodPost, path, payload)
+	if retry.Code != 201 || retry.Body.String() != first.Body.String() {
+		t.Fatalf("retry changed the purchase response: %d %s", retry.Code, retry.Body)
+	}
+	assertStock(t, db, filament.ID, 500000)
+	line["price"] = 21
+	if conflict := performRequest(t, r, http.MethodPost, path, payload); conflict.Code != 409 {
+		t.Fatalf("operation ID with changed payload: %d %s", conflict.Code, conflict.Body)
+	}
+	line["price"] = 20
+	archive := performRequest(t, r, http.MethodGet, "/desktop-data/export", nil)
+	target, targetDB := setupTestRouter(t)
+	restored := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "fixture.zip", archive.Body.Bytes())
+	if restored.Code != 200 {
+		t.Fatalf("restore: %d %s", restored.Code, restored.Body)
+	}
+	postRestore := performRequest(t, target, http.MethodPost, path, payload)
+	if postRestore.Code != 201 || postRestore.Body.String() != first.Body.String() {
+		t.Fatalf("retry after restore changed the purchase response: %d %s", postRestore.Code, postRestore.Body)
+	}
+	assertStock(t, targetDB, filament.ID, 500000)
+}
+
+func TestPurchaseBatchRejectsArchivedFilamentAndRollsBack(t *testing.T) {
+	r, db := setupTestRouter(t)
+	filaments := []models.Filament{
+		{Brand: "Workshop", Type: "PLA", Color: "Blue"},
+		{Brand: "Workshop", Type: "PETG", Color: "Blue", Archived: true},
+	}
+	if err := db.Create(&filaments).Error; err != nil {
+		t.Fatal(err)
+	}
+	w := performRequest(t, r, http.MethodPost, "/filament-purchases/batch", map[string]any{
+		"purchase_date": "2026-11-30T00:00:00Z",
+		"items": []map[string]any{
+			{"filament_id": filaments[0].ID, "price": 20, "amount": 1},
+			{"filament_id": filaments[1].ID, "price": 30, "amount": 2},
+		},
+	})
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	var count int64
+	if err := db.Model(&models.FilamentPurchase{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("purchase count = %d, err = %v", count, err)
+	}
+	assertStock(t, db, filaments[0].ID, 0)
+	assertStock(t, db, filaments[1].ID, 0)
+}

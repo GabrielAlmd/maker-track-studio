@@ -1,5 +1,12 @@
 # Sales and Orders — allocations and profitability
 
+This page describes the legacy Sales Orders workflow. Proposal-backed orders
+use the [order production plan](BUSINESS_PROPOSALS.md#plan-production-and-allocate-accepted-units)
+to assign verified run items and track production progress. Existing orders
+retain their IDs, prices and frozen profitability. The [Business Operations
+architecture](architecture/BUSINESS_V1_1.md) describes how these workflows fit
+together in v1.1.0.
+
 ## Purpose
 
 Sales and Orders records what was sold, for how much, and how an order relates
@@ -11,8 +18,8 @@ live profitability, and freeze the relevant production costs at completion.
 The desktop app ships Sales & Orders as a built-in module. Its transactional
 Sales and allocation routes are registered by the module; its pages, allocation
 controls, and Business Dashboard metrics appear when the feature is enabled.
-Inventory planning, invoices, marketplace integrations, and multi-currency
-support remain outside this scope.
+Inventory owns the physical stock ledger. Business Operations records
+commercial demand and allocation links.
 
 For the module contract and instructions for adding another module, see
 [Desktop module architecture](MODULE_ARCHITECTURE.md).
@@ -174,14 +181,13 @@ Payment states:
 Payment changes remain independent of fulfilment changes. Partial payments are
 not represented.
 
-## Desktop workflow
+## Desktop and Self-Hosted workflow
 
-Sales & Orders is disabled by default. Enable it in **Settings > Features** to
-show the Sales navigation, Business Dashboard content, and Print Job allocation
-capacity. Disabling the feature hides those presentation surfaces without
-deleting Orders, Channels, allocations, or frozen snapshots. Its routes remain
-registered in a build that includes the module, so existing deep links and API
-calls continue to work.
+Business Operations is disabled by default. Enable it in **Settings > Features** to
+show Business navigation, Dashboard metrics, and Print Job allocation capacity.
+Disabling the feature hides these views while retaining Orders, Channels,
+allocations and frozen snapshots. The installed module continues to register
+its HTTP API routes.
 
 The new Order form supports multiple Items, additional costs, and production
 allocations. A Sales Channel is optional: **No sales channel** is a valid saved
@@ -212,6 +218,21 @@ Content`. If any allocation references it—including a cancelled or completed
 historical allocation—deletion returns `409 Conflict`. The reference check and
 deletion take SQLite's writer lock so a concurrent allocation cannot race with
 deletion. Allocations are neither cascaded nor silently nulled by the API.
+
+### Navigation and compatibility in v1.1.0
+
+**Business Operations** opens the Overview with recent orders and pending
+actions. Open **Orders** for existing records and the legacy order form. Use
+[Quick Sale](BUSINESS_QUICK_SALE.md) for direct sales or
+[Customers, Budgets](BUSINESS_BUDGETS.md) and [Proposals](BUSINESS_PROPOSALS.md)
+for formal orders. The order detail sections use the same persistent order ID.
+
+Browser and desktop bookmarks under `#/sales`, `#/sales/new` and
+`#/sales/:id` redirect to their matching `#/business/orders` views.
+Business Operations hides its views when disabled, including those bookmarks.
+Inventory is always available. Legacy Sales endpoints and the `sales_orders`
+preference remain compatible. See [SQLite recovery](SQLITE_RECOVERY.md) for
+the current backup schema and rollback instructions.
 
 ## Money representation
 
@@ -274,14 +295,15 @@ is introduced.
 
 ## Backup compatibility
 
-Desktop exports remain backup schema version 4. The archive contains a SQLite
-snapshot, so the persisted Sales columns and `module_versions` are included.
-Completed profitability restores exactly. No manifest-version bump is required.
+The original legacy Sales export used backup schema version 4. For current
+exports and supported imports, see [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure).
+The schema-4 archive included the persisted Sales columns and `module_versions`
+in its SQLite snapshot. The completed-profitability update kept schema 4.
 
-This build accepts schema versions 1 through 4. Versions 1–3 predate Sales and
+At schema 4, the implementation accepted schema versions 1 through 4. Versions 1–3 predate Sales and
 restore supported production data with empty Sales collections. Earlier
 version-4 backups may contain the four Sales tables without snapshot columns;
-they continue to import with null snapshots. Current version-4 backups preserve
+they continue to import with null snapshots. Version-4 backups written after the Sales snapshot addition preserve
 both order-level and allocation-level cost snapshots. Backups made before
 `module_versions` existed remain supported.
 
@@ -301,7 +323,23 @@ those builds rather than editing a newer archive's manifest.
 
 ## Out of scope
 
-This workflow does not add advanced inventory or raw-material reservation,
-printer scheduling, automatic platform-fee rules, customer CRM, invoices,
-VAT/tax accounting, multi-currency, returns/restocking, partial-payment
-accounting, or marketplace integrations.
+Use the [Business Operations workflow](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
+for invoices and partial payments, and the fulfilment workflow below for
+inspected returns. VAT/tax accounting, multi-currency and marketplace
+integrations remain outside the scope of v1.1.0.
+
+## Reserve and ship finished goods
+
+Open a confirmed proposal-backed order and choose **Production**. Assign accepted
+run output in the production plan and refresh **Order fulfilment**. Choose a
+reservation, shipment, release or inspected return, enter the units and a reason
+or shipment reference, then select **Record event**. Each entry in **History**
+identifies the action and quantity for that allocation.
+
+With 10 accepted pieces, reserving 3 leaves 10 on hand and 7 available. Shipping
+those 3 clears the hold and leaves 7 on hand and 7 available. You can ship part
+of a hold or release it. **Cancel unshipped remainder** releases all remaining
+holds and preserves shipments. A return must reference a shipment. Restocking
+makes inspected units available again. Rejecting the return records the
+inspection without adding stock. Disabling Business Operations preserves
+existing holds. Enable it again to release or ship them.

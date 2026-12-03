@@ -1,16 +1,16 @@
+import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PrintJobs from './PrintJobs';
 import { apiPage } from '../test/apiFixtures';
 import * as jobs from '../services/printJobService';
-import * as materials from '../services/printJobFilamentService';
 import { getModels } from '../services/modelService';
 import { getFilaments } from '../services/filamentService';
 import { getPrinters } from '../services/printerService';
 
 vi.mock('../services/printJobService', () => ({ getPrintJobs: vi.fn(), getPrintJobCost: vi.fn(), createPrintJob: vi.fn(), updatePrintJob: vi.fn(), deletePrintJob: vi.fn() }));
-vi.mock('../services/printJobFilamentService', () => ({ createPrintJobFilament: vi.fn(), deletePrintJobFilament: vi.fn() }));
+vi.mock('../services/printJobFilamentService', () => ({ createPrintJobFilament: vi.fn(), updatePrintJobFilament: vi.fn(), deletePrintJobFilament: vi.fn() }));
 vi.mock('../services/modelService', () => ({ getModels: vi.fn(), createModel: vi.fn() }));
 vi.mock('../services/filamentService', () => ({ getFilaments: vi.fn() }));
 vi.mock('../services/printerService', () => ({ getPrinters: vi.fn() }));
@@ -36,13 +36,11 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
     getModels.mockResolvedValue([model]);
     getFilaments.mockResolvedValue([filament]);
     getPrinters.mockResolvedValue([{ id: 'p1', name: 'Fixture printer', is_default: true }]);
-    materials.createPrintJobFilament.mockResolvedValue({ id: 'new-usage' });
-    materials.deletePrintJobFilament.mockResolvedValue(undefined);
   });
 
   it.each([0, 0.25, 0.5, 1.5])('submits %s total labor hours unchanged when automatic quantities change', async (hours) => {
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     await user.click(screen.getByRole('option', { name: 'Fixture model' }));
@@ -58,13 +56,13 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
     change('print_date', '2026-09-19');
     await user.click(screen.getByRole('button', { name: /create print job/i }));
     await waitFor(() => expect(jobs.createPrintJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ units_printed: 3, labor_hours: hours, print_time_minutes: 180 })));
-    expect(materials.createPrintJobFilament).toHaveBeenCalledExactlyOnceWith({ print_job_id: 'created', filament_id: 'f1', weight_used: 300 });
+    expect(jobs.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({ filaments: [expect.objectContaining({ filament_id: 'f1', weight_used: 300, measurement_state: 'estimated' })] }));
   });
 
   it.each([0, 0.25, 0.5, 1.5])('edits to %s labor hours and keeps manual totals when units change repeatedly', async (hours) => {
     jobs.getPrintJobs.mockResolvedValue(apiPage([savedJob]));
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /edit/i }));
     change('labor_hours', hours);
     change('print_time_minutes', 90);
@@ -77,13 +75,12 @@ describe('Print Jobs labor and quantity inputs (C11–C17)', () => {
     }
     await user.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => expect(jobs.updatePrintJob).toHaveBeenCalledExactlyOnceWith('j1', expect.objectContaining({ units_printed: 3, labor_hours: hours, print_time_minutes: 90 })));
-    expect(materials.deletePrintJobFilament).toHaveBeenCalledExactlyOnceWith('usage-1');
-    expect(materials.createPrintJobFilament).toHaveBeenCalledExactlyOnceWith({ print_job_id: 'j1', filament_id: 'f1', weight_used: 150 });
+    expect(jobs.updatePrintJob).toHaveBeenCalledWith('j1', expect.objectContaining({ filaments: [expect.objectContaining({ id: 'usage-1', filament_id: 'f1', weight_used: 150, measurement_state: 'verified' })] }));
   });
 
   it('accepts fifteen minutes as 0.25 labor hours in the native input', async () => {
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     change('labor_hours', 0.25);
     expect(input('labor_hours')).toHaveValue(0.25);

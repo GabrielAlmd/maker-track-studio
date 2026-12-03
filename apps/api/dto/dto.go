@@ -3,22 +3,28 @@ package dto
 import (
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/google/uuid"
 )
 
 type FilamentPurchaseDTO struct {
-	ID           uuid.UUID    `json:"id"`
-	FilamentID   uuid.UUID    `json:"filament_id"`
-	Price        float64      `json:"price"`
-	Amount       float64      `json:"amount"`
-	PurchaseDate time.Time    `json:"purchase_date"`
-	CreatedAt    time.Time    `json:"created_at"`
-	UpdatedAt    time.Time    `json:"updated_at"`
-	Filament     *FilamentDTO `json:"filament,omitempty"` // optional, for expanded view
+	Supplier          string       `json:"supplier,omitempty"`
+	SupplierReference string       `json:"supplier_reference,omitempty"`
+	PurchaseURL       string       `json:"purchase_url,omitempty"`
+	ID                uuid.UUID    `json:"id"`
+	FilamentID        uuid.UUID    `json:"filament_id"`
+	Price             float64      `json:"price"`
+	Amount            float64      `json:"amount"`
+	PurchaseDate      time.Time    `json:"purchase_date"`
+	CreatedAt         time.Time    `json:"created_at"`
+	UpdatedAt         time.Time    `json:"updated_at"`
+	Filament          *FilamentDTO `json:"filament,omitempty"` // optional, for expanded view
 }
 
 type FilamentDTO struct {
+	ProductURL     string                `json:"product_url,omitempty"`
+	Archived       bool                  `json:"archived"`
 	ID             uuid.UUID             `json:"id"`
 	Brand          string                `json:"brand"`
 	Type           string                `json:"type"`
@@ -34,12 +40,15 @@ type FilamentDTO struct {
 }
 
 type PrintJobFilamentDTO struct {
-	ID         uuid.UUID            `json:"id"`
-	PrintJobID uuid.UUID            `json:"print_job_id"`
-	FilamentID uuid.UUID            `json:"filament_id"`
-	WeightUsed float64              `json:"weight_used"`
-	Filament   FilamentReferenceDTO `json:"filament"`
-	PrintJob   *PrintJobDTO         `json:"print_job,omitempty"` // optional, for expanded view
+	ID               uuid.UUID            `json:"id"`
+	PrintJobID       uuid.UUID            `json:"print_job_id"`
+	FilamentID       uuid.UUID            `json:"filament_id"`
+	WeightUsed       float64              `json:"weight_used"`
+	EstimatedWeightG *float64             `json:"estimated_weight_g,omitempty"`
+	WasteWeightG     *float64             `json:"waste_weight_g,omitempty"`
+	MeasurementState string               `json:"measurement_state"`
+	Filament         FilamentReferenceDTO `json:"filament"`
+	PrintJob         *PrintJobDTO         `json:"print_job,omitempty"` // optional, for expanded view
 }
 
 // ModelReferenceDTO is the sole representation of a print job's model link.
@@ -58,41 +67,51 @@ type FilamentReferenceDTO struct {
 }
 
 type PrintJobCostStateDTO struct {
-	State  string   `json:"state"` // calculated, not_calculated
-	Reason string   `json:"reason,omitempty"`
-	Total  *float64 `json:"total,omitempty"`
+	Basis             string   `json:"basis,omitempty"`
+	CalculatorVersion int      `json:"calculator_version,omitempty"`
+	TotalCents        *int64   `json:"total_cents,omitempty"`
+	State             string   `json:"state"` // calculated, not_calculated
+	Reason            string   `json:"reason,omitempty"`
+	Total             *float64 `json:"total,omitempty"`
 }
 
 type PrintJobDTO struct {
-	PrinterID        *uuid.UUID                  `json:"printer_id,omitempty"`
-	PrinterCost      *models.PrinterCostSnapshot `json:"printer_cost,omitempty"`
-	ID               uuid.UUID                   `json:"id"`
-	ModelID          *uuid.UUID                  `json:"model_id,omitempty"`
-	PrintDate        time.Time                   `json:"print_date"`
-	UnitsPrinted     int                         `json:"units_printed"`
-	LaborHours       float32                     `json:"labor_hours"`
-	PrintTimeMinutes *int                        `json:"print_time_minutes,omitempty"`
-	EstimatedCost    *float64                    `json:"estimated_cost,omitempty"`
-	Model            ModelReferenceDTO           `json:"model"`
-	Cost             PrintJobCostStateDTO        `json:"cost"`
-	CreatedAt        time.Time                   `json:"created_at"`
-	UpdatedAt        time.Time                   `json:"updated_at"`
-	Filaments        []PrintJobFilamentDTO       `json:"filaments,omitempty"`
+	ActualPrinterID      *uuid.UUID                  `json:"actual_printer_id,omitempty"`
+	ActualPrinterName    string                      `json:"actual_printer_name,omitempty"`
+	WorkflowVersion      int                         `json:"workflow_version"`
+	Revision             int64                       `json:"revision"`
+	LegacyWriteSupported bool                        `json:"legacy_write_supported"`
+	PrinterID            *uuid.UUID                  `json:"printer_id,omitempty"`
+	PrinterCost          *models.PrinterCostSnapshot `json:"printer_cost,omitempty"`
+	ID                   uuid.UUID                   `json:"id"`
+	ModelID              *uuid.UUID                  `json:"model_id,omitempty"`
+	PrintDate            time.Time                   `json:"print_date"`
+	UnitsPrinted         int                         `json:"units_printed"`
+	LaborHours           float32                     `json:"labor_hours"`
+	PrintTimeMinutes     *int                        `json:"print_time_minutes,omitempty"`
+	EstimatedCost        *float64                    `json:"estimated_cost,omitempty"`
+	Model                ModelReferenceDTO           `json:"model"`
+	Cost                 PrintJobCostStateDTO        `json:"cost"`
+	CreatedAt            time.Time                   `json:"created_at"`
+	UpdatedAt            time.Time                   `json:"updated_at"`
+	Filaments            []PrintJobFilamentDTO       `json:"filaments,omitempty"`
 	// Model omitted to avoid circular reference
 }
 
 type ModelDTO struct {
-	ID             uuid.UUID     `json:"id"`
-	Name           string        `json:"name"`
-	ImageURL       string        `json:"image_url"`
-	MaterialWeight float64       `json:"material_weight"`
-	PrintTime      int           `json:"print_time"`
-	WasteMaterial  float64       `json:"waste_material"`
-	IsMulticolor   bool          `json:"is_multicolor"`
-	CreatedAt      time.Time     `json:"created_at"`
-	UpdatedAt      time.Time     `json:"updated_at"`
-	PrintJobs      []PrintJobDTO `json:"print_jobs,omitempty"`
-	PrintJobCount  int           `json:"print_job_count"`
+	MaterialRequirements []models.ModelMaterialRequirement `json:"material_requirements"`
+	MaterialSummary      models.ModelMaterialSummary       `json:"material_summary"`
+	ID                   uuid.UUID                         `json:"id"`
+	Name                 string                            `json:"name"`
+	ImageURL             string                            `json:"image_url"`
+	MaterialWeight       float64                           `json:"material_weight"`
+	PrintTime            int                               `json:"print_time"`
+	WasteMaterial        float64                           `json:"waste_material"`
+	IsMulticolor         bool                              `json:"is_multicolor"`
+	CreatedAt            time.Time                         `json:"created_at"`
+	UpdatedAt            time.Time                         `json:"updated_at"`
+	PrintJobs            []PrintJobDTO                     `json:"print_jobs,omitempty"`
+	PrintJobCount        int                               `json:"print_job_count"`
 }
 
 type AppConfigDTO struct {
@@ -104,41 +123,50 @@ type AppConfigDTO struct {
 }
 
 type PrintJobCostDTO struct {
-	PrintJobID      uuid.UUID `json:"print_job_id"`
-	State           string    `json:"state"`
-	Reason          string    `json:"reason,omitempty"`
-	FilamentCost    *float64  `json:"filament_cost,omitempty"`
-	ElectricityCost *float64  `json:"electricity_cost,omitempty"`
-	WearCost        *float64  `json:"wear_cost,omitempty"`
-	LaborCost       *float64  `json:"labor_cost,omitempty"`
-	TotalCost       *float64  `json:"total_cost,omitempty"`
+	ComponentsCents   *costing.Breakdown `json:"components_cents,omitempty"`
+	Basis             string             `json:"basis,omitempty"`
+	CalculatorVersion int                `json:"calculator_version,omitempty"`
+	TotalCents        *int64             `json:"total_cents,omitempty"`
+	PrintJobID        uuid.UUID          `json:"print_job_id"`
+	State             string             `json:"state"`
+	Reason            string             `json:"reason,omitempty"`
+	FilamentCost      *float64           `json:"filament_cost,omitempty"`
+	ElectricityCost   *float64           `json:"electricity_cost,omitempty"`
+	WearCost          *float64           `json:"wear_cost,omitempty"`
+	LaborCost         *float64           `json:"labor_cost,omitempty"`
+	TotalCost         *float64           `json:"total_cost,omitempty"`
 }
 
 type PrintJobStatsDTO struct {
-	TotalJobs            int     `json:"total_jobs"`
-	CalculatedJobs       int     `json:"calculated_jobs"`
-	TotalUnitsPrinted    int     `json:"total_units_printed"`
-	TotalLaborHours      float64 `json:"total_labor_hours"`
-	TotalFilamentWeightG float64 `json:"total_filament_weight_g"`
-	TotalFilamentCost    float64 `json:"total_filament_cost"`
-	TotalElectricityCost float64 `json:"total_electricity_cost"`
-	TotalWearCost        float64 `json:"total_wear_cost"`
-	TotalLaborCost       float64 `json:"total_labor_cost"`
-	TotalCost            float64 `json:"total_cost"`
+	ActualCostCents      *int64             `json:"actual_cost_cents,omitempty"`
+	LegacyEstimateCents  *int64             `json:"legacy_estimate_cents,omitempty"`
+	ComponentsCents      *costing.Breakdown `json:"components_cents,omitempty"`
+	TotalJobs            int                `json:"total_jobs"`
+	CalculatedJobs       int                `json:"calculated_jobs"`
+	TotalUnitsPrinted    int                `json:"total_units_printed"`
+	TotalLaborHours      float64            `json:"total_labor_hours"`
+	TotalFilamentWeightG float64            `json:"total_filament_weight_g"`
+	TotalFilamentCost    float64            `json:"total_filament_cost"`
+	TotalElectricityCost float64            `json:"total_electricity_cost"`
+	TotalWearCost        float64            `json:"total_wear_cost"`
+	TotalLaborCost       float64            `json:"total_labor_cost"`
+	TotalCost            float64            `json:"total_cost"`
 }
 
 type DashboardRecentPrintJobDTO struct {
-	ID            uuid.UUID            `json:"id"`
-	PrinterID     *uuid.UUID           `json:"printer_id,omitempty"`
-	PrinterName   string               `json:"printer_name"`
-	ModelID       *uuid.UUID           `json:"model_id,omitempty"`
-	ModelName     string               `json:"model_name"`
-	PrintDate     time.Time            `json:"print_date"`
-	UnitsPrinted  int                  `json:"units_printed"`
-	LaborHours    float32              `json:"labor_hours"`
-	EstimatedCost *float64             `json:"estimated_cost,omitempty"`
-	Model         ModelReferenceDTO    `json:"model"`
-	Cost          PrintJobCostStateDTO `json:"cost"`
+	ActualPrinterID   *uuid.UUID           `json:"actual_printer_id,omitempty"`
+	ActualPrinterName string               `json:"actual_printer_name,omitempty"`
+	ID                uuid.UUID            `json:"id"`
+	PrinterID         *uuid.UUID           `json:"printer_id,omitempty"`
+	PrinterName       string               `json:"printer_name"`
+	ModelID           *uuid.UUID           `json:"model_id,omitempty"`
+	ModelName         string               `json:"model_name"`
+	PrintDate         time.Time            `json:"print_date"`
+	UnitsPrinted      int                  `json:"units_printed"`
+	LaborHours        float32              `json:"labor_hours"`
+	EstimatedCost     *float64             `json:"estimated_cost,omitempty"`
+	Model             ModelReferenceDTO    `json:"model"`
+	Cost              PrintJobCostStateDTO `json:"cost"`
 }
 
 type DashboardSummaryDTO struct {

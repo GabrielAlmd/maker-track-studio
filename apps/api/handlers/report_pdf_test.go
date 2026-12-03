@@ -50,6 +50,8 @@ func TestPDFPresentationLocalizesMetricsValuesAndDates(t *testing.T) {
 		{"pt-PT", "1", "jobs", "1 trabalho de impressão"}, {"pt-PT", "13", "jobs", "13 trabalhos de impressão"},
 		{"en", "1", "jobs", "1 print job"}, {"en", "13", "jobs", "13 print jobs"},
 		{"pt-PT", "99.00999999999999", "EUR", "99,01 €"}, {"en", "99.00999999999999", "EUR", "€99.01"},
+		{"en", "90000000000000.01", "EUR", "€90000000000000.01"},
+		{"pt-PT", "-9000000000000001", "EUR_cents", "-90000000000000,01 €"},
 	} {
 		if got := pdfValue(item.val, item.unit, item.lang); got != item.want {
 			t.Errorf("pdfValue(%q,%q,%q) = %q, want %q", item.val, item.unit, item.lang, got, item.want)

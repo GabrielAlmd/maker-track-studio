@@ -18,7 +18,7 @@ read for setting up and changing the code.
 | --- | --- |
 | Understand the codebase and run it locally | [Development guide](DEVELOPMENT.md) |
 | Change or add an API resource | [API README](../apps/api/README.md), then [data migration](DATA_MIGRATION.md) or [SQLite recovery](SQLITE_RECOVERY.md) for persisted data |
-| Change a screen, form, or frontend service | [Web README](../apps/web/README.md) and [visual catalogue](screenshots/README.md) |
+| Change a screen, form, or frontend service | [Shared UI catalogue](architecture/SHARED_UI_CATALOGUE.md) and [web README](../apps/web/README.md) |
 | Add or change a built-in module | [Module architecture](MODULE_ARCHITECTURE.md) |
 | Change cost calculations or printer data | [Advanced cost settings](ADVANCED_COST_SETTINGS.md) and [printer profiles](PRINTER_PROFILES.md) |
 | Change backup, import, or persisted data | [Data migration](DATA_MIGRATION.md) and [SQLite recovery](SQLITE_RECOVERY.md) |
@@ -26,13 +26,28 @@ read for setting up and changing the code.
 | Work on Desktop packaging | [Desktop README](../apps/desktop/README.md) |
 | Work on Self-Hosted or its security boundary | [Self-Hosted guide](SELF_HOSTED.md) and [LAN security](LAN_SECURITY.md) |
 | Understand CI or release checks | [CI policy](CI.md), [dependency security](DEPENDENCY_SECURITY.md), and [release qualification](PUBLIC_RELEASE.md) |
+| Import plate layouts and slicer estimates | [Slicer imports](SLICER_IMPORT.md) |
+| Record reusable model material estimates | [Model material requirements](MODEL_MATERIALS.md) |
+| Record Print Job filament weights | [Print Job materials](PRINT_JOB_MATERIALS.md) |
 
 ## Architecture and implementation contracts
+
+- [v1.1.0 canonical architecture and costing contracts](architecture/CANONICAL_CONTRACTS_V1_1.md)
+  covers cross-module ownership, cost and printer provenance, reference costs,
+  overrides, drafts and recovery.
+- [v1.1.0 production architecture](architecture/PRODUCTION_V1_1.md) — INV-01
+  design and quantity examples. See the [implemented production lifecycle](PRODUCTION_LIFECYCLE.md).
+- [v1.1.0 Business Operations architecture](architecture/BUSINESS_V1_1.md) —
+  BUS-01 states, ownership, Inventory contracts, legacy API policy and upgrade
+  strategy. See the [implemented commercial workflows](BUSINESS_QUICK_SALE.md).
 
 - [Module architecture](MODULE_ARCHITECTURE.md) — composition, ownership,
   lifecycle, cross-module operations, and adding a built-in module.
 - [Settings architecture](SETTINGS_ARCHITECTURE.md) — settings sections,
   lazy loading, persistence, and compatibility.
+- [Customers and budgets](BUSINESS_BUDGETS.md) — internal estimates and the versioned Business API.
+- [Customer proposals](BUSINESS_PROPOSALS.md) — pricing, discounts, issued revisions and the customer document contract.
+- [Quick Sale](BUSINESS_QUICK_SALE.md) — direct sales, stock dispatch, and the versioned API.
 - [Sales & Orders](SALES_AND_ORDERS.md) — entities, APIs, lifecycle,
   profitability, migrations, and backup rules.
 - [Printer profiles](PRINTER_PROFILES.md) — printer identity, costs, snapshots,
@@ -59,7 +74,7 @@ read for setting up and changing the code.
 - [Dependency security](DEPENDENCY_SECURITY.md) — dependency and image scan
   policy and evidence.
 - [Release qualification](PUBLIC_RELEASE.md) and [roadmap](ROADMAP.md) —
-  `v1.0.1` publication gates and remaining project work.
+  [v1.1.0 release notes](RELEASE_NOTES_1.1.0.md) and [candidate evidence](RELEASE_READINESS_1.1.0.md).
 
 ## Product and contributor references
 
