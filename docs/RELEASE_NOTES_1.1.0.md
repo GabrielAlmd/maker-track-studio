@@ -14,6 +14,7 @@ Enable Business Operations in **Settings > Features** to prepare an internal bud
 
 ## Costs, history and workflow improvements
 
+- Quick Sale freezes the actual production cost of units dispatched from verified stock when captured evidence covers those units. Cost estimation is optional. If the evidence is incomplete, the agreed amount remains payable and actual cost and margin are unavailable. [Quick Sale stock dispatch](BUSINESS_QUICK_SALE.md#actual-cost-for-dispatch-from-stock)
 - Compare estimates using a selected printer or an accepted-unit-weighted mix. A 60:40 mix at €1.51 and €1.31 gives €1.43 per unit. Starting a run captures the physical printer’s rates. Actual costs use recorded production evidence, including measured waste. [Printer costs](PRINTER_PROFILES.md)
 - Budgets and Quick Sales share calculation rules. A margin is a fraction of selling price. A markup is a fraction of cost. An €8 cost gives €10.00 at 20% margin or €9.60 at 20% markup. Order discounts and mixed-run costs retain residual cents when allocated. Historical accepted prices stay frozen. [Cost contracts and worked examples](architecture/REGRESSION_GATES_V1_1.md)
 - Reports distinguish estimates from actual costs. Incomplete evidence can leave profitability unavailable. Retrying a committed production or fulfilment operation reuses its recorded result. Stale revisions require review before another save. [Reports and exports](REPORT_EXPORT.md)
@@ -45,6 +46,8 @@ Notas provisórias. A v1.0.1 é a versão estável publicada. A qualificação e
 A v1.1.0 permite planear várias placas, registar a impressora realmente utilizada, medir o consumo de filamento e distinguir peças aceites de peças rejeitadas. O inventário regista compras, contagens físicas, reservas e expedições. Ao atualizar, faça uma contagem inicial antes de utilizar o stock histórico.
 
 Ative o módulo opcional de Operações Comerciais para preparar orçamentos, emitir propostas em PDF, confirmar encomendas, afetar produção e registar pagamentos ou reembolsos. A recusa de uma proposta fica no histórico da revisão, com o motivo e a hora do registo. A Venda Rápida permite produzir por encomenda ou expedir de um lote disponível. As condições aceites ficam guardadas. Os custos estimados podem usar uma combinação de impressoras ponderada pela quantidade de peças aceites.
+
+Na Venda Rápida a partir de stock verificado, a expedição fixa o custo real de produção das unidades expedidas quando existem dados de custo completos para essas unidades. A estimativa de custo é opcional. Se faltarem dados, o valor acordado continua a ser o valor a pagar e o custo real e a margem real ficam indisponíveis. [Expedição de stock na Venda Rápida (em inglês)](BUSINESS_QUICK_SALE.md#actual-cost-for-dispatch-from-stock)
 
 Quando a v1.1.0 for publicada, exporte uma cópia ZIP e guarde o instalador anterior. Feche a aplicação e instale manualmente a nova versão. No servidor local, guarde também o identificador da imagem e uma cópia dos volumes com os serviços parados. Confira os registos após o arranque. Para recuar, preserve os dados atualizados e restaure a cópia anterior com a versão compatível num espaço separado.
 

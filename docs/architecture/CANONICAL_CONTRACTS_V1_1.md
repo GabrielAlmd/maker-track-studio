@@ -345,6 +345,12 @@ share and stable ordinal ranges referenced by shipment and restock receipt.
 Finance shows inspected stock returns separately from the original dispatch
 cost. These records use additive SQLite columns and backup schema 25.
 
+With this attribution in place, Quick Sale freezes the actual cost of the
+dispatched units when captured cost evidence covers them. Stock eligibility
+checks verified quantities and availability. Actual cost coverage comes from
+Production, independently of any optional manual estimate or price suggestion.
+See [Quick Sale stock dispatch](../BUSINESS_QUICK_SALE.md#actual-cost-for-dispatch-from-stock)
+for the current workflow.
 
 ## ARC-07 production context
 
