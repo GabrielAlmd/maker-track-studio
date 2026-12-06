@@ -41,7 +41,7 @@ export const exportDesktopData = async () => {
   }
 
   const response = await api.get('/desktop-data/export', {
-    responseType: 'blob',
+    responseType: 'blob', localizedError: true,
   });
 
   return {
@@ -55,6 +55,7 @@ export const importDesktopData = async (file) => {
   formData.append('file', file);
 
   const response = await api.post('/desktop-data/import', formData, {
+    localizedError: true,
     headers: {
       'Content-Type': 'multipart/form-data',
     },

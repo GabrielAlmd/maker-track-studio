@@ -192,7 +192,7 @@ func TestRestoreRecoverySnapshotAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A partial replacement must roll back even after DELETE has run.
-	if err := r.db.Exec(`CREATE TRIGGER reject_restore BEFORE INSERT ON models BEGIN SELECT RAISE(ABORT, 'test restore failure'); END`).Error; err != nil {
+	if err := r.db.Exec(`CREATE TEMP TRIGGER reject_restore BEFORE INSERT ON models BEGIN SELECT RAISE(ABORT, 'test restore failure'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
 	if response := importArchive(r, backup.Body.Bytes()); response.Code != 500 {
@@ -558,5 +558,94 @@ func TestArchiveDecompressionLimit(t *testing.T) {
 	}
 	if _, err := os.Stat(r.recoveryDir); !os.IsNotExist(err) {
 		t.Fatal("oversized archive rotated backups")
+	}
+}
+
+func TestOversizedOutgoingWorkspacePreservesRecovery(t *testing.T) {
+	r, _ := testWorkspace(t)
+	directory := t.TempDir()
+	if err := r.Backup(context.Background(), directory, 1); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(directory)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("initial backup: %v %v", files, err)
+	}
+	small, err := os.ReadFile(filepath.Join(directory, files[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := models.Model{Name: "outgoing record"}
+	if err := r.db.Create(&original).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Keep the padding allocated in VACUUM INTO's compacted snapshot.
+	if err := r.db.Exec("CREATE TABLE synthetic_padding AS SELECT zeroblob(72 << 20) AS padding").Error; err != nil {
+		t.Fatal(err)
+	}
+	export := httptest.NewRecorder()
+	r.Server.Handler.ServeHTTP(export, httptest.NewRequest("GET", "/desktop-data/export", nil))
+	if export.Code != 500 || export.Header().Get("X-Backup-Error") != "BACKUP_SIZE_LIMIT" {
+		t.Fatalf("expected export size error: %d", export.Code)
+	}
+	if err := r.Backup(context.Background(), directory, 1); err == nil {
+		t.Error("scheduled backup accepted oversized snapshot")
+	}
+	result := importArchive(r, small)
+	if result.Code != 500 || !strings.Contains(result.Body.String(), "BACKUP_SIZE_LIMIT") {
+		t.Fatalf("expected limit error: %d %s", result.Code, result.Body)
+	}
+	var saved models.Model
+	if err := r.db.First(&saved, "id = ?", original.ID).Error; err != nil || saved.Name != original.Name {
+		t.Fatalf("lost outgoing record: %v", err)
+	}
+	after, err := os.ReadDir(directory)
+	if err != nil || len(after) != 1 || after[0].Name() != files[0].Name() {
+		t.Fatal("previous backup pruned or temporary archive leaked")
+	}
+	recovery, err := os.ReadDir(r.recoveryDir)
+	if err != nil && !os.IsNotExist(err) || len(recovery) != 0 {
+		t.Fatal("invalid recovery point published")
+	}
+}
+
+func TestBackupValidationFailurePreservesRetainedArchive(t *testing.T) {
+	r, _ := testWorkspace(t)
+	if err := r.Backup(context.Background(), r.recoveryDir, 1); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(r.recoveryDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	point := filepath.Join(r.recoveryDir, entries[0].Name())
+	before, err := os.ReadFile(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep SQLite structurally sound while violating a restore invariant.
+	request := httptest.NewRequest("POST", "/printers", strings.NewReader(`{"name":"Synthetic","manufacturer":"Test","model":"Recovery"}`))
+	request.Header.Set("Content-Type", "application/json")
+	created := httptest.NewRecorder()
+	r.Server.Handler.ServeHTTP(created, request)
+	if created.Code != 201 {
+		t.Fatalf("printer: %d %s", created.Code, created.Body)
+	}
+	if err := r.db.Exec("UPDATE printers SET is_default = 0").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Backup(context.Background(), r.recoveryDir, 1); err == nil {
+		t.Fatal("published invalid printer configuration")
+	}
+	if response := importArchive(r, before); response.Code != 500 || !strings.Contains(response.Body.String(), "BACKUP_CREATION_FAILED") {
+		t.Fatalf("restore: %d %s", response.Code, response.Body)
+	}
+	entries, err = os.ReadDir(r.recoveryDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	after, err := os.ReadFile(point)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("recovery point changed")
 	}
 }

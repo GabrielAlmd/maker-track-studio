@@ -22,7 +22,7 @@ type brokenBackupReader struct{}
 func (brokenBackupReader) Read([]byte) (int, error) { return 0, errors.New("interrupted") }
 
 func TestSaveDesktopBackup(t *testing.T) {
-	for _, scenario := range []string{"save", "cancel", "dialog error", "server error", "interrupted", "invalid destination"} {
+	for _, scenario := range []string{"save", "cancel", "dialog error", "server error", "size limit", "interrupted", "invalid destination"} {
 		t.Run(scenario, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "backup.zip")
@@ -37,13 +37,18 @@ func TestSaveDesktopBackup(t *testing.T) {
 				}
 				status := http.StatusOK
 				var body io.Reader = strings.NewReader("complete ZIP payload")
+				headers := http.Header{"Content-Type": {"application/zip"}}
+				if scenario == "size limit" {
+					status = http.StatusInternalServerError
+					headers.Set("X-Backup-Error", "BACKUP_SIZE_LIMIT")
+				}
 				if scenario == "server error" {
 					status = http.StatusInternalServerError
 				}
 				if scenario == "interrupted" {
 					body = io.MultiReader(strings.NewReader("partial"), brokenBackupReader{})
 				}
-				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/zip"}}, Body: io.NopCloser(body)}, nil
+				return &http.Response{StatusCode: status, Header: headers, Body: io.NopCloser(body)}, nil
 			})}
 			dialog := func(_ context.Context, options runtime.SaveDialogOptions) (string, error) {
 				if !strings.HasSuffix(options.DefaultFilename, ".zip") {
@@ -61,6 +66,9 @@ func TestSaveDesktopBackup(t *testing.T) {
 				return path, nil
 			}
 			result, err := saveDesktopBackup(context.Background(), dialog, client)
+			if scenario == "size limit" && (err == nil || err.Error() != "BACKUP_SIZE_LIMIT") {
+				t.Fatalf("native size limit: %v", err)
+			}
 			wantError := scenario != "save" && scenario != "cancel"
 			if (err != nil) != wantError {
 				t.Fatalf("unexpected error: %v", err)

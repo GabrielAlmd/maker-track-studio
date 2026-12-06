@@ -102,7 +102,7 @@ func TestBusinessFulfilmentRoundTrip(t *testing.T) {
 	if len(available.Items) != 1 || available.Items[0].UnitsAvailable != 8 {
 		t.Fatal("restocked units unavailable for another order", available)
 	}
-	target, _ := setupDesktopTestRouter(t)
+	target, targetDB := setupDesktopTestRouter(t)
 	archive := performRequest(t, r, "GET", "/desktop-data/export", nil)
 	if got := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", archive.Body.Bytes()); got.Code != 200 {
 		t.Fatal(got.Body.String())
@@ -113,8 +113,8 @@ func TestBusinessFulfilmentRoundTrip(t *testing.T) {
 	if err := db.Model(&inventory.Movement{}).Where("operation_id = ?", holds[0]).Update("reference", uuid.NewString()).Error; err != nil {
 		t.Fatal(err)
 	}
-	corrupt := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	if got := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", corrupt.Body.Bytes()); got.Code != 400 {
+	corrupt := importFixtureArchive(t, db)
+	if got := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", corrupt); got.Code != 400 {
 		t.Fatal(got.Body.String())
 	}
 	businessRequest[inventory.Receipt](t, target, "POST", path, req, 200)
@@ -127,6 +127,7 @@ func TestBusinessFulfilmentRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(byKind, expected) {
 		t.Fatalf("unexpected fulfilment history after restore and retries: %+v", activity)
 	}
+	r, db = target, targetDB // Continue on the intact workspace after the rejected import.
 	// Restore the outstanding reservations and cancel the unshipped remainder.
 	if got := performMultipartFileRequest(t, r, "POST", "/desktop-data/import", "file", "sample.zip", before.Body.Bytes()); got.Code != 200 {
 		t.Fatal(got.Body.String())

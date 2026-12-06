@@ -19,6 +19,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/routes"
@@ -58,6 +59,8 @@ func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	}
 
 	r := gin.New()
+	dir := t.TempDir()
+	r.Use(func(c *gin.Context) { c.Set(handlers.RecoveryBackupDirectoryKey, dir); c.Next() })
 	routes.RegisterRoutes(r, db)
 	return r, db
 }

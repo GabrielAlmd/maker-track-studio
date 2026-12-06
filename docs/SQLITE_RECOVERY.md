@@ -85,7 +85,11 @@ to stderr if a run fails; monitor service logs and backup freshness.
 Backups reuse the desktop ZIP format (`manifest.json` and `app.db`) and the
 existing consistent `VACUUM INTO` export, never copy an open database file.
 A private temporary archive is written beside its destination, flushed, closed,
-and renamed before old archives are pruned. Linux also syncs the directory.
+then reopened with the portable import reader. The runtime checks the manifest,
+required tables and columns, SQLite integrity and foreign keys, validates core
+and installed module records, and runs the replacement transaction on a private
+copy. Only then does it rename the ZIP and prune older archives. The same
+verification runs for manual exports, pre-replacement and pre-upgrade backups. Linux also syncs the directory.
 Interruption or destination failure before publication leaves retained archives
 intact; abandoned temporary files may be removed with the service stopped.
 Retention errors after publication are reported as failures and may leave extra
@@ -116,7 +120,7 @@ credentials, HTTPS/origin checks and request limits as other server routes.
    incompatible versions, invalid SQLite integrity and invalid module data.
 3. After validation and before replacing data, the owning runtime writes a
    recovery ZIP in `<database>.recovery/` beside the live database (retaining five
-   snapshots). If that write fails, restore stops without changing the workspace.
+   snapshots). If snapshot creation, verification or publication fails, restore stops without changing the workspace.
    This also applies to desktop. These local recovery snapshots do not replace
    an independent backup destination.
 4. The entire replacement and legacy migration occur in one SQLite transaction,
@@ -128,9 +132,19 @@ credentials, HTTPS/origin checks and request limits as other server routes.
    ZIP through the same UI. No files need to be copied into an active database.
 
 A full or unavailable recovery volume intentionally blocks restore. Correct the
-storage problem first. Invalid uploads do not rotate recovery snapshots. ZIP
-imports retain the existing 64 MiB upload and per-entry decompression limits;
-plan and test restores before a workspace exceeds those limits.
+storage problem first. The ZIP file and each of its two expanded entries have a 64 MiB import limit.
+New ZIPs reserve 64 KiB below the 64 MiB LAN request limit for multipart
+headers and the filename. Historical ZIPs retain the existing reader limits.
+The expanded database size is measured on the compacted SQLite snapshot.
+Compression can produce a small ZIP from a database too large to restore.
+
+If the workspace exceeds these limits, export and replacement stop, and
+scheduled retention keeps the previous recovery point. Stop the owning process
+and make a private offline copy of the workspace directory before further
+maintenance. Keep the original data and use a separate installation for
+restoring an earlier portable ZIP. Plan disk space for the compacted snapshot,
+temporary ZIP, disposable verification database and SQLite journal. Verification
+adds a restore pass while the workspace gate is held.
 
 ## Compatibility and upgrade procedure
 

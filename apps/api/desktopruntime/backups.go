@@ -69,7 +69,7 @@ func (r *Runtime) Backup(ctx context.Context, directory string, retention int) e
 		return err
 	}
 	defer func() { <-r.gate }()
-	_, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), directory, retention)
+	_, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), appmodules.Default(), directory, retention)
 	return err
 }
 
@@ -100,11 +100,8 @@ func (r *Runtime) PrepareManualUpgrade(ctx context.Context, directory string, re
 	if err != nil {
 		return err
 	}
-	path, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), dir, 1)
+	path, err := handlers.SaveDesktopDataBackup(r.db.WithContext(ctx), appmodules.Default(), dir, 1)
 	if err != nil {
-		return err
-	}
-	if err = handlers.VerifyUpgradeBackup(ctx, path, appmodules.Default()); err != nil {
 		return err
 	}
 	if err = ctx.Err(); err != nil {

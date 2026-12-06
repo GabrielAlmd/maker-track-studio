@@ -3,9 +3,6 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
-	"gorm.io/driver/sqlite"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
+	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -23,42 +22,26 @@ var managedBackupName = regexp.MustCompile(`^maker-track-backup-[0-9]{8}T[0-9]{6
 // SaveDesktopDataBackup shares the desktop ZIP format and consistent SQLite
 // snapshot path. Publish only complete, synced files; prune only after success.
 // Callers must serialize access to the destination and the workspace.
-func SaveDesktopDataBackup(db *gorm.DB, directory string, retention int) (string, error) {
+func SaveDesktopDataBackup(db *gorm.DB, installed *modules.Registry, directory string, retention int) (string, error) {
 	if strings.TrimSpace(directory) == "" || retention < 1 {
 		return "", fmt.Errorf("backup directory and positive retention required")
 	}
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", err
 	}
-	data, _, err := buildDesktopDataArchive(db)
+	staged, err := stageDesktopDataBackup(db, installed, directory)
 	if err != nil {
 		return "", err
 	}
-	if err := db.Statement.Context.Err(); err != nil {
-		return "", err
-	}
-	file, err := os.CreateTemp(directory, ".maker-track-backup-*.tmp")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(file.Name())
-	defer file.Close()
-	if _, err := file.Write(data); err != nil {
-		return "", err
-	}
-	if err := file.Sync(); err != nil {
-		return "", err
-	}
-	if err := file.Close(); err != nil {
-		return "", err
-	}
-	if err := db.Statement.Context.Err(); err != nil {
-		return "", err
-	}
-	suffix := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file.Name()), ".maker-track-backup-"), ".tmp")
+	suffix := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(staged), ".maker-track-backup-"), ".tmp")
 	name := "maker-track-backup-" + time.Now().UTC().Format("20060102T150405.000000000Z") + "-" + suffix + ".zip"
+	return publishDesktopDataBackup(staged, directory, name, retention, os.Remove)
+}
+
+func publishDesktopDataBackup(staged, directory, name string, retention int, removeOld func(string) error) (string, error) {
+	defer os.Remove(staged)
 	path := filepath.Join(directory, name)
-	if err := os.Rename(file.Name(), path); err != nil {
+	if err := os.Rename(staged, path); err != nil {
 		return "", err
 	}
 	if err := syncBackupDirectory(directory); err != nil {
@@ -70,13 +53,13 @@ func SaveDesktopDataBackup(db *gorm.DB, directory string, retention int) (string
 	}
 	var names []string
 	for _, entry := range entries {
-		if entry.Type().IsRegular() && managedBackupName.MatchString(entry.Name()) {
+		if entry.Name() != name && entry.Type().IsRegular() && managedBackupName.MatchString(entry.Name()) {
 			names = append(names, entry.Name())
 		}
 	}
 	sort.Strings(names)
-	for len(names) > retention {
-		if err := os.Remove(filepath.Join(directory, names[0])); err != nil {
+	for len(names) >= retention {
+		if err := removeOld(filepath.Join(directory, names[0])); err != nil {
 			return "", err
 		}
 		names = names[1:]
@@ -101,19 +84,53 @@ func syncBackupDirectory(path string) error {
 	return directory.Sync()
 }
 
-// VerifyUpgradeBackup exercises restoration on a disposable copy of the ZIP's
-// SQLite snapshot. The live connection is intentionally absent from this API.
-func VerifyUpgradeBackup(ctx context.Context, path string, installed *modules.Registry) error {
+// Keep the candidate private until the supported reader and a disposable restore
+// have both accepted the exact staged bytes.
+func stageDesktopDataBackup(db *gorm.DB, installed *modules.Registry, directory string) (path string, err error) {
+	file, err := os.CreateTemp(directory, ".maker-track-backup-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			os.Remove(file.Name())
+		}
+	}()
+	err = writeDesktopDataArchive(db, file)
+	if err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	ctx := db.Statement.Context
+	if err = verifyRecoveryBackup(ctx, file.Name(), installed); err != nil {
+		return "", err
+	}
+	if err = ctx.Err(); err != nil {
+		return "", err
+	}
+	return file.Name(), nil
+}
+
+func verifyRecoveryBackup(ctx context.Context, path string, installed *modules.Registry) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, desktopDataMaxImportSize+1))
-	if err != nil || len(data) > desktopDataMaxImportSize {
-		return fmt.Errorf("backup exceeds restore limit")
+	info, err := f.Stat()
+	if err != nil {
+		return err
 	}
-	manifest, snapshot, err := readDesktopDataArchive(data)
+	if info.Size() > desktopDataMaxExportSize {
+		return errBackupSize
+	}
+	manifest, snapshot, err := readDesktopDataArchive(f, info.Size())
 	if err != nil {
 		return err
 	}
@@ -135,14 +152,7 @@ func VerifyUpgradeBackup(ctx context.Context, path string, installed *modules.Re
 	}
 	defer sql.Close()
 	db = db.WithContext(ctx)
-	var result string
-	if err = db.Raw("PRAGMA integrity_check").Scan(&result).Error; err != nil || result != "ok" {
-		return fmt.Errorf("backup integrity check failed")
-	}
-	if err = installed.CheckBackupTables(db); err != nil {
-		return err
-	}
-	modulesData, err := installed.ValidateBackups(db, manifest.SchemaVersion)
+	modulesData, err := validateRestoreSource(db, installed, manifest)
 	if err != nil {
 		return err
 	}

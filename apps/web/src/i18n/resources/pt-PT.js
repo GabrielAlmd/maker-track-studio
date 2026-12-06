@@ -315,6 +315,9 @@ export default {
     loadingFeatures: 'A carregar definições de funcionalidades', featuresLoadError: 'Não foi possível carregar as definições de funcionalidades', featuresSaved: 'Definições de funcionalidades guardadas', featuresSaveError: 'Não foi possível guardar as definições de funcionalidades',
   },
   backups: {
+    workspaceLimit: 'A área de trabalho excede o limite de tamanho das cópias portáteis. Feche a aplicação e faça uma cópia offline da área de trabalho antes de continuar.',
+    archiveLimit: 'Selecione um ZIP dentro do limite de envio (64 MiB), com até 64 MiB por ficheiro descomprimido.',
+    creationFailed: 'Não foi possível verificar a cópia de recuperação. Verifique o espaço livre e as permissões de escrita nas pastas de cópias de segurança e de ficheiros temporários antes de tentar novamente. Se a verificação continuar a falhar, feche a aplicação, guarde uma cópia offline desta área de trabalho e restaure um ZIP válido numa instalação separada.',
     savedTo: 'Cópia de segurança guardada em {{path}}', downloadStarted: 'Transferência da cópia de segurança iniciada', exportError: 'Não foi possível exportar a cópia de segurança', imported: 'Cópia de segurança importada com sucesso', importError: 'Não foi possível importar a cópia de segurança. Os dados existentes não foram alterados.',
     exportTitle: 'Exportar cópia de segurança local', exportHelp: 'Guarde uma cópia ZIP dos dados locais antes de mudar para outro PC.', exporting: 'A exportar…', export: 'Exportar dados',
     importTitle: 'Restaurar cópia de segurança', importHelp: 'Importe uma cópia ZIP para restaurar todos os dados locais da aplicação, incluindo na recuperação da primeira utilização.', file: 'Ficheiro da cópia de segurança', importing: 'A importar…', import: 'Importar cópia',

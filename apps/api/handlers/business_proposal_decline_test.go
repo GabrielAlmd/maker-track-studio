@@ -94,7 +94,7 @@ func TestBusinessProposalDeclinePreservesCommercialHistoryAndRestores(t *testing
 	if err := db.Migrator().DropTable(&budget.ProposalDecline{}); err != nil {
 		t.Fatal(err)
 	}
-	legacy := getBytes(router, "/desktop-data/export")
+	legacy := importFixtureArchive(t, db)
 	restore(legacy, 400)
 	restore(rewriteBackupSchemaVersion(t, legacy, 26), 200)
 	if detail := businessRequest[declineDetail](t, target, "GET", path, nil, 200); detail.Status != "issued" ||
@@ -176,7 +176,7 @@ func TestBusinessProposalDeclinePreservesCommercialHistoryAndRestores(t *testing
 		Update("reason", "Modified after recording").Error; err != nil {
 		t.Fatal(err)
 	}
-	restore(getBytes(router, "/desktop-data/export"), 400)
+	restore(importFixtureArchive(t, db), 400)
 	check(target)
 	var integrity string
 	if err := targetDB.Raw("PRAGMA integrity_check").Scan(&integrity).Error; err != nil || integrity != "ok" {

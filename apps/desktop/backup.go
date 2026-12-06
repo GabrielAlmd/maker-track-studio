@@ -97,6 +97,12 @@ func saveDesktopDownload(ctx context.Context, dialog func(context.Context, runti
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != mimeType {
+		if kind == "backup" {
+			switch code := response.Header.Get("X-Backup-Error"); code {
+			case "BACKUP_SIZE_LIMIT", "BACKUP_CREATION_FAILED":
+				return "", errors.New(code)
+			}
+		}
 		return "", errors.New("Could not create the " + kind)
 	}
 

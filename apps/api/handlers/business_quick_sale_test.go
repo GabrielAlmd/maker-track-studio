@@ -75,24 +75,24 @@ func TestQuickSaleMadeToOrderAndLegacyRoundTrip(t *testing.T) {
 	}
 
 	target, _ := setupDesktopTestRouter(t)
-	restore := func(status int) {
+	restore := func(archive []byte, status int) {
 		t.Helper()
-		archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-		if archive.Code != 200 {
-			t.Fatal(archive.Body.String())
-		}
-		res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", archive.Body.Bytes())
+		res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", archive)
 		if res.Code != status {
 			t.Fatalf("restore %d: %s", res.Code, res.Body.String())
 		}
 	}
+	archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
+	if archive.Code != 200 {
+		t.Fatal(archive.Body.String())
+	}
 	for range 2 {
-		restore(200)
+		restore(archive.Body.Bytes(), 200)
 	}
 	if err := db.Exec("UPDATE sales_orders SET quick_sale_cents = quick_sale_cents + 1 WHERE id = ?", sale.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	restore(400)
+	restore(importFixtureArchive(t, db), 400)
 	if restored := getSalesOrderDTO(t, target, legacy.order.ID); !reflect.DeepEqual(oldOrder, restored) {
 		t.Fatalf("legacy order changed on round trip: %+v", restored)
 	}
@@ -253,12 +253,9 @@ func TestQuickSaleUpgradeImportsSchemaSeventeen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	if archive.Code != 200 {
-		t.Fatal(archive.Body.String())
-	}
+	archive := importFixtureArchive(t, db)
 	target, _ := setupDesktopTestRouter(t)
-	oldArchive := rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 17)
+	oldArchive := rewriteBackupSchemaVersion(t, archive, 17)
 	if result := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", oldArchive); result.Code != 200 {
 		t.Fatal(result.Body.String())
 	}
@@ -374,22 +371,25 @@ func TestQuickSaleModelEstimateRechecksAndFreezesPricing(t *testing.T) {
 	}
 
 	target, _ := setupDesktopTestRouter(t)
-	restore := func(expected int) {
+	restore := func(archive []byte, expected int) {
 		t.Helper()
-		archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-		res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", archive.Body.Bytes())
-		if archive.Code != 200 || res.Code != expected {
-			t.Fatalf("restore: export %d, import %d: %s", archive.Code, res.Code, res.Body)
+		res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", archive)
+		if res.Code != expected {
+			t.Fatalf("restore: import %d: %s", res.Code, res.Body)
 		}
 	}
-	restore(200)
+	archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
+	if archive.Code != 200 {
+		t.Fatal(archive.Body.String())
+	}
+	restore(archive.Body.Bytes(), 200)
 	if restored := businessRequest[budget.OrderRevision](t, target, "GET", root, nil, 200); !reflect.DeepEqual(amended, restored) {
 		t.Fatal("backup restore changed the pricing snapshot", restored)
 	}
 	if err := db.Exec("UPDATE business_order_revisions SET quick_sale_pricing = json_set(quick_sale_pricing, '$.total_cost_cents', 1) WHERE id = ?", sale.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	restore(400)
+	restore(importFixtureArchive(t, db), 400)
 	if restored := businessRequest[budget.FinanceSummary](t, target, "GET", root+"/finance", nil, 200); !reflect.DeepEqual(finance, restored) {
 		t.Fatal("invalid backup changed confirmed finance")
 	}
@@ -411,12 +411,9 @@ func TestQuickSaleRestoresSchema21WithoutPricing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	if archive.Code != 200 {
-		t.Fatal(archive.Body.String())
-	}
+	archive := importFixtureArchive(t, db)
 	target, _ := setupDesktopTestRouter(t)
-	old := rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 21)
+	old := rewriteBackupSchemaVersion(t, archive, 21)
 	if restored := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "sample.zip", old); restored.Code != 200 {
 		t.Fatal(restored.Body.String())
 	}

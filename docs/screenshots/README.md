@@ -35,7 +35,7 @@ The catalogue covers:
 - Quick Sale stock dispatch with a manual cost and a stale applied price after a quantity change;
 - a confirmed proposal order with accepted terms, a customer PO and discounted revenue, plus the order-linked editor seeded from the accepted estimate and a Portuguese conflict that retains the draft;
 - standalone Production draft recovery at 390px, including Escape, reload, explicit restore and no production writes;
-- backup file selection;
+- backup file selection, recovery size-limit feedback and retry;
 - the Reports & Data Export page with period, category, and PDF format controls;
 - the spreadsheet migration wizard with automatic mapping and validated preview;
 - keyboard focus and pointer hover in the primary navigation.

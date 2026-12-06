@@ -272,12 +272,9 @@ func TestProductionOlderBackupRestoresUnknownEstimateAndRejectsFalseSchema19(t *
 	if err := db.Migrator().DropColumn(&models.PrintRun{}, "estimated_time_minutes"); err != nil {
 		t.Fatal(err)
 	}
-	backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-	if backup.Code != 200 {
-		t.Fatal(backup.Body.String())
-	}
+	backup := importFixtureArchive(t, db)
 	target, targetDB := setupDesktopTestRouter(t)
-	invalid := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "layout.zip", backup.Body.Bytes())
+	invalid := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "layout.zip", backup)
 	if invalid.Code != 400 {
 		t.Fatal("schema 19 accepted missing column")
 	}
@@ -286,7 +283,7 @@ func TestProductionOlderBackupRestoresUnknownEstimateAndRejectsFalseSchema19(t *
 	if count != 0 {
 		t.Fatal("failed restore wrote data")
 	}
-	older := rewriteBackupSchemaVersion(t, backup.Body.Bytes(), 18)
+	older := rewriteBackupSchemaVersion(t, backup, 18)
 	for i := 0; i < 2; i++ {
 		restored := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "older.zip", older)
 		if restored.Code != 200 {
