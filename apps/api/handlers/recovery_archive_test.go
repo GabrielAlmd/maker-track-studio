@@ -62,7 +62,7 @@ func TestBackupPublicationFailureLeavesPreviousArchive(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "collision"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := publishDesktopDataBackup(staged, dir, "collision", 1); err == nil {
+	if _, err := publishDesktopDataBackup(staged, dir, "collision", 1, os.Remove); err == nil {
 		t.Fatal("failed rename reported success")
 	}
 	if _, err := os.Stat(staged); !os.IsNotExist(err) {
@@ -86,5 +86,35 @@ func TestBackupMultipartHeadroom(t *testing.T) {
 		if err == nil || errors.Is(err, errBackupSize) != (size > desktopDataMaxExportSize) {
 			t.Fatalf("ZIP size %d: %v", size, err)
 		}
+	}
+}
+
+func TestRetentionCleanupErrorKeepsPublishedBackup(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "maker-track-backup-20260101T000000.000000000Z-1.zip")
+	staged := filepath.Join(dir, ".candidate.tmp")
+	newName := "maker-track-backup-20260102T000000.000000000Z-2.zip"
+	for path, content := range map[string]string{old: "previous", staged: "verified candidate"} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeOld := func(path string) error {
+		if path != old {
+			t.Fatalf("tried to remove %q", path)
+		}
+		return os.ErrPermission
+	}
+	if _, err := publishDesktopDataBackup(staged, dir, newName, 1, removeOld); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("retention failure: %v", err)
+	}
+	for path, content := range map[string]string{old: "previous", filepath.Join(dir, newName): "verified candidate"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != content {
+			t.Fatalf("retention lost %q", path)
+		}
+	}
+	if _, err := os.Stat(staged); !os.IsNotExist(err) {
+		t.Fatalf("staging file: %v", err)
 	}
 }

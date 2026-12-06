@@ -35,10 +35,10 @@ func SaveDesktopDataBackup(db *gorm.DB, installed *modules.Registry, directory s
 	}
 	suffix := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(staged), ".maker-track-backup-"), ".tmp")
 	name := "maker-track-backup-" + time.Now().UTC().Format("20060102T150405.000000000Z") + "-" + suffix + ".zip"
-	return publishDesktopDataBackup(staged, directory, name, retention)
+	return publishDesktopDataBackup(staged, directory, name, retention, os.Remove)
 }
 
-func publishDesktopDataBackup(staged, directory, name string, retention int) (string, error) {
+func publishDesktopDataBackup(staged, directory, name string, retention int, removeOld func(string) error) (string, error) {
 	defer os.Remove(staged)
 	path := filepath.Join(directory, name)
 	if err := os.Rename(staged, path); err != nil {
@@ -59,7 +59,7 @@ func publishDesktopDataBackup(staged, directory, name string, retention int) (st
 	}
 	sort.Strings(names)
 	for len(names) >= retention {
-		if err := os.Remove(filepath.Join(directory, names[0])); err != nil {
+		if err := removeOld(filepath.Join(directory, names[0])); err != nil {
 			return "", err
 		}
 		names = names[1:]
