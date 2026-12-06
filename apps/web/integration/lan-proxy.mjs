@@ -195,9 +195,60 @@ async function exerciseProductionEstimate(page) {
   expect(production.runs[0].materials[0]).toMatchObject({
     estimated_weight_g: 43, weight_used: 43, measurement_state: 'estimated',
   });
+  return production;
+}
+
+async function exerciseModelJobHistory(page, production) {
+  const modelName = 'Synthetic housing shell';
+  const unusedName = 'Synthetic unused history model';
+  const modelId = production.runs[0].items[0].model_id;
+  const waitForList = (path, key, value) => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === `/api/${path}` && url.searchParams.get(key) === value;
+  });
+  const checkJob = async pending => {
+    const response = await pending;
+    expect(response.status()).toBe(200);
+    const { items, total } = await response.json();
+    expect(items.map(job => job.id)).toEqual([production.id]);
+    expect(total).toBe(1);
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('article').getByRole('heading', { name: 'Production runs' })).toBeVisible();
+  };
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByText('Filters', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Model', exact: true }).fill(modelName);
+  const filtered = waitForList('print-jobs', 'model_id', modelId);
+  await page.getByRole('option', { name: modelName }).click();
+  await checkJob(filtered);
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  const searched = waitForList('print-jobs', 'search', modelName);
+  await page.getByRole('searchbox', { name: 'Search records' }).fill(modelName);
+  await checkJob(searched);
+
+  const created = await page.evaluate(async name => {
+    const response = await fetch('/api/models', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, print_time: 30, material_weight: 10 }),
+    });
+    return response.status;
+  }, unusedName);
+  expect(created).toBe(201);
+  await page.getByRole('link', { name: 'Models', exact: true }).click();
+  await page.getByText('Filters', { exact: true }).click();
+  const usage = page.getByRole('search').locator('select').filter({ has: page.locator('option[value="has"]') });
+  const modelRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: modelName, exact: true }) });
+  const unusedRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: unusedName, exact: true }) });
+  await usage.selectOption('has');
+  await expect(modelRow.getByRole('cell', { name: '1', exact: true })).toBeVisible();
+  await expect(unusedRow).toHaveCount(0);
+  await usage.selectOption('none');
+  await expect(unusedRow.getByRole('cell', { name: '0', exact: true })).toBeVisible();
+  await expect(modelRow).toHaveCount(0);
 }
 
 async function exerciseDraftRecovery(page) {
+  await page.getByRole('link', { name: 'Print Jobs', exact: true }).click();
   const readJobs = () => page.evaluate(async () => {
     const response = await fetch('/api/print-jobs');
     if (!response.ok) throw new Error(`Reading print jobs failed (${response.status})`);
@@ -763,7 +814,10 @@ try {
     ['Purchase supplier and reorder details', exercisePurchaseSuppliers],
     ['Responsive keyboard selection and purchase reuse', exercisePurchaseReuse],
     ['Model material requirements', exerciseModelMaterials],
-    ['Standalone production estimates', exerciseProductionEstimate],
+    ['Standalone production estimates and model history', async page => {
+      const production = await exerciseProductionEstimate(page);
+      await exerciseModelJobHistory(page, production);
+    }],
     ['Draft recovery after reload', exerciseDraftRecovery],
     ['Proposal confirmation and decline, multi-printer production, fulfilment, finance and Quick Sale', exerciseBusinessOperations],
   ]) {

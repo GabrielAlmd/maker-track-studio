@@ -72,6 +72,12 @@ legacy Sales allocation cannot use their null singular model. #23 owns the
 run-item allocation adapter and mixed-model financial attribution. Existing
 commercial snapshots and legacy cost behavior remain unchanged.
 
+In **Print Jobs**, select a model in **Filters** or search by its Catalogue
+name to find legacy jobs and Production v2 runs linked to that model. A mixed
+plate appears once in the results for each of its linked models. **Models**
+uses the same links for the **Print Jobs** count and usage filters, including
+planned and terminal runs. See the [Catalogue model usage contract](architecture/CANONICAL_CONTRACTS_V1_1.md#catalogue-model-usage-and-print-job-history).
+
 ## Migration, backups and rollback
 
 Backup ZIP format remains 1; schema is now 6. Additive columns and new
