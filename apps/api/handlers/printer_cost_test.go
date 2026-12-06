@@ -362,10 +362,10 @@ func TestInvalidPrinterSnapshotImportPreservesTarget(t *testing.T) {
 	if err := db.Save(&stored).Error; err != nil {
 		t.Fatal(err)
 	}
-	backup := performRequest(t, source, "GET", "/desktop-data/export", nil)
+	backup := importFixtureArchive(t, db)
 	target, targetDB := setupTestRouter(t)
 	original := addTestPrinter(t, target, "Keep this machine", "A1")
-	result := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", backup.Body.Bytes())
+	result := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", backup)
 	if result.Code != 500 {
 		t.Fatalf("invalid snapshot import: %d %s", result.Code, result.Body.String())
 	}

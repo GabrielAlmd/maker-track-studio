@@ -92,8 +92,8 @@ func TestBusinessOrderConfirmationAmendmentAndRestore(t *testing.T) {
 	if err := db.Model(&storage.SalesOrderItem{}).Where("id = ?", detail.Items[0].ID).Update("discount_cents", 0).Error; err != nil {
 		t.Fatal(err)
 	}
-	invalidArchive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	rejected := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", invalidArchive.Body.Bytes())
+	invalidArchive := importFixtureArchive(t, db)
+	rejected := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", invalidArchive)
 	if rejected.Code != 400 || !reflect.DeepEqual(getSalesOrderDTO(t, target, order.ID), detail) {
 		t.Fatal("restore accepted inconsistent discounted revenue or changed target")
 	}

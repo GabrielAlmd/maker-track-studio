@@ -157,8 +157,8 @@ func TestBusinessAttachmentsRoundTripRejectCorruptionAndRollback(t *testing.T) {
 	if err := db.Model(&storage.OrderAttachment{}).Where("id = ?", attachment.ID).Update("checksum", "wrong").Error; err != nil {
 		t.Fatal(err)
 	}
-	tampered := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	restore(tampered.Body.Bytes(), 400)
+	tampered := importFixtureArchive(t, db)
+	restore(tampered, 400)
 	assertDownload(target)
 
 	if err := targetDB.Exec(`CREATE TRIGGER fail_attachment_restore BEFORE INSERT ON business_order_attachments

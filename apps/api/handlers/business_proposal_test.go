@@ -228,7 +228,7 @@ func TestBusinessProposalBackupRoundTrip(t *testing.T) {
 	if err := db.Migrator().DropTable(&budget.Proposal{}); err != nil {
 		t.Fatal(err)
 	}
-	legacy := rewriteBackupSchemaVersion(t, export(), 12)
+	legacy := rewriteBackupSchemaVersion(t, importFixtureArchive(t, db), 12)
 	if err := db.AutoMigrate(&budget.Proposal{}); err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestBusinessProposalBackupRoundTrip(t *testing.T) {
 	if err := db.Model(&budget.Proposal{}).Where("id = ? AND revision = ?", created.ID, 2).Update("net_cents", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	restore(export(), 400)
+	restore(importFixtureArchive(t, db), 400)
 	doc := businessRequest[budget.ProposalDocument](t, target, "GET", path+"/document?revision=2", nil, 200)
 	if doc.NetCents != 2400 {
 		t.Fatal("invalid archive replaced the existing proposal")

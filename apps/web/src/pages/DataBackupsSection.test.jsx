@@ -30,13 +30,13 @@ describe('Backup restore UI (D01)', () => {
   });
 
   it('shows a failed restore and allows retry with the same file', async () => {
-    importDesktopData.mockRejectedValueOnce(new Error('Invalid archive')).mockResolvedValueOnce();
+    importDesktopData.mockRejectedValueOnce({ response: { data: { code: 'BACKUP_SIZE_LIMIT' } } }).mockResolvedValueOnce();
     const user = userEvent.setup();
     render(<DataBackupsSection />);
     const file = new File(['synthetic archive'], 'fixture.zip', { type: 'application/zip' });
     await user.upload(screen.getByLabelText('Desktop backup file'), file);
     await user.click(screen.getByRole('button', { name: 'Import Backup' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid archive');
+    expect(await screen.findByRole('alert')).toHaveTextContent('make an offline copy');
     await user.click(screen.getByRole('button', { name: 'Import Backup' }));
     await waitFor(() => expect(importDesktopData).toHaveBeenCalledTimes(2));
     expect(importDesktopData.mock.calls).toEqual([[file], [file]]);

@@ -226,11 +226,8 @@ func TestBusinessBudgetBackupRoundTripAndValidation(t *testing.T) {
 		Update("estimated_cost_cents", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	corrupt := performRequest(t, source, "GET", "/desktop-data/export", nil)
-	if corrupt.Code != 200 {
-		t.Fatal(corrupt.Body.String())
-	}
-	importBackup(corrupt.Body.Bytes(), 400)
+	corrupt := importFixtureArchive(t, db)
+	importBackup(corrupt, 400)
 	importBackup(rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 11), 400)
 	retained := businessRequest[budget.Record](t, target, "GET", path, nil, 200)
 	if retained.EstimatedCostCents != 750 {
@@ -244,11 +241,8 @@ func TestBusinessBudgetBackupRoundTripAndValidation(t *testing.T) {
 		}
 	}
 	legacyFixture := createSalesBackupFixture(t, legacy, legacyDB)
-	legacyArchive := performRequest(t, legacy, "GET", "/desktop-data/export", nil)
-	if legacyArchive.Code != 200 {
-		t.Fatal(legacyArchive.Body.String())
-	}
-	importBackup(rewriteBackupSchemaVersion(t, legacyArchive.Body.Bytes(), 11), 200)
+	legacyArchive := importFixtureArchive(t, legacyDB)
+	importBackup(rewriteBackupSchemaVersion(t, legacyArchive, 11), 200)
 	businessRequest[apiResponse](t, target, "GET", path, nil, 404)
 	order := performRequest(t, target, "GET", "/sales-orders/"+legacyFixture.order.ID.String(), nil)
 	if order.Code != 200 {

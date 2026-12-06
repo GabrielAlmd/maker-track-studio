@@ -175,13 +175,8 @@ func TestModelMaterialBackupRoundTripAndLegacyRestore(t *testing.T) {
 		},
 	}, 201)
 	path := "/models/" + model.ID.String()
-	restore := func(router *gin.Engine, version int, expected int) {
+	restore := func(archive []byte, version int, expected int) {
 		t.Helper()
-		export := performRequest(t, router, http.MethodGet, "/desktop-data/export", nil)
-		if export.Code != 200 {
-			t.Fatalf("backup export: %s", export.Body)
-		}
-		archive := export.Body.Bytes()
 		if version != 20 {
 			archive = rewriteBackupSchemaVersion(t, archive, version)
 		}
@@ -190,7 +185,11 @@ func TestModelMaterialBackupRoundTripAndLegacyRestore(t *testing.T) {
 			t.Fatalf("backup restore: got %d, want %d: %s", imported.Code, expected, imported.Body)
 		}
 	}
-	restore(source, 20, 200)
+	export := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
+	if export.Code != 200 {
+		t.Fatal(export.Body.String())
+	}
+	restore(export.Body.Bytes(), 20, 200)
 	if saved := requestModel(t, target, http.MethodGet, path, nil, 200); !reflect.DeepEqual(saved, model) {
 		t.Fatalf("round trip changed material rows: %+v", saved)
 	}
@@ -198,15 +197,15 @@ func TestModelMaterialBackupRoundTripAndLegacyRestore(t *testing.T) {
 		Update("preferred_filament_id", uuid.New()).Error; err != nil {
 		t.Fatal(err)
 	}
-	restore(source, 20, 400)
+	restore(importFixtureArchive(t, sourceDB), 20, 400)
 	if saved := requestModel(t, target, http.MethodGet, path, nil, 200); !reflect.DeepEqual(saved, model) {
 		t.Fatalf("rejected backup changed target: %+v", saved)
 	}
 	if err := sourceDB.Migrator().DropTable(&models.ModelMaterialRequirement{}); err != nil {
 		t.Fatal(err)
 	}
-	restore(source, 20, 400)
-	restore(source, 19, 200)
+	restore(importFixtureArchive(t, sourceDB), 20, 400)
+	restore(importFixtureArchive(t, sourceDB), 19, 200)
 	got := requestModel(t, target, http.MethodGet, "/models/"+legacy.ID.String(), nil, 200)
 	if !reflect.DeepEqual(got, legacy) || !got.IsMulticolor || got.MaterialSummary.ColorStatus != "unknown" {
 		t.Fatalf("restore inferred a legacy material split: %+v", got)

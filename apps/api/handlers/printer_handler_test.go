@@ -195,11 +195,8 @@ func TestPrinterBackupRoundTripAndLegacyImport(t *testing.T) {
 	if err := sourceDB.Migrator().DropTable(&models.Printer{}); err != nil {
 		t.Fatal(err)
 	}
-	legacyExport := performRequest(t, source, "GET", "/desktop-data/export", nil)
-	if legacyExport.Code != 200 {
-		t.Fatal(legacyExport.Body.String())
-	}
-	reader, err := zip.NewReader(bytes.NewReader(legacyExport.Body.Bytes()), int64(legacyExport.Body.Len()))
+	legacyExport := importFixtureArchive(t, sourceDB)
+	reader, err := zip.NewReader(bytes.NewReader(legacyExport), int64(len(legacyExport)))
 	if err != nil {
 		t.Fatal(err)
 	}

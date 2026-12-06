@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -230,12 +232,9 @@ func TestSchemaFourBackupWithoutSnapshotColumnsRemainsCompatible(t *testing.T) {
 		}
 	}
 
-	backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-	if backup.Code != http.StatusOK {
-		t.Fatalf("export legacy schema 4: %d %s", backup.Code, backup.Body.String())
-	}
+	backup := importFixtureArchive(t, sourceDB)
 	target, targetDB := setupDesktopTestRouter(t)
-	legacyBackup := rewriteBackupSchemaVersion(t, backup.Body.Bytes(), 4)
+	legacyBackup := rewriteBackupSchemaVersion(t, backup, 4)
 	result := performMultipartFileRequest(t, target, http.MethodPost,
 		"/desktop-data/import", "file", "schema-4-without-snapshots.zip", legacyBackup)
 	if result.Code != http.StatusOK {
@@ -260,7 +259,7 @@ func TestSchemaFourBackupWithoutSnapshotColumnsRemainsCompatible(t *testing.T) {
 }
 
 func TestPreviousSchemaBackupImportsWithEmptySalesData(t *testing.T) {
-	source, sourceDB := setupDesktopTestRouter(t)
+	_, sourceDB := setupDesktopTestRouter(t)
 	filament := models.Filament{Brand: "Legacy", Type: "PLA", Color: "Blue", AvgPrice: 18}
 	if err := sourceDB.Create(&filament).Error; err != nil {
 		t.Fatal(err)
@@ -276,11 +275,8 @@ func TestPreviousSchemaBackupImportsWithEmptySalesData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-	if backup.Code != http.StatusOK {
-		t.Fatalf("export: %d %s", backup.Code, backup.Body.String())
-	}
-	legacyBackup := rewriteBackupSchemaVersion(t, backup.Body.Bytes(), 3)
+	backup := importFixtureArchive(t, sourceDB)
+	legacyBackup := rewriteBackupSchemaVersion(t, backup, 3)
 
 	target, targetDB := setupDesktopTestRouter(t)
 	if err := targetDB.Create(&salesmodels.SalesChannel{Name: "Existing Sales data"}).Error; err != nil {
@@ -359,17 +355,14 @@ func TestSalesBackupRejectsInvalidRelationshipsWithoutReplacingTarget(t *testing
 			if err := test.invalidate(sourceDB, fixture); err != nil {
 				t.Fatal(err)
 			}
-			backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-			if backup.Code != http.StatusOK {
-				t.Fatalf("export: %d %s", backup.Code, backup.Body.String())
-			}
+			backup := importFixtureArchive(t, sourceDB)
 
 			target, targetDB := setupDesktopTestRouter(t)
 			kept := salesmodels.SalesChannel{Name: "Keep this Sales data"}
 			if err := targetDB.Create(&kept).Error; err != nil {
 				t.Fatal(err)
 			}
-			result := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "invalid-sales.zip", backup.Body.Bytes())
+			result := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "invalid-sales.zip", backup)
 			if result.Code != http.StatusBadRequest || !strings.Contains(result.Body.String(), test.expected) {
 				t.Fatalf("invalid relationship response: %d %s", result.Code, result.Body.String())
 			}
@@ -438,11 +431,8 @@ func TestPreLedgerRestorePreservesHistoricalSourcesAcrossRetries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backup := performRequest(t, source, "GET", "/desktop-data/export", nil)
-	if backup.Code != 200 {
-		t.Fatal(backup.Body.String())
-	}
-	legacy := rewriteBackupSchemaVersion(t, backup.Body.Bytes(), 4)
+	backup := importFixtureArchive(t, db)
+	legacy := rewriteBackupSchemaVersion(t, backup, 4)
 	target, restored := setupDesktopTestRouter(t)
 	var firstRun, firstItem uuid.UUID
 	for i := 0; i < 2; i++ {
@@ -474,4 +464,19 @@ func TestPreLedgerRestorePreservesHistoricalSourcesAcrossRetries(t *testing.T) {
 			t.Fatal(run)
 		}
 	}
+}
+
+// Build import fixtures with intentionally damaged rows or historical schemas.
+// The supported exporter only publishes current, verified workspaces.
+func importFixtureArchive(t *testing.T, db *gorm.DB) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "synthetic.db")
+	if err := db.Exec("VACUUM INTO ?", path).Error; err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildZipArchive(t, map[string][]byte{"app.db": data, "manifest.json": []byte(`{"format_version":1,"schema_version":27,"driver":"sqlite"}`)})
 }

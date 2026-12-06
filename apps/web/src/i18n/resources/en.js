@@ -315,6 +315,9 @@ export default {
     loadingFeatures: 'Loading feature settings', featuresLoadError: 'Could not load feature settings', featuresSaved: 'Feature settings saved', featuresSaveError: 'Could not save feature settings',
   },
   backups: {
+    workspaceLimit: 'The workspace exceeds the portable backup size limit. Stop the application and make an offline copy of the workspace before continuing.',
+    archiveLimit: 'Choose a ZIP within the upload limit (64 MiB) with each expanded file at most 64 MiB.',
+    creationFailed: 'Could not verify a recovery backup. Check free space and write access to the backup and temporary folders before retrying.',
     savedTo: 'Backup saved to {{path}}', downloadStarted: 'Backup download started', exportError: 'Could not export backup', imported: 'Desktop backup imported successfully', importError: 'Could not import backup. Your existing data has not been changed.',
     exportTitle: 'Export local backup', exportHelp: 'Save a ZIP backup of your local data before moving to another PC.', exporting: 'Exporting…', export: 'Export Data',
     importTitle: 'Restore desktop backup', importHelp: 'Import a backup ZIP to restore all local application data, including during first-use recovery.', file: 'Desktop backup file', importing: 'Importing…', import: 'Import Backup',

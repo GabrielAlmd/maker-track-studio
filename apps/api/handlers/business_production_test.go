@@ -278,8 +278,8 @@ func TestBusinessProductionAllocatesVerifiedOutputAndRestoresLinks(t *testing.T)
 	if err := db.Exec("UPDATE sales_order_allocations SET print_job_id = ? WHERE print_run_item_id = ?", reprint.ID, primary).Error; err != nil {
 		t.Fatal(err)
 	}
-	badArchive := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	rejectedRestore := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", badArchive.Body.Bytes())
+	badArchive := importFixtureArchive(t, db)
+	rejectedRestore := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", badArchive)
 	if rejectedRestore.Code != 400 || !reflect.DeepEqual(businessRequest[salesdto.OrderProduction](t, target, "GET", path, nil, 200), saved) {
 		t.Fatal("invalid production source was restored or changed the target")
 	}

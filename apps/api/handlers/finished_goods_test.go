@@ -134,8 +134,8 @@ func TestFinishedGoodsFromProductionToFulfilment(t *testing.T) {
 	if err := db.Model(&inventory.Movement{}).Where("source_id = ?", itemID).Update("quantity", 99).Error; err != nil {
 		t.Fatal(err)
 	}
-	invalid := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	if got := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", invalid.Body.Bytes()); got.Code != 400 {
+	invalid := importFixtureArchive(t, db)
+	if got := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", invalid); got.Code != 400 {
 		t.Fatal(got.Body.String())
 	}
 	db = restored

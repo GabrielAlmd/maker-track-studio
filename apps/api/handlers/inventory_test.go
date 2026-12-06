@@ -93,8 +93,8 @@ func TestInventoryHistoryAndRestore(t *testing.T) {
 	if err := db.Exec("UPDATE inventory_movements SET actor = ''").Error; err != nil {
 		t.Fatal(err)
 	}
-	corrupt := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	rejected := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", corrupt.Body.Bytes())
+	corrupt := importFixtureArchive(t, db)
+	rejected := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", corrupt)
 	if rejected.Code != 400 {
 		t.Fatal(rejected.Body.String())
 	}
@@ -105,8 +105,8 @@ func TestInventoryHistoryAndRestore(t *testing.T) {
 	if err := db.Migrator().DropTable(&inventory.Movement{}); err != nil {
 		t.Fatal(err)
 	}
-	old := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	legacy := rewriteBackupSchemaVersion(t, old.Body.Bytes(), 6)
+	old := importFixtureArchive(t, db)
+	legacy := rewriteBackupSchemaVersion(t, old, 6)
 	restore := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "legacy.zip", legacy)
 	if restore.Code != 200 {
 		t.Fatal(restore.Body.String())
@@ -244,8 +244,8 @@ func TestPhysicalCountAfterRecordedMovements(t *testing.T) {
 	if err := db.Model(&inventory.Movement{}).Where("kind = ?", "count").Update("counted_quantity", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	corrupt := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", corrupt.Body.Bytes())
+	corrupt := importFixtureArchive(t, db)
+	res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "invalid.zip", corrupt)
 	if res.Code != 400 {
 		t.Fatal(res.Body.String())
 	}
@@ -271,8 +271,8 @@ func TestSchemaEightUpgradeAndRestore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	legacy := rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 8)
+	archive := importFixtureArchive(t, db)
+	legacy := rewriteBackupSchemaVersion(t, archive, 8)
 	target, restored := setupTestRouter(t)
 	for i := 0; i < 2; i++ {
 		res := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "schema8.zip", legacy)
@@ -487,10 +487,7 @@ func TestSchema20FilamentLifecycleDefaults(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive := performRequest(t, source, "GET", "/desktop-data/export", nil)
-	if archive.Code != 200 {
-		t.Fatal(archive.Body.String())
-	}
+	archive := importFixtureArchive(t, db)
 	target, restored := setupTestRouter(t)
 	importFile := func(zip []byte, status int) {
 		t.Helper()
@@ -499,8 +496,8 @@ func TestSchema20FilamentLifecycleDefaults(t *testing.T) {
 			t.Fatal(res.Code, res.Body.String())
 		}
 	}
-	importFile(archive.Body.Bytes(), 400)
-	legacy := rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 20)
+	importFile(archive, 400)
+	legacy := rewriteBackupSchemaVersion(t, archive, 20)
 	for i := 0; i < 2; i++ {
 		importFile(legacy, 200)
 		var got models.Filament

@@ -146,12 +146,9 @@ func TestPurchaseSupplierBatchRollbackAndBackupVersions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	legacy := performRequest(t, router, "GET", "/desktop-data/export", nil)
-	if legacy.Code != 200 {
-		t.Fatal(legacy.Body.String())
-	}
-	restore(legacy.Body.Bytes(), 400)
-	restore(rewriteBackupSchemaVersion(t, legacy.Body.Bytes(), 22), 200)
+	legacy := importFixtureArchive(t, db)
+	restore(legacy, 400)
+	restore(rewriteBackupSchemaVersion(t, legacy, 22), 200)
 	if err := restored.First(&got, "id = ?", purchase.ID).Error; err != nil || got.Supplier != "" || got.PurchaseURL != "" || got.Price != 21.50 || got.Amount != 0.5 {
 		t.Fatal(err, got)
 	}

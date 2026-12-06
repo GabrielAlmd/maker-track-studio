@@ -229,11 +229,8 @@ func TestActualPrinterCostsAcrossOrderAndStockSale(t *testing.T) {
 	if err := db.Model(&storage.SalesOrderAllocation{}).Where("print_run_item_id = ?", two).Update("cost_ordinals", nil).Error; err != nil {
 		t.Fatal(err)
 	}
-	corrupt := performRequest(t, router, http.MethodGet, "/desktop-data/export", nil)
-	if corrupt.Code != 200 {
-		t.Fatal(corrupt.Body.String())
-	}
-	restore(corrupt.Body.Bytes(), 400)
+	corrupt := importFixtureArchive(t, db)
+	restore(corrupt, 400)
 	restored := getSalesOrderDTO(t, target, stock.ID)
 	if restored.Profitability.ProductionCostCents == nil || *restored.Profitability.ProductionCostCents != 86 {
 		t.Fatal(restored.Profitability)

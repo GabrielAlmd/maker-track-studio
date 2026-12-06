@@ -1003,10 +1003,15 @@ const scenarios = [
     },
   },
   {
-    slug: 'settings-backups', route: 'settings?section=backups', prepare: async (page) => {
+    slug: 'settings-backups', route: 'settings?section=backups',
+    setup: async (page) => {
+      await page.route('**/api/desktop-data/import', (route) => route.fulfill({ status: 500, json: { code: 'BACKUP_SIZE_LIMIT' } }));
+    },
+    prepare: async (page) => {
       await expect(page.getByText('Restore desktop backup')).toBeVisible();
       await page.getByLabel('Desktop backup file').setInputFiles({ name: 'makertrack-backup.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') });
-      await expect(page.getByRole('button', { name: 'Import Backup' })).toBeEnabled();
+      await page.getByRole('button', { name: 'Import Backup' }).click();
+      await expect(page.getByRole('alert')).toContainText('offline copy');
     },
   },
   {

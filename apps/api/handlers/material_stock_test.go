@@ -250,12 +250,9 @@ func TestSchemaSevenInventoryBackupAndAdditiveUpgrade(t *testing.T) {
 	if err := db.Migrator().DropColumn(&inventory.Movement{}, "source_key"); err != nil {
 		t.Fatal(err)
 	}
-	archive := performRequest(t, r, "GET", "/desktop-data/export", nil)
-	if archive.Code != 200 {
-		t.Fatal(archive.Body.String())
-	}
+	archive := importFixtureArchive(t, db)
 	target, targetDB := setupTestRouter(t)
-	old := rewriteBackupSchemaVersion(t, archive.Body.Bytes(), 7)
+	old := rewriteBackupSchemaVersion(t, archive, 7)
 	restored := performMultipartFileRequest(t, target, "POST", "/desktop-data/import", "file", "schema7.zip", old)
 	if restored.Code != 200 {
 		t.Fatal(restored.Body.String())
