@@ -50,7 +50,8 @@ func GetModels(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(400, gin.H{"error": "Invalid list parameters"})
 			return
 		}
-		query := db.WithContext(c.Request.Context()).Model(&models.Model{})
+		db := db.WithContext(c.Request.Context())
+		query := db.Model(&models.Model{})
 		if params.Enabled {
 			if search := strings.TrimSpace(c.Query("search")); search != "" {
 				query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(search)+"%")
@@ -63,11 +64,11 @@ func GetModels(db *gorm.DB) gin.HandlerFunc {
 				query = query.Where("is_multicolor = ?", multi == "true")
 			}
 			if jobs := c.Query("print_jobs"); jobs != "" {
-				sub := db.Model(&models.PrintJob{}).Select("1").Where("print_jobs.model_id = models.id")
+				linkedModels := modelJobLinks(db).Select("model_id")
 				if jobs == "has" {
-					query = query.Where("EXISTS (?)", sub)
+					query = query.Where("models.id IN (?)", linkedModels)
 				} else if jobs == "none" {
-					query = query.Where("NOT EXISTS (?)", sub)
+					query = query.Where("models.id NOT IN (?)", linkedModels)
 				} else {
 					c.JSON(400, gin.H{"error": "Invalid print_jobs filter"})
 					return
@@ -95,16 +96,21 @@ func GetModels(db *gorm.DB) gin.HandlerFunc {
 				c.JSON(500, gin.H{"error": "Failed to retrieve models"})
 				return
 			}
-			query = query.Order(params.Sort + " " + params.Direction).Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
+			query = query.Order(params.Sort + " " + params.Direction).Order("id").Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
 		}
-		if err := withModelMaterials(query).Preload("PrintJobs").Find(&modelsList).Error; err != nil {
+		if err := withModelMaterials(query).Find(&modelsList).Error; err != nil {
+			c.JSON(500, gin.H{"error": "Failed to retrieve models"})
+			return
+		}
+		history, err := modelJobHistory(db, modelsList)
+		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve models"})
 			return
 		}
 
 		dtoList := make([]dto.ModelDTO, 0, len(modelsList))
 		for _, m := range modelsList {
-			dtoList = append(dtoList, toModelDTO(m))
+			dtoList = append(dtoList, toModelDTO(m, history[m.ID]))
 		}
 
 		if params.Enabled {
@@ -123,7 +129,8 @@ func GetModel(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var model models.Model
-		err = withModelMaterials(db.WithContext(c.Request.Context())).Preload("PrintJobs").First(&model, "id = ?", id).Error
+		db := db.WithContext(c.Request.Context())
+		err = withModelMaterials(db).First(&model, "id = ?", id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(404, gin.H{"error": "Model not found"})
 			return
@@ -132,7 +139,12 @@ func GetModel(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(500, gin.H{"error": "Failed to retrieve model"})
 			return
 		}
-		c.JSON(200, toModelDTO(model))
+		history, err := modelJobHistory(db, []models.Model{model})
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Failed to retrieve model"})
+			return
+		}
+		c.JSON(200, toModelDTO(model, history[id]))
 	}
 }
 
@@ -212,9 +224,9 @@ func saveModel(c *gin.Context, db *gorm.DB, id *uuid.UUID) {
 	case err != nil:
 		c.JSON(500, gin.H{"error": "Failed to save model"})
 	case id == nil:
-		c.JSON(201, toModelDTO(model))
+		c.JSON(201, toModelDTO(model, nil))
 	default:
-		c.JSON(200, toModelDTO(model))
+		c.JSON(200, toModelDTO(model, nil))
 	}
 }
 
@@ -306,14 +318,7 @@ func withModelMaterials(db *gorm.DB) *gorm.DB {
 	return db.Preload("MaterialRequirements", func(q *gorm.DB) *gorm.DB { return q.Order("position") })
 }
 
-func toModelDTO(model models.Model) dto.ModelDTO {
-	var jobs []dto.PrintJobDTO
-	for _, job := range model.PrintJobs {
-		jobs = append(jobs, dto.PrintJobDTO{
-			ID: job.ID, ModelID: &model.ID, PrintDate: job.PrintDate, UnitsPrinted: job.UnitsPrinted,
-			LaborHours: job.LaborHours, CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt,
-		})
-	}
+func toModelDTO(model models.Model, jobs []dto.PrintJobDTO) dto.ModelDTO {
 	rows := model.MaterialRequirements
 	if rows == nil {
 		rows = []models.ModelMaterialRequirement{}

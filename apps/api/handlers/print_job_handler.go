@@ -160,13 +160,15 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(400, gin.H{"error": "Invalid list parameters"})
 			return
 		}
+		db := db.WithContext(c.Request.Context())
 		query := db.Model(&models.PrintJob{})
 		if params.Enabled {
 			if search := strings.TrimSpace(c.Query("search")); search != "" {
 				value := "%" + strings.ToLower(search) + "%"
-				matchingModel := db.Model(&models.Model{}).Select("1").Where("models.id = print_jobs.model_id AND LOWER(models.name) LIKE ?", value)
+				matchingModels := db.Model(&models.Model{}).Select("id").Where("LOWER(name) LIKE ?", value)
+				modelJobs := modelJobLinks(db).Select("job_id").Where("model_id IN (?)", matchingModels)
 				matchingFilament := db.Table("print_job_filaments").Select("1").Joins("JOIN filaments ON filaments.id = print_job_filaments.filament_id").Where("print_job_filaments.print_job_id = print_jobs.id AND (LOWER(filaments.brand) LIKE ? OR LOWER(filaments.type) LIKE ? OR LOWER(filaments.color) LIKE ?)", value, value, value)
-				query = query.Where("EXISTS (?) OR EXISTS (?)", matchingModel, matchingFilament)
+				query = query.Where("print_jobs.id IN (?) OR EXISTS (?)", modelJobs, matchingFilament)
 			}
 			for key, op := range map[string]string{"date_from": ">=", "date_to": "<"} {
 				if raw := c.Query(key); raw != "" {
@@ -181,18 +183,20 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 					query = query.Where("print_date "+op+" ?", value)
 				}
 			}
-			for key, column := range map[string]string{"model_id": "model_id", "printer_id": "printer_id", "filament_id": ""} {
+			for _, key := range []string{"model_id", "printer_id", "filament_id"} {
 				if raw := c.Query(key); raw != "" {
 					id, err := uuid.Parse(raw)
 					if err != nil {
 						c.JSON(400, gin.H{"error": "Invalid reference filter"})
 						return
 					}
-					if key == "printer_id" {
+					switch key {
+					case "printer_id":
 						query = query.Where(productioncost.PhysicalPrinterSQL+" = ?", id)
-					} else if column != "" {
-						query = query.Where(column+" = ?", id)
-					} else {
+					case "model_id":
+						modelJobs := modelJobLinks(db).Select("job_id").Where("model_id = ?", id)
+						query = query.Where("print_jobs.id IN (?)", modelJobs)
+					case "filament_id":
 						query = query.Where("EXISTS (SELECT 1 FROM print_job_filaments WHERE print_job_filaments.print_job_id = print_jobs.id AND print_job_filaments.filament_id = ?)", id)
 					}
 				}
@@ -205,7 +209,7 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 				c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})
 				return
 			}
-			query = query.Order(params.Sort + " " + params.Direction).Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
+			query = query.Order(params.Sort + " " + params.Direction).Order("id").Offset((params.Page - 1) * params.PageSize).Limit(params.PageSize)
 		}
 		if err := query.Scopes(productioncost.WithRuns).Preload("Filaments.Filament").Preload("Model").Find(&printJobs).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve print jobs"})

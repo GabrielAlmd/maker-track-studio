@@ -42,6 +42,33 @@ original result. Stale revisions or a changed payload under the same operation
 ID conflict without side effects. Physical source uniqueness also prevents
 duplicate posting under a fresh operation ID.
 
+### Catalogue model usage and Print Job history
+
+The Print Jobs model filter and Catalogue history use the same read
+relationship. A job links to a model through its legacy job-level UUID or
+through a run item's model UUID. Each pair of model and job UUIDs counts once,
+even when the model occurs repeatedly, spans several runs or appears in both
+sources on migrated history. A mixed plate contributes one job to each linked
+model. All run statuses are eligible for job history. Stock and actual costs
+continue to follow the Production and Inventory contracts.
+
+Print Jobs text search matches current Catalogue names for these UUIDs. The
+run-item name snapshot stays with historical Production records. Deleted
+Catalogue entries and null UUIDs do not supply name matches. Exact UUID filters
+still match stored references, including supported legacy orphan references.
+Catalogue `GET /models` and `GET /models/:id` return distinct job summaries and
+`print_job_count`. The `print_jobs=has` and `print_jobs=none` filters classify
+the same relationship. Production v2 job summaries omit a singular `model_id`.
+
+The read query combines both sources with `UNION ALL`. Membership uses set
+subqueries so repeated links cannot inflate list totals or pagination.
+Catalogue loads distinct pairs for the selected models in one batched query.
+SQLite uses existing job and run primary keys and can use the run-item
+`print_run_id` index for joins. The model UUID columns have no dedicated
+index, so relationship selection scans the source rows once per set query.
+Name substring search also scans Catalogue names. The query requires no schema
+change or backfill and applies to restored workspaces after normal startup.
+
 ## Baseline and gaps
 
 Code paths below are relative to `apps/api` unless under `apps/web/src`.
