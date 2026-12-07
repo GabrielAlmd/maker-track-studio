@@ -676,7 +676,7 @@ func writeReportTrends(ctx context.Context, db *sql.DB, output io.Writer, reques
 		{"sales", "SELECT strftime('%Y-%m',o.order_date), 'completed_order_revenue', SUM((SELECT COALESCE(SUM(i.quantity*i.unit_price_cents-i.discount_cents),0) FROM sales_order_items i WHERE i.sales_order_id=o.id)) FROM sales_orders o WHERE o.order_date >= ? AND o.order_date < ? AND o.fulfilment_status='completed' GROUP BY 1 ORDER BY 1", "EUR_cents", "recorded"},
 		{"sales", "SELECT strftime('%Y-%m',order_date), 'completed_order_cost', SUM(total_cost_cents) FROM sales_orders WHERE order_date >= ? AND order_date < ? AND fulfilment_status='completed' GROUP BY 1 ORDER BY 1", "EUR_cents", "snapshot"},
 		{"sales", "SELECT strftime('%Y-%m',order_date), 'completed_order_profit', SUM(net_profit_cents) FROM sales_orders WHERE order_date >= ? AND order_date < ? AND fulfilment_status='completed' GROUP BY 1 ORDER BY 1", "EUR_cents", "snapshot"},
-		{"printers", "SELECT strftime('%Y-%m',print_date), 'job_count:'||COALESCE(printer_id,''), COUNT(*) FROM print_jobs WHERE print_date >= ? AND print_date < ? GROUP BY 1,2 ORDER BY 1,2", "jobs", "recorded"},
+		{"printers", "SELECT strftime('%Y-%m',print_date), 'job_count:'||COALESCE(" + productioncost.PhysicalPrinterSQL + ",''), COUNT(*) FROM print_jobs WHERE print_date >= ? AND print_date < ? GROUP BY 1,2 ORDER BY 1,2", "jobs", "recorded"},
 	}
 	for _, item := range queries {
 		if !request.categories[item.category] {
