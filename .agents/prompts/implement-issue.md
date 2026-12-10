@@ -186,6 +186,8 @@ separately and verify required CI on the final PR head before merge readiness.
 
 ## Commits and pull requests
 
+Branch from current develop in the official repository for internal contributions or in a fork for external contributions. Target the official develop branch and use Squash and merge only after maintainer authorization.
+
 Before pushing, validate commit subjects and the PR title and description against the commit and PR conventions in section 8 of `.agents/prompts/plan-release.md`. Use `.github/PULL_REQUEST_TEMPLATE.md` and distinguish executed checks from pending CI.
 
 ## 8. Final report

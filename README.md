@@ -123,10 +123,12 @@ scope and first-issue guidance. Report vulnerabilities privately as described in
 [SECURITY.md](SECURITY.md). The project follows the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
+Submit short-lived contribution PRs to `develop`. Maintainers squash contributions
+and use merge commits between the permanent branches. See the
+[branching and release guide](docs/development/branching-and-releases.md).
+
 ## License
 
 Maker Track Studio is available under the [MIT License](LICENSE). The included
 Inter, Sora and JetBrains Mono fonts use SIL OFL 1.1; their notices are in
 [`THIRD_PARTY_FONTS_OFL-1.1.txt`](THIRD_PARTY_FONTS_OFL-1.1.txt).
-
-See the [branching and release guide](docs/development/branching-and-releases.md) for PR targets and release procedures.
