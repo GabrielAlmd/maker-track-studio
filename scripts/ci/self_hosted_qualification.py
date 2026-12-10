@@ -217,12 +217,12 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
-def verify(directory, reference, context, archives=None):
+def verify(directory, reference, context, archives=None, *, artifact_prefix="self-hosted-qualification"):
     baseline_ref(reference, version())
     evidence = {}
     for arch in ARCHES:
         try:
-            job = directory / f"self-hosted-qualification-{arch}"
+            job = directory / f"{artifact_prefix}-{arch}"
             result = read_json(job / "qualification.json")
             require(isinstance(result, dict), "expected a qualification result object")
             require(all(result.get(key) == value for key, value in context.items()),
