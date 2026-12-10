@@ -49,7 +49,8 @@ the exact candidate and outstanding evidence before release owner approval.
   second trusted LAN device through the authenticated proxy.
 
 The `develop` issue PR checks support review. Release promotion requires the
-full integration and distribution evidence above. Follow the
+full integration and distribution evidence above. Record the qualified PR tree and both reviewed tips, then verify the parents
+and tree of the landed release merge commit. Follow the
 [branching and release procedure](development/branching-and-releases.md).
 
 ## Source distribution

@@ -14,7 +14,7 @@ release, read the approved scope and relevant issue PR records. Read
 [canonical contracts](../../docs/architecture/CANONICAL_CONTRACTS_V1_1.md)
 and any relevant module contracts. Verify the current target and record its
 commit and the reviewed head. Use `develop` for issue PRs and `main` for a
-release promotion. Review the entire PR diff from the merge base to the head
+release promotion. For permanent-branch PRs, check the intended merge parents, tested tree and ancestry against the [branch guide](../../docs/development/branching-and-releases.md). For return synchronization, verify the reviewed tree preserves newer develop changes. Review the entire PR diff from the merge base to the head
 (for example, `git diff origin/develop...HEAD` after verifying the remote
 ref). Record the merge base when it differs from the target tip. Check for
 relevant changes on the target since that point. Include staged, unstaged and
