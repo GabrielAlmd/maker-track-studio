@@ -53,6 +53,11 @@ full integration and distribution evidence above. Record the qualified PR tree a
 and tree of the landed release merge commit. Follow the
 [branching and release procedure](development/branching-and-releases.md).
 
+Review the exact version's English and Portuguese (Portugal) release notes
+before approving promotion. The [stable release body procedure](development/branching-and-releases.md#stable-release-body)
+binds the notes to the protected release tag and the native OCI evidence and
+checks the actual GitHub draft before publication.
+
 ## Source distribution
 
 The source archive contains the application, tests, build and deployment

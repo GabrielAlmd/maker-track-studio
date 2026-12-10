@@ -37,14 +37,52 @@ unavailable. The [Quick Sale guide](BUSINESS_QUICK_SALE.md#actual-cost-for-dispa
 documents both outcomes. The
 [runtime regression cases](architecture/REGRESSION_GATES_V1_1.md)
 exercise attribution and frozen dispatch costs using their own fixtures.
-Include the documentation correction in the next integrated candidate and
-record that candidate's release qualification below.
+The documentation correction merged in
+[PR #120](https://github.com/GabrielAlmd/maker-track-studio/pull/120).
+Requalify the combined workflows on the final candidate.
 
-## Candidate evidence pending
+## Candidate evidence and Phase 4 handoff
 
-The latest published release is v1.0.1. The three changes below are integrated
-into `develop` at baseline `7f1974b`. Record the final candidate after the
-documentation lands.
+The latest published stable is v1.0.1. The following evidence predates the
+REL-04 change. Refresh the promotion revision and evidence after integration.
+
+- [PR #113](https://github.com/GabrielAlmd/maker-track-studio/pull/113)
+  integrated the reconciliation. PR #112 at develop head
+  `65b9fd56c0d1e81614d2aa5c8b7d5c388767d5b2` was mergeable with main
+  `51a805d8c3970feab4c2c354cbb7a02fb0af0a0e` as its merge base.
+- [PR #130](https://github.com/GabrielAlmd/maker-track-studio/pull/130)
+  is integrated at that develop head. Replace PR #112's pending-integration
+  statement and the earlier `b2e3f21` revision and checkout claims in Phase 4.
+  At `65b9fd5`, the [source check](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/48598954211)
+  passed. The [first release CI attempt](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/48598958960/attempts/1)
+  failed the gate after the ARM64 baseline pull failed. The
+  [second attempt](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/48598958960/attempts/2)
+  passed the two-platform native verifier and release gate on checkout
+  `585d0290939660c3220073563426f32d69407b52`, tree
+  `18e93117e2ce51d8f052c24d512f85ff360f0726`. Retain both attempts as
+  historical evidence. Correct the PR's backup schema claim from 26 to 27
+  and record ZIP format 1. See [SQLite recovery](SQLITE_RECOVERY.md).
+- [Issue #124](https://github.com/GabrielAlmd/maker-track-studio/issues/124)
+  records administrative verification of protected branches and tags, the
+  official publisher, immutable releases, merge-commit promotion and reviewed
+  return synchronization. Use the approved procedure for both directions.
+
+| Phase 3 finding | Disposition for the Phase 4 update |
+| --- | --- |
+| ARC3-01 · Restorable recovery backups | Fix integrated via [#126](https://github.com/GabrielAlmd/maker-track-studio/pull/126). Carry forward its regression evidence and verify recovery on the final qualified candidate. |
+| ARC3-02 and ARC3-03 · Required source and release checks, tag authority and immutability | Remediation recorded in [#124](https://github.com/GabrielAlmd/maker-track-studio/issues/124). Record the final candidate's checks and confirm effective controls before any authorized tag. |
+| ARC3-04 · Model history | Fix integrated via [#127](https://github.com/GabrielAlmd/maker-track-studio/pull/127). Carry forward run-item-aware history coverage and the legacy eligibility follow-up in [#129](https://github.com/GabrielAlmd/maker-track-studio/pull/129). |
+| ARC3-05 · Printer reporting | Fix integrated via [#128](https://github.com/GabrielAlmd/maker-track-studio/pull/128). Carry forward the physical printer attribution regression. |
+| ARC3-06 · Physical acceptance | Pending [#125](https://github.com/GabrielAlmd/maker-track-studio/issues/125). Record exact package and image identities, physical Windows and Linux results and second-device trusted LAN evidence. |
+| ARC3-07 · Release body and handoff | [#131](https://github.com/GabrielAlmd/maker-track-studio/issues/131) covers the stable draft and these handoff corrections. Record its integration and offline evidence in PR #112 during Phase 4. Actual tag-run draft verification requires publication authorization. |
+
+Use the final fetched tips, PR test-merge SHA and tree, and fresh checks in
+PR #112. Record exact package and image evidence, physical acceptance, final
+independent ARC-02 disposition, and release-owner decision. The first
+authorized preview must still demonstrate that it is a prerelease and that the
+latest stable is preserved.
+
+### Earlier integrated work
 
 - [Desktop Updater PR #108](https://github.com/GabrielAlmd/maker-track-studio/pull/108)
   merged at `4f4031a`.
@@ -62,7 +100,7 @@ the exact integrated candidate.
 
 | Gate | Evidence required before approval |
 | --- | --- |
-| Child acceptance | Reconcile the native children of Epic #71 with their integrated PRs and verified acceptance items. Record any remaining item, including #82's CI gate evidence and #83's artifact qualification. A closed issue or a project status alone is insufficient. |
+| Child acceptance | Reconcile the native children of Epic #71 with their integrated PRs and verified acceptance items. Carry forward #82's recorded CI gate evidence and verify the combined gate. Record outstanding items including #83's artifact qualification. A closed issue or a project status alone is insufficient. |
 | Consistency | Apply the [ARC-02 review](../.agents/prompts/review-consistency.md) to the complete candidate against `main`. Record an independent review, disposition of findings, and the deterministic checks on the final revision. |
 | Desktop and Self-Hosted artifacts | Record the Windows installer and archive, Linux archive, and native AMD64 and ARM64 container smoke results, artifact identities and scans from the release run. Follow the [distribution procedure](development/branching-and-releases.md). |
 | Data and physical LAN | Exercise upgrade and rollback from the published v1.0.1 packages and pinned image digest with disposable data and a verified pre-upgrade backup. Check a second trusted LAN device against the candidate image. Follow the [Self-Hosted qualification](SELF_HOSTED.md) and [public release procedure](PUBLIC_RELEASE.md). |
