@@ -84,6 +84,9 @@ func TestModelJobHistory(t *testing.T) {
 		{"model_id=" + bracket.String() + "&direction=desc&pageSize=1&page=1", []uuid.UUID{single}, 2},
 		{"model_id=" + bracket.String() + "&direction=desc&pageSize=1&page=2", []uuid.UUID{mixed}, 2},
 		{"model_id=" + bracket.String() + "&direction=desc&pageSize=1&page=3", nil, 2},
+		{"legacy_model_id=" + anchor.String() + "&direction=desc&pageSize=1&page=1", []uuid.UUID{legacy}, 1},
+		{"legacy_model_id=" + anchor.String() + "&direction=desc&pageSize=1&page=2", nil, 1},
+		{"legacy_model_id=" + bracket.String(), nil, 0},
 	} {
 		t.Run("jobs/"+tc.query, func(t *testing.T) {
 			page := legacyOrderRequest[core.PageResponse[dto.PrintJobDTO]](t, router, "GET", "/print-jobs?"+tc.query, nil, 200)
@@ -96,6 +99,7 @@ func TestModelJobHistory(t *testing.T) {
 			}
 		})
 	}
+	legacyOrderRequest[map[string]string](t, router, "GET", "/print-jobs?legacy_model_id=invalid", nil, 400)
 
 	wantJobs := map[uuid.UUID][]uuid.UUID{anchor: {legacy, mixed}, bracket: {mixed, single}, unused: nil}
 	checkUsage := func(t *testing.T, model dto.ModelDTO) {
@@ -162,4 +166,17 @@ func TestModelJobHistory(t *testing.T) {
 	if after := snapshot(); !reflect.DeepEqual(before, after) {
 		t.Error("history queries changed production state, IDs, captured cost or inventory")
 	}
+
+	t.Run("legacy picker excludes v2 with a retained legacy link", func(t *testing.T) {
+		if err := db.Model(&models.PrintJob{}).Where("id = ?", mixed).
+			UpdateColumn("model_id", anchor).Error; err != nil {
+			t.Fatal(err)
+		}
+		filter := "/print-jobs?legacy_model_id=" + anchor.String()
+		page := legacyOrderRequest[core.PageResponse[dto.PrintJobDTO]](t, router, "GET", filter, nil, 200)
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != legacy {
+			t.Fatalf("legacy picker should return only the legacy job, got %+v", page)
+		}
+		checkUsage(t, requestModel(t, router, "GET", "/models/"+anchor.String(), nil, 200))
+	})
 }

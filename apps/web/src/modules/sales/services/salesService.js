@@ -66,7 +66,7 @@ export const replaceSalesOrderAllocations = async (id, allocations, revision, op
 
 export const getCompatiblePrintJobs = async (modelId, params = {}) => {
   const response = await api.get('/print-jobs', {
-    params: { page: 1, pageSize: 100, sort: 'date', direction: 'desc', ...params, model_id: modelId },
+    params: { page: 1, pageSize: 100, sort: 'date', direction: 'desc', ...params, legacy_model_id: modelId },
   });
   return response.data;
 };
