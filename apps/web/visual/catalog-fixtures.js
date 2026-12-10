@@ -316,7 +316,13 @@ export async function installApiFixtures(pageContext) {
         : filaments;
       body = url.search ? page(rows) : rows;
     }
-    if (apiPath === '/print-jobs') body = page(url.searchParams.get('model_id') ? printJobs.filter((job) => job.model_id === url.searchParams.get('model_id')) : printJobs);
+    if (apiPath === '/print-jobs') {
+      const modelId = url.searchParams.get('model_id');
+      const legacyModelId = url.searchParams.get('legacy_model_id');
+      body = page(printJobs.filter((job) =>
+        (!modelId || job.model_id === modelId)
+        && (!legacyModelId || ((job.workflow_version ?? 1) <= 1 && job.model_id === legacyModelId))));
+    }
     if (apiPath === '/filament-purchases') body = page(purchases);
     if (apiPath === '/sales-orders') {
       const fulfilment = url.searchParams.get('fulfilment_status');

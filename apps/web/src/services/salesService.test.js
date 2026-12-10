@@ -55,6 +55,6 @@ it('wraps channel and allocation contracts without duplicating request logic', a
   expect(api.post).toHaveBeenCalledWith('/sales-channels', { name: 'Direct', notes: '' });
   expect(api.get).toHaveBeenCalledWith('/sales-orders/order-1/allocations');
   expect(api.put).toHaveBeenCalledWith('/sales-orders/order-1/allocations', { allocations: [{ sales_order_item_id: 'item-1', print_job_id: 'job-1', units_allocated: 2 }] });
-  expect(api.get).toHaveBeenCalledWith('/print-jobs', { params: { page: 2, pageSize: 100, sort: 'date', direction: 'desc', model_id: 'model-1' } });
+  expect(api.get).toHaveBeenCalledWith('/print-jobs', { params: { page: 2, pageSize: 100, sort: 'date', direction: 'desc', legacy_model_id: 'model-1' } });
   expect(api.get).toHaveBeenCalledWith('/print-jobs/job-1/allocations');
 });

@@ -60,6 +60,12 @@ Catalogue `GET /models` and `GET /models/:id` return distinct job summaries and
 `print_job_count`. The `print_jobs=has` and `print_jobs=none` filters classify
 the same relationship. Production v2 job summaries omit a singular `model_id`.
 
+The legacy Sales allocation picker uses `GET /print-jobs?legacy_model_id=…`.
+This filter matches the job-level model UUID and the legacy workflow versions
+accepted by allocation writes. Apply both conditions before counting and paging
+so run-based history cannot displace eligible legacy jobs or enter legacy
+unit-cost suggestions.
+
 The read query combines both sources with `UNION ALL`. Membership uses set
 subqueries so repeated links cannot inflate list totals or pagination.
 Catalogue loads distinct pairs for the selected models in one batched query.

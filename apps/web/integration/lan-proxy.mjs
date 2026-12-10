@@ -247,6 +247,37 @@ async function exerciseModelJobHistory(page, production) {
   await expect(modelRow).toHaveCount(0);
 }
 
+async function exerciseLegacySalesJobPicker(page, production) {
+  const modelId = production.runs[0].items[0].model_id;
+  const { status, job } = await page.evaluate(async ({ modelId, printerId }) => {
+    const response = await fetch('/api/print-jobs', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model_id: modelId, printer_id: printerId, print_date: '2026-09-10T12:00:00Z',
+        units_printed: 3, labor_hours: 0, print_time_minutes: 60,
+      }),
+    });
+    return { status: response.status, job: await response.json() };
+  }, { modelId, printerId: production.printer_id });
+  expect(status).toBe(201);
+
+  await page.goto(`${origin}/#/business/orders/new`);
+  await page.getByRole('combobox', { name: 'Model', exact: true }).fill('Synthetic housing shell');
+  const lookup = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/print-jobs' && url.searchParams.get('legacy_model_id') === modelId;
+  });
+  await page.getByRole('option', { name: 'Synthetic housing shell' }).click();
+  const response = await lookup;
+  expect(response.status()).toBe(200);
+  const { items, total } = await response.json();
+  expect(items.map(item => item.id)).toEqual([job.id]);
+  expect(total).toBe(1);
+  await page.getByRole('heading', { name: 'Production allocations' }).click();
+  await expect(page.getByRole('spinbutton', { name: `Units assigned to Print Job ${job.id.slice(0, 8)}` })).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: `Units assigned to Print Job ${production.id.slice(0, 8)}` })).toHaveCount(0);
+}
+
 async function exerciseDraftRecovery(page) {
   await page.getByRole('link', { name: 'Print Jobs', exact: true }).click();
   const readJobs = () => page.evaluate(async () => {
@@ -661,11 +692,12 @@ async function exerciseProposalDecline(page, budgetURL) {
   }
 }
 
-async function exerciseBusinessOperations(page) {
+async function exerciseBusinessOperations(page, production) {
   await page.goto(`${origin}/#/settings?section=features`);
   const feature = page.getByRole('checkbox', { name: 'Business Operations' });
   await feature.click();
   await expect(feature).toBeChecked();
+  await exerciseLegacySalesJobPicker(page, production);
   await page.goto(`${origin}/#/business/customers/new`);
   await page.getByLabel('Name', { exact: true }).fill('Synthetic workshop');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -809,17 +841,19 @@ try {
   expect(created).toBe(201);
   await page.reload();
   await expect(page.getByText('Browser fixture', { exact: true })).toBeVisible();
+  let production;
   for (const [label, exercise] of [
     ['Inventory reconciliation', exerciseMaterialLifecycle],
     ['Purchase supplier and reorder details', exercisePurchaseSuppliers],
     ['Responsive keyboard selection and purchase reuse', exercisePurchaseReuse],
     ['Model material requirements', exerciseModelMaterials],
     ['Standalone production estimates and model history', async page => {
-      const production = await exerciseProductionEstimate(page);
+      production = await exerciseProductionEstimate(page);
       await exerciseModelJobHistory(page, production);
     }],
     ['Draft recovery after reload', exerciseDraftRecovery],
-    ['Proposal confirmation and decline, multi-printer production, fulfilment, finance and Quick Sale', exerciseBusinessOperations],
+    ['Legacy job picker, proposals, multi-printer production, fulfilment, finance and Quick Sale',
+      page => exerciseBusinessOperations(page, production)],
   ]) {
     console.log(`Chromium: ${label}`);
     await exercise(page);

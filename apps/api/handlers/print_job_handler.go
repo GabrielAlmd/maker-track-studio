@@ -183,7 +183,7 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 					query = query.Where("print_date "+op+" ?", value)
 				}
 			}
-			for _, key := range []string{"model_id", "printer_id", "filament_id"} {
+			for _, key := range []string{"model_id", "legacy_model_id", "printer_id", "filament_id"} {
 				if raw := c.Query(key); raw != "" {
 					id, err := uuid.Parse(raw)
 					if err != nil {
@@ -196,6 +196,8 @@ func GetPrintJobs(db *gorm.DB) gin.HandlerFunc {
 					case "model_id":
 						modelJobs := modelJobLinks(db).Select("job_id").Where("model_id = ?", id)
 						query = query.Where("print_jobs.id IN (?)", modelJobs)
+					case "legacy_model_id":
+						query = query.Where("print_jobs.model_id = ? AND print_jobs.workflow_version <= ?", id, 1)
 					case "filament_id":
 						query = query.Where("EXISTS (SELECT 1 FROM print_job_filaments WHERE print_job_filaments.print_job_id = print_jobs.id AND print_job_filaments.filament_id = ?)", id)
 					}
