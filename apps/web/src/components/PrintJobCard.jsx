@@ -42,6 +42,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
   const weights = materials.filter(row => job.workflow_version !== 2 || row.measurement_state !== 'estimated').map((row) => toFiniteNumber(row.weight_used));
   const weight = weights.every((value) => value !== null) ? weights.reduce((total, value) => total + value, 0) : null;
   const name = modelName(job);
+  const acceptedUnits = toFiniteNumber(job.units_printed);
   return (
     <article aria-label={t('printJobCard.label', { name })} className="overflow-hidden rounded-xl border ui-border-subtle ui-surface-card shadow-sm">
       <div className="p-5 sm:p-6">
@@ -52,7 +53,9 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
             <div className="min-w-0">
               <h2 className="font-semibold ui-text-primary break-words">{name}</h2>
               <p className="mt-1 text-sm ui-text-muted">{formatDate(job.print_date)}</p>
- {job.workflow_version === 2 && <p className="mt-1 text-sm ui-text-secondary">Accepted units: {job.units_printed}</p>}
+              {job.workflow_version === 2 && <p className="mt-1 text-sm ui-text-secondary">
+                {t('printJobCard.acceptedUnits', { count: acceptedUnits, formattedCount: formatNumber(acceptedUnits) })}
+              </p>}
               <p className="mt-1 text-xs ui-text-secondary">{t(job.actual_printer_name ? 'production.actualPrinter' : 'printJobCard.printer')}: {job.actual_printer_name || job.printer_cost?.printer_name || t('dashboard.notAssigned')}</p>
               {job.actual_printer_id && job.actual_printer_id !== job.printer_id && <p className="mt-1 text-xs ui-text-secondary">
                 {t('production.printer')}: {job.printer_cost?.printer_name ?? t('dashboard.notAssigned')}
@@ -81,7 +84,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
         <div className="mt-5 flex flex-wrap gap-2" aria-label={t('printJobs.filamentsUsed')}>
           {materials.length ? materials.map((row, index) => (
             <span key={row.id ?? index} className="rounded-md ui-surface-input px-2.5 py-1 text-xs ui-text-secondary">
-              {filamentName(row)} <span className="ui-text-muted mx-1">·</span> {formatWeight(row.weight_used)} {job.workflow_version === 2 && row.measurement_state === 'estimated' ? '(estimate)' : ''}
+              {filamentName(row)} <span className="ui-text-muted mx-1">·</span> {formatWeight(row.weight_used)} {job.workflow_version === 2 && row.measurement_state === 'estimated' ? t('printJobCard.estimateSuffix') : ''}
             </span>
           )) : <p className="text-xs ui-text-muted">{t('printJobCard.noFilaments')}</p>}
         </div>

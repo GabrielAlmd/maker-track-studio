@@ -339,6 +339,51 @@ const scenarios = [
   { slug: 'print-jobs', route: 'print-jobs', prepare: ready.printJobs },
   { slug: 'print-jobs-narrow', route: 'print-jobs', viewport: { width: 390, height: 844 }, fullPage: true, prepare: ready.printJobs },
   {
+    slug: 'print-jobs-production-pt', route: 'print-jobs', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    setup: page => page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+      items: [{
+        ...printJobs[0], workflow_version: 2, model_id: null,
+        model: { state: 'production_runs', name: 'Production runs' },
+        units_printed: 0, print_time_minutes: null, labor_hours: 0, estimated_cost: null,
+        cost: { state: 'not_calculated' },
+        filaments: [{ ...printJobs[0].filaments[0], measurement_state: 'estimated', weight_used: 12.5 }],
+      }, printJobs[1]],
+      total: 2, page: 1, page_size: 25,
+    } })),
+    prepare: async page => {
+      const card = page.getByRole('article', { name: 'Impressão de Execuções de produção' });
+      await expect(card.getByText('Unidades aceites: 0')).toBeVisible();
+      await expect(card.getByText(/12,5 g \(estimativa\)/)).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Cable Clip Set' })).toBeVisible();
+    },
+  },
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: locale === 'en' ? 'print-jobs-slicer-error' : 'print-jobs-slicer-error-pt',
+    route: 'print-jobs', locale,
+    ...(locale === 'pt-PT' ? { viewport: { width: 390, height: 844 } } : {}),
+    setup: page => page.route('**/api/v2/production/slicer/inspect', route => route.fulfill({
+      status: 400, json: { error: 'Unsupported or invalid Bambu 3MF layout' },
+    })),
+    prepare: async page => {
+      const portuguese = locale === 'pt-PT';
+      const trigger = page.getByRole('button', { name: portuguese ? 'Planear produção' : 'Plan production' });
+      await trigger.focus();
+      await trigger.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel(portuguese ? 'Importar estimativas do slicer' : 'Import slicer estimates').setInputFiles({
+        name: 'invalid.3mf', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid layout'),
+      });
+      const alert = dialog.getByRole('alert');
+      await expect(alert).toContainText(portuguese ? 'Não foram adicionadas execuções.' : 'No runs were added.');
+      await expect(alert).toContainText('Bambu .3mf');
+      await expect(page.getByText(/Unsupported or invalid Bambu/)).toHaveCount(0);
+      await expect(dialog.getByRole('spinbutton', { name: portuguese ? 'planeado' : 'planned', exact: true })).toHaveCount(1);
+      await alert.scrollIntoViewIfNeeded();
+      await expect(alert).toBeInViewport();
+    },
+  })),
+  {
     slug: 'print-jobs-model-filter', route: 'print-jobs', prepare: async (page) => {
       await ready.printJobs(page);
       await page.locator('summary').filter({ hasText: 'Filters' }).click();
@@ -467,6 +512,7 @@ const scenarios = [
     },
     prepare: async (page) => {
       const card = page.getByRole('article', { name: /Modular Enclosure print job/i });
+      await expect(card.getByText('Accepted units: 4')).toBeVisible();
       await expect(card.getByText(/Actual printer: P1S/)).toBeVisible();
       await card.getByRole('button', { name: 'Cost breakdown' }).click();
       await expect(card.getByRole('heading', { name: 'Actual production cost' })).toBeVisible();

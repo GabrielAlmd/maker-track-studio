@@ -18,12 +18,13 @@ import { combineMappedEstimates, estimateRunMaterials, estimateRunMinutes, model
 import { formatCurrencyFromCents, formatNumber } from '../utils/formatters';
 import { nullableNumber } from '../utils/numberValidation';
 
+const MAX_RUNS = 100;
 const count = yup.number().integer().min(0).max(1000000000).required();
 const schema = (t, plan) => yup.object({
   printer_id: yup.string().required(t('production.selectPrinter')),
   actual_printer_id: yup.string(),
   print_date: yup.string().required(),
-  runs: yup.array().min(1).max(100).of(yup.object({
+  runs: yup.array().min(1).max(MAX_RUNS).of(yup.object({
     status: yup.string().oneOf(['planned', 'in_progress', 'completed', 'failed', 'cancelled']).required(),
     needs_estimate_review: yup.boolean().oneOf([false]),
     labor_hours: yup.number().min(0).max(1000000).required(),
@@ -330,11 +331,18 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
     setImportError('');
     try {
       const parsed = await readSlicerFiles(files);
-      if (watch('runs').length + parsed.length > 100) throw new Error();
+      if (getValues('runs').length + parsed.length > MAX_RUNS) {
+        setImportError('slicer.runLimit');
+        return;
+      }
       runs.append(parsed.map(plate => ({ ...newRun(), ...plate, estimated_time_basis: plate.estimated_time_minutes == null ? undefined : 'slicer', items: plate.items?.map(item => ({ ...newItem(), ...item })) || [{ ...newItem(), planned: '' }] })));
       setImported(true);
-    } catch { setImportError(t('slicer.invalid')); }
-    finally { setImporting(false); }
+    } catch (error) {
+      const response = error?.response;
+      if (response?.data?.code === 'APP_STATE_UNSAFE') setImportError('slicer.restart');
+      else if (error?.isAxiosError && ![400, 413].includes(response?.status)) setImportError('slicer.inspectionUnavailable');
+      else setImportError('slicer.invalid');
+    } finally { setImporting(false); }
   };
   async function writeProduction(data, revision) {
     if (savePlan) {
@@ -464,7 +472,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
         <label className="block font-semibold">{t('slicer.title')}<input className={fieldClass} type="file" accept=".gcode,.3mf" multiple disabled={importing || isSubmitting} onChange={importFiles} /></label>
         <p className="text-sm ui-text-muted">{t('slicer.help')}</p>
         {importing && <p role="status">{t('slicer.reading')}</p>}
-        <FormError>{importError}</FormError>
+        <FormError>{importError && t(importError, { limit: MAX_RUNS })}</FormError>
         {imported && <p role="status" className="text-sm ui-text-muted">{t('slicer.review')}</p>}
       </section>}
       {plan?.mixedPlate && <p className="text-sm ui-text-secondary">{t('sales.production.planMixedPlate')}</p>}
@@ -482,7 +490,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
       <label className="block">{t('production.date')}<input className={fieldClass} type="date" {...register('print_date')} /></label>
       {filamentsLoading && <p role="status" className="text-sm ui-text-muted">{t('materialEstimates.loading')}</p>}
       {runs.fields.map((run, index) => <RunFields key={run.formKey} plan={plan} index={index} control={control} register={register} watch={watch} getValues={getValues} setValue={setValue} stock={stock} errors={errors.runs?.[index]} models={models} filaments={filaments} filamentsLoading={filamentsLoading} initial={initial[index]} onRemove={index >= initial.length && runs.fields.length > 1 ? () => runs.remove(index) : undefined} />)}
-      <button type="button" className="page-action page-action-secondary" disabled={currentRuns.length >= 100 || Boolean(plan && !(unitsLeft > 0))}
+      <button type="button" className="page-action page-action-secondary" disabled={currentRuns.length >= MAX_RUNS || Boolean(plan && !(unitsLeft > 0))}
         onClick={() => runs.append(plan ? seedPlanRun(plan, planModel, filaments, stock, getValues('printer_id'), unitsLeft) : newRun())}>
         {t('production.addRun')}
       </button>
