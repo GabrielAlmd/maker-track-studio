@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import FinancialReconciliation from './components/FinancialReconciliation';
 import KpiCard from '../../components/ui/KpiCard';
 import { Link } from 'react-router-dom';
 import { Euro, Percent, ReceiptText, TrendingUp } from 'lucide-react';
@@ -57,6 +58,8 @@ export default function BusinessDashboard({ DashboardSectionHeading } = {}) {
         <KpiCard label={t('dashboard.netProfit')} value={formatCurrencyFromCents(summary.net_profit_cents)} tone="green" icon={TrendingUp} to="/business/orders" note={t('dashboard.completedOrdersOnly')} />
         <KpiCard label={t('dashboard.margin')} value={margin} tone="green" icon={Percent} to="/business/orders" note={t('dashboard.completedOrdersOnly')} />
       </div>
+
+      {summary.v2_reconciliation && <FinancialReconciliation totals={summary.v2_reconciliation} />}
 
       {!DashboardSectionHeading && <section className="page-panel p-5" aria-labelledby="pending-actions">
         <h2 id="pending-actions" className="text-lg font-semibold">{t('business.pending')}</h2>

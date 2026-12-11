@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from './Dashboard';
+import i18n from '../i18n';
 import { getDashboardSummary } from '../services/printJobService';
 import { getSalesSummary } from '../modules/sales/services/salesService';
 import { FeatureContext } from '../contexts/featureState';
@@ -64,6 +65,12 @@ const summary = {
 };
 
 const businessSummary = {
+  v2_reconciliation: {
+    orders: 3, cancelled_orders: 0, agreed_gross_cents: 2000, payable_cents: 1900,
+    receipts_cents: 900, refunds_cents: 0, net_paid_cents: 900, balance_cents: 1000,
+    dispatched_units: 5, returned_units: 0, covered_orders: 2, covered_payable_cents: 1400,
+    covered_cost_cents: 230, covered_profit_cents: 1170, covered_margin_basis_points: 8357,
+  },
   active_order_count: 2,
   completed_order_count: 4,
   unpaid_order_count: 1,
@@ -264,7 +271,32 @@ describe('Dashboard page', () => {
     expect(screen.getByText('60.0%')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'WEB-1042' })).toHaveAttribute('href', '/business/orders/order-1');
     expect(screen.getByText('Etsy')).toBeInTheDocument();
+    const reconciliation = within(screen.getByRole('region', { name: 'Business V2 · all orders' }));
+    expect(reconciliation.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
+    for (const [label, expected] of Object.entries({
+      'Agreed payable': '€19.00', 'Net receipts': '€9.00', 'Outstanding balance': '€10.00',
+      'Payable on covered orders': '€14.00', 'Total cost': '€2.30', Profit: '€11.70', 'Weighted margin': '83.57%',
+    })) expect(reconciliation.getByText(label).nextElementSibling).toHaveTextContent(expected);
     expect(getSalesSummary).toHaveBeenCalledOnce();
+  });
+
+  it('shows unavailable frozen profit for an uncovered sale in Portuguese', async () => {
+    await i18n.changeLanguage('pt-PT');
+    try {
+      getDashboardSummary.mockResolvedValue(summary);
+      getSalesSummary.mockResolvedValue({ ...businessSummary, v2_reconciliation: {
+        ...businessSummary.v2_reconciliation, orders: 1, covered_orders: 0,
+        agreed_gross_cents: 500, payable_cents: 500, receipts_cents: 0, net_paid_cents: 0, balance_cents: 500,
+        dispatched_units: 1, covered_payable_cents: 0, covered_cost_cents: null, covered_profit_cents: null, covered_margin_basis_points: null,
+      } });
+      renderDashboard(true);
+      const region = within(await screen.findByRole('region', { name: 'Negócio V2 · todas as encomendas' }));
+      expect(region.getByText('Custo fixado disponível em 0 de 1 encomendas')).toBeVisible();
+      expect(region.getByText('Total acordado a pagar').nextElementSibling).toHaveTextContent('5,00 €');
+      expect(region.getByText('Lucro').nextElementSibling).toHaveTextContent(i18n.t('common.dataUnavailable'));
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('keeps Production usable and retries only the failed Sales summary', async () => {

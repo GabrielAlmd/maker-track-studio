@@ -20,6 +20,7 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -54,6 +55,8 @@ var reportCategories = map[string]bool{"print_jobs": true, "materials": true, "p
 var ReportApplicationVersion = "dev"
 
 type reportRequest struct {
+	installed              *modules.Registry
+	metrics                []modules.ReportMetric
 	mode, format, language string
 	start, end             time.Time // UTC, end exclusive
 	categories             map[string]bool
@@ -120,7 +123,7 @@ func parseReportRequest(c *gin.Context) (reportRequest, error) {
 	return request, nil
 }
 
-func GetReportExport(db *gorm.DB, events *diagnostics.Logger) gin.HandlerFunc {
+func GetReportExport(db *gorm.DB, events *diagnostics.Logger, installed *modules.Registry) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		request, err := parseReportRequest(c)
 		if err != nil {
@@ -131,6 +134,7 @@ func GetReportExport(db *gorm.DB, events *diagnostics.Logger) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Reports require desktop SQLite mode"})
 			return
 		}
+		request.installed = installed
 		var archive, filename, contentType string
 		if request.format == "pdf" {
 			archive, filename, err = buildReportPDF(c.Request.Context(), db, request, events)
@@ -235,6 +239,11 @@ func buildReportArchive(ctx context.Context, db *gorm.DB, request reportRequest,
 			}
 			manifest.Datasets = append(manifest.Datasets, "application_events.csv")
 		}
+		request.metrics, err = request.installed.PeriodMetrics(readerDB.WithContext(ctx), request.categories, request.start, request.end)
+		if err != nil {
+			writer.Close()
+			return "", "", err
+		}
 		summaryEntry, err := writer.Create("summary.csv")
 		if err != nil {
 			writer.Close()
@@ -262,7 +271,7 @@ func buildReportArchive(ctx context.Context, db *gorm.DB, request reportRequest,
 			}
 			manifest.Datasets = append(manifest.Datasets, "equipment_expenses.csv")
 		}
-		manifest.Notes = append(manifest.Notes, "Legacy job counts are unverified; print_runs and print_run_items carry lifecycle and verified output for newer jobs. Sales use order_date and completed-order frozen costs. Application events cover only the bounded recent memory of this run; diagnostic files are excluded.")
+		manifest.Notes = append(manifest.Notes, "Legacy job counts are unverified; print_runs and print_run_items carry lifecycle and verified output for newer jobs. Sales use UTC order dates. The sales category preserves the legacy completed-order snapshot. business_v2 rows reconcile current terms, receipts, dispatch and frozen-cost coverage of V2 orders in the period. The two scopes can include the same order. Application events cover only the bounded recent memory of this run; diagnostic files are excluded.")
 	}
 	content, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -623,6 +632,13 @@ func writeReportSummary(ctx context.Context, gormDB *gorm.DB, db *sql.DB, output
 			}
 		}
 	}
+	for _, row := range request.metrics {
+		if row.Month == "" {
+			if err := add(row.Category, row.Metric, row.Value, row.Unit, row.Kind); err != nil {
+				return err
+			}
+		}
+	}
 	csvWriter.Flush()
 	return csvWriter.Error()
 }
@@ -720,6 +736,13 @@ func writeReportTrends(ctx context.Context, db *sql.DB, output io.Writer, reques
 		sort.Strings(months)
 		for _, month := range months {
 			if err := writer.Write([]string{month, "purchases", "equipment_expenditure", strconv.FormatFloat(monthly[month], 'f', 2, 64), "EUR", "recorded"}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, row := range request.metrics {
+		if row.Month != "" {
+			if err := writer.Write([]string{row.Month, row.Category, row.Metric, row.Value, row.Unit, row.Kind}); err != nil {
 				return err
 			}
 		}

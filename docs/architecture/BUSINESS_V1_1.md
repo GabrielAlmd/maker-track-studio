@@ -402,3 +402,36 @@ Schema 15 already includes the required columns. Restore replays physical
 movements and validates the Business allocation linkage before replacement.
 Older backups start with no fulfilment evidence. For rollback, restore a
 pre-upgrade backup with its matching binary as described above.
+
+## BUS-15 financial reconciliation
+
+The Business overview and dashboard read the additive `v2_reconciliation`
+object from `GET /sales/summary`. Reports reads the same projection from its
+SQLite export snapshot when Sales is selected. The unit of inclusion is the
+stored SalesOrder UUID with accepted proposal terms or a Quick Sale payable.
+Revisions, allocations, retries and individual movements never create another
+order in this count. An existing order carrying V2 terms keeps its identity.
+v1.1 has no separate adoption, commercial closure or delivery command.
+
+The dashboard covers all order dates. A period report selects UTC order dates
+from the inclusive start to the exclusive end and groups by the same date for
+monthly trends. It reads current facts for those orders. A later receipt,
+refund or return can therefore change a report for an earlier order month.
+This is a reconciliation of terms and activity. It makes no decision to
+recognize income on acceptance, dispatch, delivery, payment or closure.
+
+| Measure | Evidence and scope |
+| --- | --- |
+| Agreed gross and payable | Original accepted proposal revision, before and after discounts. Quick Sale uses its frozen payable for both. Cancelling remaining demand preserves the original terms. |
+| Receipts, refunds, net paid and outstanding | Positive payment and refund entries. Net paid equals receipts less refunds. Outstanding equals payable less net paid. Invoices and compatibility payment labels contribute no cash. |
+| Dispatched and returned units | Inventory movements traced through the order's allocation and reservation. Dispatch is cumulative. Returned units include both restocked and rejected returns. |
+| Cost coverage | Count of orders with a frozen production cost, including a recorded zero. Quotes, estimates and provisional allocations contribute no frozen cost. |
+| Covered payable, cost, profit and margin | For covered orders, sum payable and frozen production plus recorded packaging, shipping, platform and other charges. Profit equals covered payable less covered total cost. Margin is the rounded ratio of those two amounts (profit divided by covered payable) in basis points. A zero denominator or unrepresentable percentage has no margin. Without any covered orders cost and profit are unavailable. A return preserves the original freeze. |
+
+Legacy completed-order fields keep their existing status filter and frozen
+cost/profit contract, including completed unpaid orders. Each displayed scope
+stands on its own. A historical V2 row carrying a completed compatibility
+snapshot can satisfy both definitions. Adding the two scopes would count that
+order twice. For an order without frozen cost, its payable and cash still appear
+in V2 totals. Profit for the entire cohort is available only when every order
+has a freeze.

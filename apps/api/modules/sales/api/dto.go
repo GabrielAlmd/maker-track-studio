@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/reconciliation"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 	"time"
@@ -156,6 +157,7 @@ type SalesSummaryRecentOrderDTO struct {
 // SalesSummaryDTO separates operational counters from completed-order
 // financial history. All monetary values remain integer cents.
 type SalesSummaryDTO struct {
+	V2                  reconciliation.Totals        `json:"v2_reconciliation"`
 	ActiveOrderCount    int64                        `json:"active_order_count"`
 	CompletedOrderCount int64                        `json:"completed_order_count"`
 	UnpaidOrderCount    int64                        `json:"unpaid_order_count"`

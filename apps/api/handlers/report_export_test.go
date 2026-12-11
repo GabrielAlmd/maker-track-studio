@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
 	"io"
 	"net/http"
 	"strings"
@@ -191,7 +192,7 @@ func TestRecentEventsExportContainsOnlySafeFields(t *testing.T) {
 	if !logger.Emit(diagnostics.Input{Event: diagnostics.AppReady}) {
 		t.Fatal("event not admitted")
 	}
-	r.GET("/reports/with-events", handlers.GetReportExport(db, logger))
+	r.GET("/reports/with-events", handlers.GetReportExport(db, logger, appmodules.Default()))
 	month := time.Now().UTC().Format("2006-01") + "-01"
 	res := performRequest(t, r, http.MethodGet, "/reports/with-events?mode=report&period=month&date="+month+"&categories=events", nil)
 	if res.Code != 200 {

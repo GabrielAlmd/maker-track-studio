@@ -24,7 +24,9 @@ func RegisterRoutesWithModules(r *gin.Engine, db *gorm.DB, installed *modules.Re
 
 	// Local backup and recovery routes.
 	r.GET("/desktop-data/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc { return handlers.GetDesktopDataExport(requestDB, installed) }))
-	r.GET("/reports/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc { return handlers.GetReportExport(requestDB, recent) }))
+	r.GET("/reports/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc {
+		return handlers.GetReportExport(requestDB, recent, installed)
+	}))
 	r.POST("/desktop-data/import", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc {
 		return handlers.ImportDesktopData(requestDB, installed)
 	}))
