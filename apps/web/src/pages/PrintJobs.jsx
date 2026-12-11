@@ -1,3 +1,12 @@
+import useWorkflowDraft from '../drafts/useWorkflowDraft';
+import FormSelect from '../components/ui/FormSelect';
+import SearchableSelect from '../components/ui/SearchableSelect';
+import { StockWarningList } from '../components/StockWarnings';
+import MaterialEstimateDetails, { MaterialEstimateConflict } from '../components/MaterialEstimateDetails';
+import { FormError } from '../components/ui/FormFeedback';
+import { useEstimateStock } from '../hooks/useEstimateStock';
+import { combineMappedEstimates, estimateRunMaterials } from '../utils/productionEstimates';
+import ProductionModal from '../components/ProductionModal';
 import PageHeader from '../components/ui/PageHeader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -22,16 +31,13 @@ import {
   updatePrintJob,
   deletePrintJob,
 } from '../services/printJobService';
-import {
-  createPrintJobFilament,
-  deletePrintJobFilament,
-} from '../services/printJobFilamentService';
 import { getModels } from '../services/modelService';
 import { getFilaments } from '../services/filamentService';
 import { getPrinters } from '../services/printerService';
 import { useTranslation } from 'react-i18next';
 import FilamentSelect from '../components/FilamentSelect';
 import ModelSelect from '../components/ModelSelect';
+import { nullableNumber } from '../utils/numberValidation';
 
 const printJobSchema = (t) => yup.object({
   printer_id: yup.string().required(t('validation.printerRequired')),
@@ -49,20 +55,20 @@ const printJobSchema = (t) => yup.object({
     .test('finite', t('validation.laborNumber'), (value) => value == null || Number.isFinite(value))
     .min(0, t('validation.nonNegative'))
     .required(t('validation.laborRequired')),
-  print_time_minutes: yup
-    .number()
+  print_time_minutes: nullableNumber()
     .typeError(t('validation.printTimeNumber'))
     .integer(t('validation.wholeNumber'))
-    .positive(t('validation.positive'))
-    .nullable()
-    .transform((v, orig) => (orig === '' ? null : v)),
+    .positive(t('validation.positive')),
 });
 
-function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved, onModelCreated }) {
+function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers, onClose, onSaved, onModelCreated }) {
   const { t } = useTranslation();
   const requiredLabel = (label) => <>{label} <span aria-hidden="true" className="text-xs capitalize ui-text-muted">({t('required')})</span></>;
   const isEdit = !!printJob;
   const automaticTime = useRef(false);
+  const materialOverrides = useRef(Boolean(printJob?.filaments?.length));
+  const [estimateConflict, setEstimateConflict] = useState(false);
+  const inventory = useEstimateStock();
   const [submitError, setSubmitError] = useState(null);
   const [creatingModel, setCreatingModel] = useState(false);
   const [availableModels, setAvailableModels] = useState(models ?? []);
@@ -79,30 +85,54 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
   const [filamentRows, setFilamentRows] = useState(
     printJob?.filaments?.length
       ? printJob.filaments.map((pjf) => ({
+        id: pjf.id,
         filament_id: pjf.filament_id,
         weight_used: pjf.weight_used,
+        estimated_weight_g: pjf.estimated_weight_g ?? '',
+        waste_weight_g: pjf.waste_weight_g ?? '',
+        measurement_state: pjf.measurement_state ?? 'legacy_unverified',
       }))
       : []
   );
 
-  const addFilamentRow = () =>
-    setFilamentRows((prev) => [...prev, { filament_id: '', weight_used: '' }]);
+  const initialFilamentRows = useRef(filamentRows);
 
-  const removeFilamentRow = (index) =>
-    setFilamentRows((prev) => prev.filter((_, i) => i !== index));
+  const addFilamentRow = () => {
+    materialOverrides.current = true;
+    setFilamentRows(prev => [...prev, { filament_id: '', weight_used: '', estimated_weight_g: '', waste_weight_g: '', measurement_state: 'verified' }]);
+  };
 
-  const updateFilamentRow = (index, field, value) =>
-    setFilamentRows((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value, ...(field === 'weight_used' ? { _automaticWeight: false } : {}) } : row))
-    );
+  const removeFilamentRow = (index) => {
+    materialOverrides.current = true;
+    setFilamentRows(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const updateFilamentRow = (index, field, value) => {
+    const row = filamentRows[index];
+    const legacyEstimate = row._sources?.length === 1 && !row._sources[0].type;
+    materialOverrides.current = true;
+    setFilamentRows(prev => prev.map((current, i) => {
+      if (i !== index) return current;
+      if (field === 'weight_used' && legacyEstimate && current.measurement_state === 'estimated') {
+        return { ...current, weight_used: value, measurement_state: 'verified', waste_weight_g: '' };
+      }
+      if (field === 'measurement_state' && value === 'verified') {
+        const estimate = Number(current.weight_used);
+        return { ...current, measurement_state: value, estimated_weight_g: estimate > 0 ? estimate : current.estimated_weight_g,
+          weight_used: '', waste_weight_g: '' };
+      }
+      if (field === 'weight_used' && !current._sources) return { ...current, weight_used: value, measurement_state: 'verified' };
+      return { ...current, [field]: value };
+    }));
+  };
 
   const {
-    register,
+    control, register,
     handleSubmit,
     getValues,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm({
     resolver: yupResolver(printJobSchema(t)),
     defaultValues: printJob
@@ -117,7 +147,14 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
       : { printer_id: printers.find((printer) => printer.is_default)?.id ?? '', units_printed: 1, labor_hours: 0, print_time_minutes: '' },
   });
 
-  const applyModelDefaults = (modelId, unitsValue, modelChanged = false, selectedModel) => {
+  const draft = useWorkflowDraft({
+    base: false,
+    values: isDirty || JSON.stringify(filamentRows) !== JSON.stringify(initialFilamentRows.current),
+    busy: isSubmitting,
+  });
+  const close = () => { if (draft.confirmLeave()) onClose(); };
+
+  const applyModelDefaults = (modelId, unitsValue, modelChanged = false, selectedModel, replace = false) => {
     const model = selectedModel ?? availableModels.find((item) => item.id === modelId);
     const units = Number(unitsValue);
     if (!Number.isSafeInteger(units) || units < 1) return;
@@ -128,21 +165,18 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
         shouldDirty: true,
         shouldValidate: true,
       });
-      automaticTime.current = !!model;
+      automaticTime.current = Boolean(model);
     }
 
-    const materialWeight = Number(model?.material_weight);
-    const wasteMaterial = Number(model?.waste_material ?? 0);
-    const weight = (materialWeight + wasteMaterial) * units;
-    const weightUsed = Number.isFinite(weight) && weight > 0 ? Number(weight.toFixed(2)) : '';
-    setFilamentRows((rows) => {
-      if (modelChanged) {
-        return model && weightUsed > 0
-          ? [{ filament_id: rows.length === 1 ? rows[0].filament_id : '', weight_used: weightUsed, _automaticWeight: true }]
-          : rows.filter((row) => !row._automaticWeight);
-      }
-      return rows.map((row) => row._automaticWeight ? { ...row, weight_used: weightUsed } : row);
-    });
+    if (materialOverrides.current && !replace) {
+      setEstimateConflict(true);
+      return;
+    }
+
+    const suggestions = estimateRunMaterials([{ model_id: modelId, planned: units }], model ? [model] : [], filaments, inventory.stock, 2);
+    setFilamentRows(suggestions);
+    if (replace) materialOverrides.current = false;
+    setEstimateConflict(false);
   };
 
   const handleModelCreated = (createdModel) => {
@@ -153,27 +187,6 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
     onModelCreated();
   };
 
-  const syncFilaments = async (jobId, existingFilaments = []) => {
-    // Delete all existing filament rows then re-insert (simple diff strategy)
-    await Promise.all(
-      existingFilaments
-        .filter((pjf) => pjf.id)
-        .map((pjf) => deletePrintJobFilament(pjf.id))
-    );
-    const validRows = filamentRows.filter(
-      (r) => r.filament_id && Number(r.weight_used) > 0
-    );
-    await Promise.all(
-      validRows.map((r) =>
-        createPrintJobFilament({
-          print_job_id: jobId,
-          filament_id: r.filament_id,
-          weight_used: Number(r.weight_used),
-        })
-      )
-    );
-  };
-
   const onSubmit = async (data) => {
     setSubmitError(null);
     try {
@@ -182,7 +195,13 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
         weight_used: yup.number().typeError(t('validation.filamentWeightNumber'))
           .positive(t('validation.filamentWeightPositive')).required(t('validation.filamentWeightRequired'))
           .test('finite', t('validation.filamentWeightFinite'), Number.isFinite),
-      })).validate(filamentRows);
+        waste_weight_g: nullableNumber().min(0, t('validation.nonNegative'))
+          .test('within-total', t('validation.wasteWithinTotal'), function (value) { return value == null || value <= Number(this.parent.weight_used); }),
+      })).max(100).validate(filamentRows);
+      const materialRows = combineMappedEstimates(filamentRows, 2);
+      await yup.array().of(yup.object({ weight_used: yup.number().max(1e9) })).validate(materialRows);
+      const ids = materialRows.map((row) => row.filament_id);
+      if (new Set(ids).size !== ids.length) throw new Error(t('validation.duplicateFilament'));
       const payload = {
         printer_id: data.printer_id,
         model_id: data.model_id || null,
@@ -190,16 +209,23 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
         units_printed: Number(data.units_printed),
         labor_hours: Number(data.labor_hours),
         print_time_minutes: data.print_time_minutes ? Number(data.print_time_minutes) : null,
+        filaments: materialRows.map((row) => ({
+          ...(row.id ? { id: row.id } : {}),
+          filament_id: row.filament_id,
+          weight_used: Number(row.weight_used),
+          measurement_state: row.measurement_state,
+          ...(row.estimated_weight_g !== '' ? { estimated_weight_g: Number(row.measurement_state === 'estimated' ? row.weight_used : row.estimated_weight_g) } : {}),
+          ...(row.waste_weight_g !== '' && row.waste_weight_g != null ? { waste_weight_g: Number(row.waste_weight_g) } : {}),
+        })),
       };
       if (isEdit) {
         await updatePrintJob(printJob.id, payload);
-        await syncFilaments(printJob.id, printJob.filaments ?? []);
         toast.success(t('printJobs.updated'));
       } else {
-        const created = await createPrintJob(payload);
-        await syncFilaments(created.id);
+        await createPrintJob(payload);
         toast.success(t('printJobs.created'));
       }
+      draft.saved();
       onSaved();
     } catch (error) {
       setSubmitError(error instanceof yup.ValidationError ? error.message : error?.message || t('printJobs.saveError'));
@@ -211,18 +237,17 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
   }
 
   return (
-    <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={onClose} size="wide">
+    <Modal title={t(isEdit ? 'printJobs.editTitle' : 'printJobs.addTitle')} onClose={close} size="wide">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+        <FormError>{submitError}</FormError>
         <div>
           <label htmlFor="print-job-printer" className="block text-sm font-medium ui-text-secondary mb-1">{requiredLabel(t('printJobs.printer'))}</label>
-          <select id="print-job-printer" aria-required="true" {...register('printer_id')}
-            className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring">
-            <option value="">— {t('printJobs.selectPrinter')} —</option>
-            {printJob?.printer_id && !printers.some((printer) => printer.id === printJob.printer_id) &&
-              <option value={printJob.printer_id}>{printJob.printer_cost?.printer_name ?? t('printJobs.archivedPrinter')} ({t('printers.archived').toLowerCase()})</option>}
-            {printers.map((printer) => <option key={printer.id} value={printer.id}>{printer.name}{printer.is_default ? ` (${t('printers.default').toLowerCase()})` : ''}</option>)}
-          </select>
+          <FormSelect id="print-job-printer" name="printer_id" control={control} required
+            options={printJob?.printer_id && !printers.some(p => p.id === printJob.printer_id)
+              ? [{ id: printJob.printer_id, name: printJob.printer_cost?.printer_name ?? t('printJobs.archivedPrinter'), is_archived: true }, ...printers]
+              : printers}
+            getLabel={p => p.name + (p.is_default ? ` (${t('printers.default').toLowerCase()})` : p.is_archived ? ` (${t('printers.archived').toLowerCase()})` : '')}
+            clearLabel={t('printJobs.selectPrinter')} />
           {errors.printer_id && <p role="alert" className="ui-text-danger text-xs mt-1">{errors.printer_id.message}</p>}
           <p className="mt-1 text-xs ui-text-muted">{t('printJobs.printerCostHelp')}</p>
         </div>
@@ -238,11 +263,13 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
             aria-label={t('dashboard.model')}
             value={watch('model_id') ?? ''}
             models={availableModels}
+            disabled={filamentsLoading}
             onChange={(modelId) => {
               setValue('model_id', modelId, { shouldDirty: true, shouldValidate: true });
               applyModelDefaults(modelId, getValues('units_printed'), true);
             }}
           />
+          {filamentsLoading && <p role="status" className="mt-1 text-xs ui-text-muted">{t('materialEstimates.loading')}</p>}
         </div>
         <div>
           <label htmlFor="print-job-date" className="block text-sm font-medium ui-text-secondary mb-1">{requiredLabel(t('printJobs.printDate'))}</label>
@@ -325,25 +352,50 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
           {filamentRows.length === 0 && (
             <p className="text-xs ui-text-muted italic">{t('printJobs.noFilamentsYet')}</p>
           )}
+          {estimateConflict && <MaterialEstimateConflict className="mb-2 text-xs ui-text-muted"
+            onReplace={!isEdit && watch('model_id') ?
+              () => applyModelDefaults(getValues('model_id'), getValues('units_printed'), false, undefined, true) : undefined} />}
           <div className="space-y-2">
             {filamentRows.map((row, index) => (
-              <div key={index} className="flex gap-2 items-center">
+              <div key={row.id ?? index} className="flex flex-wrap gap-2 items-center">
                 <FilamentSelect
-                  aria-label={`${t('filaments.title').slice(0, -1)} ${index + 1}`}
+                  aria-label={`${t('production.filament')} ${index + 1}`}
                   value={row.filament_id}
                   onChange={(filamentId) => updateFilamentRow(index, 'filament_id', filamentId)}
                   filaments={filaments}
-                  className="flex-1"
+                  className="min-w-52 flex-1"
                 />
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   placeholder="g"
+                  aria-label={`${t('production.grams')} ${index + 1}`}
+                  max="1000000000"
                   value={row.weight_used}
                   onChange={(e) => updateFilamentRow(index, 'weight_used', e.target.value)}
                   className="w-20 border ui-border-default rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
                 />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="1000000000"
+                  placeholder={t('printJobs.wasteGrams')}
+                  aria-label={`${t('printJobs.wasteGrams')} ${index + 1}`}
+                  value={row.waste_weight_g ?? ''}
+                  onChange={(e) => updateFilamentRow(index, 'waste_weight_g', e.target.value)}
+                  className="w-24 border ui-border-default rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
+                />
+                {row._sources?.some(source => source.type) ? <select
+                  aria-label={`${t('production.measurement')} ${index + 1}`}
+                  value={row.measurement_state} onChange={event => updateFilamentRow(index, 'measurement_state', event.target.value)}>
+                  <option value="estimated">{t('production.estimate')}</option>
+                  <option value="verified">{t('production.actual')}</option>
+                </select> : <span className="text-xs ui-text-muted">{t(`printJobs.materialState.${row.measurement_state ?? 'legacy_unverified'}`)}</span>}
+                {row.measurement_state === 'verified' && row.estimated_weight_g !== '' && row.estimated_weight_g != null && (
+                  <span className="text-xs ui-text-muted">{t('printJobs.estimateLabel')}: {Number(row.estimated_weight_g).toFixed(2)} g</span>
+                )}
                 <button
                   type="button"
                   onClick={() => removeFilamentRow(index)}
@@ -352,15 +404,21 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
+                <MaterialEstimateDetails row={row} rows={filamentRows} filaments={filaments} stock={inventory.stock} />
               </div>
             ))}
           </div>
+          {filamentRows.length > 0 && <p className="mt-2 text-xs ui-text-secondary">
+            {t('printJobs.totalMaterial')}: {filamentRows.reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g · {t('printJobs.verifiedMaterial')}: {filamentRows.filter((row) => row.measurement_state === 'verified').reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g
+          </p>}
+          <StockWarningList requirements={filamentRows} inventory={inventory} />
+          <p className="mt-1 text-xs ui-text-muted">{t('printJobs.materialHelp')}</p>
         </div>
 
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 text-sm ui-text-secondary border ui-border-default rounded-md hover:ui-surface-hover"
           >
             {t('common.cancel')}
@@ -382,6 +440,7 @@ function PrintJobModal({ printJob, models, filaments, printers, onClose, onSaved
 
 function PrintJobs() {
   const { t } = useTranslation();
+  const [productionOpen, setProductionOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -395,7 +454,7 @@ function PrintJobs() {
   const { data: jobPage, loading, error, refetch } = list;
   const printJobs = jobPage?.items;
   const { data: models, refetch: refetchModels } = useApi(fetchModels);
-  const { data: filaments } = useApi(fetchFilaments);
+  const { data: filaments, loading: filamentsLoading } = useApi(fetchFilaments);
   const { data: printers, loading: printersLoading, error: printersError, refetch: refetchPrinters } = useApi(fetchPrinters);
   const activePrinters = (printers ?? []).filter((printer) => !printer.is_archived);
   const visibleJobs = jobPage?.legacy
@@ -411,6 +470,7 @@ function PrintJobs() {
 
   const handleEdit = (job) => {
     setEditingJob(job);
+    if (job.workflow_version === 2) { setProductionOpen(true); return; }
     setModalOpen(true);
   };
 
@@ -425,6 +485,7 @@ function PrintJobs() {
 
   const handleModalClose = () => {
     setModalOpen(false);
+    setProductionOpen(false);
     setEditingJob(null);
   };
 
@@ -449,11 +510,13 @@ function PrintJobs() {
 
   return (
     <div>
+      {productionOpen && <ProductionModal job={editingJob} models={models ?? []} filaments={filaments ?? []} filamentsLoading={filamentsLoading} printers={editingJob ? (printers ?? []) : activePrinters} onClose={handleModalClose} onSaved={handleSaved} />}
       {modalOpen && (
         <PrintJobModal
           printJob={editingJob}
           models={models}
-          filaments={filaments}
+          filaments={filaments ?? []}
+          filamentsLoading={filamentsLoading}
           printers={activePrinters}
           onClose={handleModalClose}
           onSaved={handleSaved}
@@ -462,6 +525,7 @@ function PrintJobs() {
       )}
 
       <PageHeader title={t('printJobs.title')} description={t('printJobs.description')}>
+        <button className="page-action page-action-secondary" disabled={!activePrinters.length} onClick={() => { setEditingJob(null); setProductionOpen(true); }}>{t('production.plan')}</button>
         <button
           onClick={handleAdd}
           disabled={printersLoading || !activePrinters.length}
@@ -481,9 +545,13 @@ function PrintJobs() {
         <div className="space-y-3 text-sm">
           <label className="block">{t('purchases.from')}<input type="date" value={list.filters.date_from || ''} onChange={(event) => list.changeFilters({ ...list.filters, date_from: event.target.value })} className="mt-1 w-full rounded border p-2" /></label>
           <label className="block">{t('purchases.to')}<input type="date" value={list.filters.date_to || ''} onChange={(event) => list.changeFilters({ ...list.filters, date_to: event.target.value })} className="mt-1 w-full rounded border p-2" /></label>
-          <label className="block">{t('printJobs.printer')}<select role="listbox" value={list.filters.printer_id || ''} onChange={(event) => list.changeFilters({ ...list.filters, printer_id: event.target.value })} className="mt-1 w-full rounded border p-2"><option value="">{t('printJobs.allPrinters')}</option>{printers?.map((printer) => <option key={printer.id} value={printer.id}>{printer.name}{printer.is_archived ? ` (${t('printers.archived').toLowerCase()})` : ''}</option>)}</select></label>
+          <div className="block"><SearchableSelect label={t('printJobs.printer')} options={printers ?? []} getLabel={p => p.name + (p.is_archived ? ` (${t('printers.archived').toLowerCase()})` : '')}
+            value={list.filters.printer_id || ''} clearLabel={t('printJobs.allPrinters')}
+            onChange={id => list.changeFilters({ ...list.filters, printer_id: id })} /></div>
           <div><span className="block mb-1">{t('dashboard.model')}</span><ModelSelect aria-label={t('dashboard.model')} value={list.filters.model_id || ''} onChange={(modelId) => list.changeFilters({ ...list.filters, model_id: modelId })} models={models ?? []} emptyLabel={t('printJobs.allModels')} /></div>
-          <label className="block">{t('dashboard.filament')}<select role="listbox" value={list.filters.filament_id || ''} onChange={(event) => list.changeFilters({ ...list.filters, filament_id: event.target.value })} className="mt-1 w-full rounded border p-2"><option value="">{t('printJobs.allFilaments')}</option>{filaments?.map((filament) => <option key={filament.id} value={filament.id}>{filament.brand} {filament.type} — {filament.color}</option>)}</select></label>
+          <div className="block"><FilamentSelect includeArchived label={t('dashboard.filament')} filaments={filaments}
+            value={list.filters.filament_id || ''} clearLabel={t('printJobs.allFilaments')}
+            onChange={id => list.changeFilters({ ...list.filters, filament_id: id })} /></div>
         </div>
       </ListToolbar></div>
       {visibleJobs.length > 0 && <label className="mb-4 inline-flex items-center gap-2 text-sm ui-text-secondary"><SelectAllCheckbox bulk={bulk} />{t('bulk.selectAllVisible')}</label>}

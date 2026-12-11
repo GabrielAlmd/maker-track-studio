@@ -19,7 +19,7 @@ O Maker Track Studio ajuda a registar impressões 3D, materiais e custos. Esta a
 3. Confirme o pedido do Windows e siga os passos do instalador.
 4. Abra **Maker Track Studio** a partir do Menu Iniciar. Na primeira abertura, a aplicação usa o idioma escolhido no instalador.
 
-Uma instalação silenciosa aceita `/LOCALE=en` ou `/LOCALE=pt-PT`, por exemplo: `maker-track-studio-windows-amd64-<versão>-installer.exe /S /LOCALE=pt-PT`. Sem essa opção, o instalador usa um idioma suportado do Windows quando disponível e, caso contrário, inglês. As atualizações mantêm o idioma já guardado pela aplicação.
+As atualizações mantêm o idioma já guardado pela aplicação.
 
 Uma versão sem assinatura de código ou sem reputação estabelecida pode mostrar um aviso do Windows. Descarregue instaladores apenas da página oficial de Releases do projeto e confirme o checksum publicado antes de instalar.
 
@@ -62,6 +62,26 @@ Antes de instalar uma atualização:
 
 Não altere nem copie manualmente os ficheiros internos da base de dados; use sempre a exportação e importação de cópias de segurança.
 
+### Atualizações de software
+
+O gestor de atualizações faz parte da próxima v1.1.0. A v1.0.1 é a versão estável publicada.
+
+Os pacotes de desenvolvimento locais, de pull requests e de execuções manuais
+mostram um identificador como `1.1.0-dev` ou `1.1.0-rc.2.dev` na barra lateral.
+Nesses pacotes, faça as atualizações manualmente. Os pacotes oficiais usam a
+versão exata da etiqueta de lançamento protegida, como `1.1.0` ou `1.1.0-rc.2`.
+
+Após atualizar manualmente da série v1.0.x para uma versão com o gestor de atualizações, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
+
+Estável inclui as versões finais. O canal de candidatas a lançamento inclui também as RC, Beta acrescenta as betas e Alfa inclui todos os canais. Confirme a mudança para um canal de pré-lançamento. Ao voltar ao canal Estável, a aplicação aguarda uma versão final mais recente. A descarga automática guarda o pacote verificado. A instalação é manual nas três distribuições enquanto a aplicação não puder verificar a identidade do editor.
+
+1. Escolha **Descarregar pacote**, guarde a localização apresentada e selecione **Criar cópia e fechar para instalação manual**. Se a verificação da cópia falhar, resolva o erro antes de prosseguir.
+2. Guarde o instalador ou a pasta portátil anterior. No Windows com NSIS, selecione a pasta de instalação existente e siga os avisos de segurança. Extraia os arquivos portáteis para uma pasta nova.
+3. Inicie a nova versão e confirme os registos e o resultado em Definições. As cópias ficam em pastas individuais `recovery-*` na pasta de configuração `3d-printing-cost-tracker/updates` do utilizador. Mantenha a cópia até validar a atualização.
+4. Se o arranque falhar, preserve a área de trabalho e as alterações posteriores. Abra a versão anterior num perfil separado ou numa área de trabalho descartável e importe a cópia correspondente. Nunca abra dados migrados numa versão anterior.
+
+Na distribuição Self-Hosted, utilize o procedimento de atualização e cópia de segurança dos contentores.
+
 ### Se algo não funcionar
 
 Ao reportar um problema, inclua:
@@ -90,7 +110,7 @@ Maker Track Studio helps you record 3D prints, materials, and costs. This applic
 3. Confirm the Windows prompt and follow the installer steps.
 4. Open **Maker Track Studio** from the Start menu. Its first launch uses the installer language.
 
-Silent installation accepts `/LOCALE=en` or `/LOCALE=pt-PT`, for example: `maker-track-studio-windows-amd64-<version>-installer.exe /S /LOCALE=pt-PT`. Without the option, the installer uses a supported Windows locale when available, otherwise English. Upgrades preserve the application language already saved by the user.
+Upgrades preserve the application language already saved by the user.
 
 An unsigned release or one without an established reputation may show a Windows warning. Download installers only from the project’s official Releases page and verify the published checksum before installing.
 
@@ -132,6 +152,26 @@ Before installing an update:
 3. Install the new version and confirm that your data is still visible.
 
 Do not edit or copy the internal database files manually; always use backup export and import.
+
+### Software Updates
+
+The updater is part of the upcoming v1.1.0 release. v1.0.1 is the published stable release.
+
+Local, pull request and manual workflow packages show a development identifier
+such as `1.1.0-dev` or `1.1.0-rc.2.dev` in the sidebar. Update those packages
+manually. Official packages use the exact protected release tag version, such
+as `1.1.0` or `1.1.0-rc.2`.
+
+After manually upgrading from v1.0.x to an updater-enabled release, open **Settings > Software Updates**. Stable, notify-only and daily checks are the defaults. Choose startup (one-hour cooldown), daily or weekly checks. Manual mode sends a request only when you check. A failed or offline check keeps the last successful time. Normal work stays available. A rate limit also applies to manual checks.
+
+Stable offers final releases. RC adds release candidates, Beta also adds betas, and Alpha adds alphas. Confirm preview changes. Returning to Stable waits for a newer final version. Automatic download saves a verified package. Installation is manual for the Windows installer, Windows portable ZIP and Linux archive because the updater lacks a pinned publisher identity.
+
+1. Choose **Download package**, record the displayed location, then select **Back up and close for manual installation**. If backup verification fails, keep using the current version and resolve the error first.
+2. Keep the prior installer or portable folder. For NSIS select the existing installation directory and follow Windows security prompts. For ZIP or tar.gz extract to a new folder. The Windows portable build is inside the versioned folder in the ZIP.
+3. Start the new version and verify Settings, your records and the reported upgrade result. Recovery ZIPs are in individual `recovery-*` directories inside the per-user `3d-printing-cost-tracker/updates` configuration folder. Keep the ZIP until you accept the upgrade.
+4. If startup fails, preserve the current workspace and any later changes. Use a separate local profile or disposable workspace with the previous distribution, then import the matching pre-upgrade ZIP. Never open a migrated workspace with an older release. Keep both workspaces for reconciliation.
+
+Self-Hosted administrators use the existing container upgrade and backup procedure.
 
 ### If something goes wrong
 

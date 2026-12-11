@@ -39,10 +39,16 @@ export default defineConfig({
     timezoneId: 'Europe/Lisbon',
     reducedMotion: 'reduce',
   },
-  webServer: {
+  webServer: [{
     command: usePrebuiltWeb ? previewCommand : `npm run build && ${previewCommand}`,
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-  },
+  }, {
+    command: (usePrebuiltWeb ? '' : 'node ../desktop/scripts/build-frontend.mjs && ') +
+      'npm run preview -- --host 127.0.0.1 --port 4174 --outDir ../desktop/frontend/dist',
+    url: 'http://127.0.0.1:4174',
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  }],
 });

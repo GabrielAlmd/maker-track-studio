@@ -2,10 +2,13 @@ package saleshandlers
 
 import (
 	"errors"
-	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
-	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"net/http"
+	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/reconciliation"
+	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -13,11 +16,16 @@ import (
 const salesSummaryRecentLimit = 5
 
 // GetSalesSummary returns all-time business metrics. Operational counters use
-// active/non-cancelled Orders, while every financial field uses completed
+// active/non-cancelled Orders, while legacy financial fields use completed
 // Orders and their frozen historical cost/profit snapshots only.
 func GetSalesSummary(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		summary, err := buildSalesSummary(db)
+		var summary salesdto.SalesSummaryDTO
+		err := db.Transaction(func(tx *gorm.DB) error {
+			var err error
+			summary, err = buildSalesSummary(tx)
+			return err
+		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve Sales summary"})
 			return
@@ -85,7 +93,7 @@ func buildSalesSummary(db *gorm.DB) (salesdto.SalesSummaryDTO, error) {
 		}
 	}
 	if summary.RevenueCents > 0 {
-		basisPoints, ok := salesMarginBasisPoints(summary.NetProfitCents, summary.RevenueCents)
+		basisPoints, ok := costing.Percent(summary.NetProfitCents, summary.RevenueCents)
 		if !ok {
 			return salesdto.SalesSummaryDTO{}, errSalesMoneyOverflow
 		}
@@ -120,5 +128,7 @@ func buildSalesSummary(db *gorm.DB) (salesdto.SalesSummaryDTO, error) {
 		summary.RecentOrders = append(summary.RecentOrders, item)
 	}
 
-	return summary, nil
+	activity, err := reconciliation.Read(db, time.Time{}, time.Time{})
+	summary.V2 = activity.Total
+	return summary, err
 }

@@ -7,7 +7,8 @@ migrations.
 
 The backend provides filaments, purchases, models, print jobs, cost breakdowns,
 dashboard summaries, settings and SQLite ZIP backups. All routes are available
-to the local desktop application.
+to the local desktop application. The [model material requirements](../../docs/MODEL_MATERIALS.md)
+guide documents Model CRUD, legacy aggregate fields and backup compatibility.
 
 The local data-migration routes inspect bounded CSV/XLSX uploads, expose template
 schemas, preview mapping/validation/duplicate decisions and commit supported
@@ -18,6 +19,9 @@ Standalone access requires the authenticated proxy described in
 requirements are in the [Self-Hosted guide](../../docs/SELF_HOSTED.md). Both the
 desktop and standalone entry points bind to loopback; CORS does not protect the
 API from other local processes. Do not expose it directly on a LAN interface.
+
+The [internal Business budgets contract](../../docs/BUSINESS_BUDGETS.md)
+documents versioned customer and estimate routes, revisions and backups.
 
 ## Configuration
 
@@ -87,3 +91,43 @@ go vet ./...
 Tests cover CRUD and cost flows, SQLite initialization, backup validation/round
 trips, and spreadsheet mapping, duplicate, relationship and rollback behavior.
 They use temporary or in-memory SQLite databases.
+
+## Planned v1.1.0 production contract
+
+[INV-01 architecture](../../docs/architecture/PRODUCTION_V1_1.md) specifies
+plate plans, executed runs, accepted output and the BUS-01 boundary. This is a
+review proposal; existing routes and schema are unchanged. Test-only examples
+run with `go test ./architecture`.
+
+[BUS-01 architecture](../../docs/architecture/BUSINESS_V1_1.md) specifies
+independent commercial states, Inventory transaction boundaries, stable revisions,
+future `/v2/business/...` contracts and compatibility for the existing Sales API.
+It resolves the production handoff for cost attribution and legacy open orders.
+These are design contracts, not available endpoints; no runtime or schema change
+is included in #19. Existing SQLite rollback/backup tests remain the regression
+evidence alongside the test-only business examples in `architecture`.
+
+## Production lifecycle API
+
+See [INV-03 production lifecycle](../../docs/PRODUCTION_LIFECYCLE.md) for the
+versioned aggregate endpoints, retry/revision contract and schema 6 migration.
+
+Core Inventory exposes adjustment, audit history and availability endpoints in both runtimes. See the [Inventory API and quantity contract](../../docs/INVENTORY_LEDGER.md).
+
+
+## Filament purchasing metadata
+
+The existing Filaments endpoints accept optional `product_url`. The Inventory
+Materials response also includes a saved catalog URL. Single purchase create
+and update and each batch item accept optional `supplier`,
+`supplier_reference` and `purchase_url`. A batch item's `new_filament`
+accepts `product_url` as well. Batch inline creation returns HTTP 409 when the
+trimmed brand, type and color match a catalog row. Select that row by UUID and
+keep the purchase metadata on the purchase item.
+
+Text fields are trimmed and limited to 200 characters. URLs must be absolute
+HTTP or HTTPS URLs without embedded credentials and are limited to 2,048
+characters. Omitted or null fields on updates keep their saved values; an empty
+string clears the field. Responses omit empty metadata. The existing batch
+transaction commits purchase metadata and stock movements together. SQLite
+backup schema 23 carries these fields in the core tables.

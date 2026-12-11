@@ -8,10 +8,12 @@ import (
 	"strings"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/dto"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 )
 
 type FilamentInput struct {
+	ProductURL     *string `json:"product_url"`
 	Brand          string  `json:"brand" binding:"required,max=200"`
 	Type           string  `json:"type" binding:"required,max=200"`
 	Color          string  `json:"color" binding:"required,max=200"`
@@ -60,7 +62,7 @@ func GetFilaments(db *gorm.DB) gin.HandlerFunc {
 					return
 				}
 				if low == "true" {
-					query = query.Where("times_purchased > 0 AND times_used >= times_purchased")
+					query = query.Where("NOT archived AND NOT warnings_disabled AND id IN (SELECT item_id FROM inventory_movements WHERE item_type = ? GROUP BY item_id HAVING "+inventory.VerifiedStockSQL+" AND SUM(quantity) <= filaments.stock_threshold_mg)", "filament")
 				}
 			}
 		}
@@ -83,15 +85,7 @@ func GetFilaments(db *gorm.DB) gin.HandlerFunc {
 			// Map purchases
 			var purchases []dto.FilamentPurchaseDTO
 			for _, p := range f.Purchases {
-				purchases = append(purchases, dto.FilamentPurchaseDTO{
-					ID:           p.ID,
-					FilamentID:   p.FilamentID,
-					Price:        p.Price,
-					Amount:       p.Amount,
-					PurchaseDate: p.PurchaseDate,
-					CreatedAt:    p.CreatedAt,
-					UpdatedAt:    p.UpdatedAt,
-				})
+				purchases = append(purchases, purchaseDTO(p))
 			}
 			// Map print jobs
 			var printJobs []dto.PrintJobFilamentDTO
@@ -104,6 +98,8 @@ func GetFilaments(db *gorm.DB) gin.HandlerFunc {
 				})
 			}
 			dtoList = append(dtoList, dto.FilamentDTO{
+				Archived:       f.Archived,
+				ProductURL:     f.ProductURL,
 				ID:             f.ID,
 				Brand:          f.Brand,
 				Type:           f.Type,
@@ -162,15 +158,7 @@ func GetFilament(db *gorm.DB) gin.HandlerFunc {
 		// Map purchases
 		var purchases []dto.FilamentPurchaseDTO
 		for _, p := range f.Purchases {
-			purchases = append(purchases, dto.FilamentPurchaseDTO{
-				ID:           p.ID,
-				FilamentID:   p.FilamentID,
-				Price:        p.Price,
-				Amount:       p.Amount,
-				PurchaseDate: p.PurchaseDate,
-				CreatedAt:    p.CreatedAt,
-				UpdatedAt:    p.UpdatedAt,
-			})
+			purchases = append(purchases, purchaseDTO(p))
 		}
 		// Map print jobs
 		var printJobs []dto.PrintJobFilamentDTO
@@ -183,6 +171,8 @@ func GetFilament(db *gorm.DB) gin.HandlerFunc {
 			})
 		}
 		dtoObj := dto.FilamentDTO{
+			Archived:       f.Archived,
+			ProductURL:     f.ProductURL,
 			ID:             f.ID,
 			Brand:          f.Brand,
 			Type:           f.Type,
@@ -211,7 +201,7 @@ func GetFilament(db *gorm.DB) gin.HandlerFunc {
 func CreateFilament(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input FilamentInput
-		if err := c.ShouldBindJSON(&input); err != nil {
+		if err := c.ShouldBindJSON(&input); err != nil || !optionalPurchaseURL(input.ProductURL) {
 			c.JSON(400, gin.H{"error": "Invalid input"})
 			return
 		}
@@ -233,11 +223,16 @@ func CreateFilament(db *gorm.DB) gin.HandlerFunc {
 			TimesUsed:      input.TimesUsed,
 			TimesPurchased: input.TimesPurchased,
 		}
+		if input.ProductURL != nil {
+			filament.ProductURL = *input.ProductURL
+		}
 		if err := db.Create(&filament).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to create filament"})
 			return
 		}
 		dtoObj := dto.FilamentDTO{
+			Archived:       filament.Archived,
+			ProductURL:     filament.ProductURL,
 			ID:             filament.ID,
 			Brand:          filament.Brand,
 			Type:           filament.Type,
@@ -278,7 +273,7 @@ func UpdateFilament(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var input FilamentInput
-		if err := c.ShouldBindJSON(&input); err != nil {
+		if err := c.ShouldBindJSON(&input); err != nil || !optionalPurchaseURL(input.ProductURL) {
 			c.JSON(400, gin.H{"error": "Invalid input"})
 			return
 		}
@@ -300,11 +295,18 @@ func UpdateFilament(db *gorm.DB) gin.HandlerFunc {
 		filament.TimesUsed = input.TimesUsed
 		filament.TimesPurchased = input.TimesPurchased
 
-		if err := db.Save(&filament).Error; err != nil {
+		fields := []string{"Brand", "Type", "Color", "AvgPrice", "PersonalScore", "TimesUsed", "TimesPurchased"}
+		if input.ProductURL != nil {
+			filament.ProductURL = *input.ProductURL
+			fields = append(fields, "ProductURL")
+		}
+		if err := db.Model(&filament).Select(fields).Updates(&filament).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Failed to update filament"})
 			return
 		}
 		dtoObj := dto.FilamentDTO{
+			Archived:       filament.Archived,
+			ProductURL:     filament.ProductURL,
 			ID:             filament.ID,
 			Brand:          filament.Brand,
 			Type:           filament.Type,
@@ -332,15 +334,6 @@ func UpdateFilament(db *gorm.DB) gin.HandlerFunc {
 // @Router       /filaments/{id} [delete]
 func DeleteFilament(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-		if _, err := uuid.Parse(id); err != nil {
-			c.JSON(400, gin.H{"error": "Invalid UUID"})
-			return
-		}
-		if err := db.Where("id = ?", id).Delete(&models.Filament{}).Error; err != nil {
-			c.JSON(500, gin.H{"error": "Failed to delete filament"})
-			return
-		}
-		c.Status(204) // No content response
+		deleteInventoryItem(c, db, "filament", &models.Filament{})
 	}
 }

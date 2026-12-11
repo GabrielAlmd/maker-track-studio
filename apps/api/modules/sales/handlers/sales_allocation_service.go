@@ -1,6 +1,8 @@
 package saleshandlers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
@@ -64,13 +66,31 @@ func allocationCapacityDTO(job models.PrintJob, allocated int64) salesdto.PrintJ
 	}
 }
 
-func loadSalesOrderAllocationsDTO(db *gorm.DB, orderID uuid.UUID) (salesdto.SalesOrderAllocationsDTO, error) {
+func loadAllocationOrder(db *gorm.DB, orderID uuid.UUID) (salesmodels.SalesOrder, error) {
 	var order salesmodels.SalesOrder
-	if err := db.Preload("Items", func(tx *gorm.DB) *gorm.DB {
+	err := db.Preload("Items", func(tx *gorm.DB) *gorm.DB {
 		return tx.Order("created_at ASC, id ASC")
 	}).Preload("Items.Allocations", func(tx *gorm.DB) *gorm.DB {
 		return tx.Order("created_at ASC, id ASC")
-	}).First(&order, "id = ?", orderID).Error; err != nil {
+	}).First(&order, "id = ?", orderID).Error
+	return order, err
+}
+
+func allocationRevision(order salesmodels.SalesOrder) string {
+	hash := sha256.New()
+	fmt.Fprintf(hash, "%s:%d", order.ID, order.UpdatedAt.UnixNano())
+	for _, item := range order.Items {
+		fmt.Fprintf(hash, "|%s:%s:%d", item.ID, item.ModelID, item.Quantity)
+		for _, row := range item.Allocations {
+			fmt.Fprintf(hash, ";%s:%d:%d", row.ID, row.UnitsAllocated, row.UpdatedAt.UnixNano())
+		}
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+func loadSalesOrderAllocationsDTO(db *gorm.DB, orderID uuid.UUID) (salesdto.SalesOrderAllocationsDTO, error) {
+	order, err := loadAllocationOrder(db, orderID)
+	if err != nil {
 		return salesdto.SalesOrderAllocationsDTO{}, err
 	}
 
@@ -104,6 +124,7 @@ func loadSalesOrderAllocationsDTO(db *gorm.DB, orderID uuid.UUID) (salesdto.Sale
 	}
 
 	result := salesdto.SalesOrderAllocationsDTO{
+		Revision:     allocationRevision(order),
 		SalesOrderID: order.ID,
 		Items:        make([]salesdto.SalesOrderItemAllocationsDTO, 0, len(order.Items)),
 	}
@@ -118,6 +139,7 @@ func loadSalesOrderAllocationsDTO(db *gorm.DB, orderID uuid.UUID) (salesdto.Sale
 				ID:                  allocation.ID,
 				SalesOrderItemID:    allocation.SalesOrderItemID,
 				PrintJobID:          allocation.PrintJobID,
+				PrintRunItemID:      allocation.PrintRunItemID,
 				UnitsAllocated:      allocation.UnitsAllocated,
 				ProductionCostCents: allocation.ProductionCostCents,
 				CreatedAt:           allocation.CreatedAt,
@@ -139,6 +161,7 @@ func loadSalesOrderAllocationsDTO(db *gorm.DB, orderID uuid.UUID) (salesdto.Sale
 }
 
 func replaceSalesOrderAllocations(db *gorm.DB, orderID uuid.UUID, input salesdto.SalesOrderAllocationsRequest) (salesdto.SalesOrderAllocationsDTO, error) {
+	var result salesdto.SalesOrderAllocationsDTO
 	err := db.Transaction(func(tx *gorm.DB) error {
 		// SQLite permits one writer. Taking its writer lock before any capacity
 		// read serializes allocation checks across different Sales Orders too.
@@ -149,24 +172,27 @@ func replaceSalesOrderAllocations(db *gorm.DB, orderID uuid.UUID, input salesdto
 			return err
 		}
 
-		var order salesmodels.SalesOrder
-		if err := tx.First(&order, "id = ?", orderID).Error; err != nil {
+		order, err := loadAllocationOrder(tx, orderID)
+		if err != nil {
 			return err
+		}
+		if order.IsV2() {
+			return errFormalOrder
 		}
 		if order.FulfilmentStatus == salesmodels.SalesOrderFulfilmentCompleted ||
 			order.FulfilmentStatus == salesmodels.SalesOrderFulfilmentCancelled {
 			return errSalesAllocationsNotEditable
 		}
 
-		var items []salesmodels.SalesOrderItem
-		if err := tx.Where("sales_order_id = ?", orderID).Find(&items).Error; err != nil {
-			return err
+		if input.ExpectedRevision != "" && input.ExpectedRevision != allocationRevision(order) {
+			return errSalesAllocationConcurrentConflict
 		}
-		itemsByID := make(map[uuid.UUID]salesmodels.SalesOrderItem, len(items))
-		itemIDs := make([]uuid.UUID, 0, len(items))
-		for _, item := range items {
+
+		itemsByID := make(map[uuid.UUID]salesmodels.SalesOrderItem, len(order.Items))
+		var existing []salesmodels.SalesOrderAllocation
+		for _, item := range order.Items {
 			itemsByID[item.ID] = item
-			itemIDs = append(itemIDs, item.ID)
+			existing = append(existing, item.Allocations...)
 		}
 
 		jobIDs := make([]uuid.UUID, 0, len(input.Allocations))
@@ -195,12 +221,12 @@ func replaceSalesOrderAllocations(db *gorm.DB, orderID uuid.UUID, input salesdto
 			}
 		}
 
-		itemTotals := make(map[uuid.UUID]int64, len(items))
+		itemTotals := make(map[uuid.UUID]int64, len(order.Items))
 		jobTotals := make(map[uuid.UUID]int64, len(jobIDs))
 		for _, requested := range input.Allocations {
 			item := itemsByID[requested.SalesOrderItemID]
 			job := jobsByID[requested.PrintJobID]
-			if item.ModelID == nil || job.ModelID == nil || *item.ModelID != *job.ModelID {
+			if job.WorkflowVersion > 1 || item.ModelID == nil || job.ModelID == nil || *item.ModelID != *job.ModelID {
 				return errSalesAllocationModelConflict
 			}
 			units := int64(requested.UnitsAllocated)
@@ -226,24 +252,40 @@ func replaceSalesOrderAllocations(db *gorm.DB, orderID uuid.UUID, input salesdto
 			}
 		}
 
-		if len(itemIDs) > 0 {
-			if err := tx.Where("sales_order_item_id IN ?", itemIDs).
-				Delete(&salesmodels.SalesOrderAllocation{}).Error; err != nil {
+		byPair := map[string]salesmodels.SalesOrderAllocation{}
+		for _, a := range existing {
+			if a.PrintJobID != nil {
+				byPair[allocationPairKey(a.SalesOrderItemID, *a.PrintJobID)] = a
+			}
+		}
+		keep := map[uuid.UUID]bool{}
+		for _, request := range input.Allocations {
+			key := allocationPairKey(request.SalesOrderItemID, request.PrintJobID)
+			if prior, ok := byPair[key]; ok {
+				keep[prior.ID] = true
+				if prior.UnitsAllocated != request.UnitsAllocated {
+					if err := tx.Model(&prior).Update("units_allocated", request.UnitsAllocated).Error; err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			row := salesmodels.SalesOrderAllocation{SalesOrderItemID: request.SalesOrderItemID, PrintJobID: &request.PrintJobID, UnitsAllocated: request.UnitsAllocated}
+			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
 		}
-		for _, requested := range input.Allocations {
-			printJobID := requested.PrintJobID
-			allocation := salesmodels.SalesOrderAllocation{
-				SalesOrderItemID: requested.SalesOrderItemID,
-				PrintJobID:       &printJobID,
-				UnitsAllocated:   requested.UnitsAllocated,
-			}
-			if err := tx.Create(&allocation).Error; err != nil {
-				return err
+		for _, a := range existing {
+			if !keep[a.ID] {
+				if err := tx.Delete(&a).Error; err != nil {
+					return err
+				}
 			}
 		}
-		return nil
+		// Read the saved response before releasing the writer lock so a
+		// competing allocation cannot lock the tables after we have committed.
+		result, err = loadSalesOrderAllocationsDTO(tx, orderID)
+		return err
 	})
 	if err != nil {
 		if isSQLiteAllocationLockError(err) {
@@ -251,7 +293,7 @@ func replaceSalesOrderAllocations(db *gorm.DB, orderID uuid.UUID, input salesdto
 		}
 		return salesdto.SalesOrderAllocationsDTO{}, err
 	}
-	return loadSalesOrderAllocationsDTO(db, orderID)
+	return result, nil
 }
 
 func isSQLiteAllocationLockError(err error) bool {

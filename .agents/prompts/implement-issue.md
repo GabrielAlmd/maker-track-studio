@@ -64,6 +64,11 @@ Locate the relevant:
 
 Search for similar features already implemented elsewhere in the repository and reuse established patterns.
 
+Record the relevant components, hooks, services, validators and calculation
+entry points you found. Identify the owners and downstream consumers of the
+affected data. Explain what you will reuse or extend and justify any new
+abstraction by naming the gap in the existing implementation.
+
 Do not introduce a new architectural pattern when an appropriate pattern already exists.
 
 Determine the root cause before fixing a bug.
@@ -79,6 +84,7 @@ Before editing, briefly state:
 - root cause or missing capability
 - files/components likely to change
 - implementation approach
+- existing functionality to reuse and the rationale for any new abstraction
 - tests that need to be added or updated
 - any migration or compatibility considerations
 
@@ -166,29 +172,23 @@ If something cannot be executed in the current environment, clearly state:
 
 Do not claim that a test passed unless you actually ran it successfully.
 
-## 7. Review your own changes
+## 7. Run the consistency review
 
-Before finishing, inspect the final diff as if you were reviewing someone else's pull request.
+Follow [Review implementation consistency](review-consistency.md) on the
+complete diff against the current verified `develop`. Use its risk criteria to
+determine whether a separate reviewer is required. Resolve in-scope blocking
+findings and repeat the affected checks and review on the updated diff.
 
-Check for:
+Record the decision, reviewed commits, reviewer type, findings and validation
+evidence in the PR. Open or keep a Draft PR while implementation, mandatory
+local validation or consistency review is incomplete. Report hosted checks
+separately and verify required CI on the final PR head before merge readiness.
 
-- incomplete acceptance criteria
-- accidental unrelated changes
-- duplicated logic
-- dead code
-- debugging code
-- hard-coded values
-- inconsistent naming
-- missing error handling
-- missing tests
-- regression risks
-- UI inconsistencies
-- backwards compatibility problems
-- database migration problems
-- security issues
-- performance regressions
+## Commits and pull requests
 
-Fix any problems found.
+Branch from current develop in the official repository for internal contributions or in a fork for external contributions. Target the official develop branch and use Squash and merge only after maintainer authorization.
+
+Before pushing, validate commit subjects and the PR title and description against the commit and PR conventions in section 8 of `.agents/prompts/plan-release.md`. Use `.github/PULL_REQUEST_TEMPLATE.md` and distinguish executed checks from pending CI.
 
 ## 8. Final report
 
@@ -241,6 +241,6 @@ Only ask for clarification if a genuinely blocking product decision cannot safel
 
 Otherwise, make the safest reasonable decision, document it in the final report, and continue.
 
-The definition of done is:
-
-**Issue requirements satisfied + implementation complete + regression coverage added + relevant validation passing + diff reviewed.**
+The definition of done requires satisfied issue criteria, complete implementation,
+applicable regression coverage and passing validation, and a completed
+consistency review with no unresolved blockers.

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -143,10 +144,13 @@ func CreatePrinter(db *gorm.DB) gin.HandlerFunc {
 				return err
 			}
 			p.IsDefault = count == 0
-			config, err := loadRawCostConfig(tx)
+			config, err := productioncost.LoadConfig(tx)
 			if err != nil {
 				return err
 			}
+			// Workspace equipment totals belong to the workspace scenario.
+			// Only an explicit amount belongs to this new physical printer.
+			config["printer_upfront_cost"] = 0
 			if suppliedCostConfig != nil {
 				for key, value := range suppliedCostConfig {
 					if value == nil {

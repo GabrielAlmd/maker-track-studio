@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/reconciliation"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 	"time"
@@ -20,6 +21,9 @@ type SalesChannelDTO struct {
 // SalesOrderItemDTO intentionally exposes the historical Model name snapshot
 // separately from the optional live Model link.
 type SalesOrderItemDTO struct {
+	DiscountCents     int64      `json:"discount_cents,omitempty"`
+	BudgetLineID      *uuid.UUID `json:"budget_line_id,omitempty"`
+	NetCents          int64      `json:"net_cents"`
 	ID                uuid.UUID  `json:"id"`
 	SalesOrderID      uuid.UUID  `json:"sales_order_id"`
 	ModelID           *uuid.UUID `json:"model_id,omitempty"`
@@ -37,6 +41,7 @@ type SalesOrderAllocationDTO struct {
 	ID                  uuid.UUID                      `json:"id"`
 	SalesOrderItemID    uuid.UUID                      `json:"sales_order_item_id"`
 	PrintJobID          *uuid.UUID                     `json:"print_job_id,omitempty"`
+	PrintRunItemID      *uuid.UUID                     `json:"print_run_item_id,omitempty"`
 	UnitsAllocated      int                            `json:"units_allocated"`
 	ProductionCostCents *int64                         `json:"production_cost_cents,omitempty"`
 	PrintJob            *PrintJobAllocationCapacityDTO `json:"print_job,omitempty"`
@@ -63,6 +68,7 @@ type SalesOrderItemAllocationsDTO struct {
 }
 
 type SalesOrderAllocationsDTO struct {
+	Revision     string                         `json:"revision"`
 	SalesOrderID uuid.UUID                      `json:"sales_order_id"`
 	Items        []SalesOrderItemAllocationsDTO `json:"items"`
 }
@@ -76,7 +82,8 @@ type SalesOrderAllocationRequest struct {
 // SalesOrderAllocationsRequest is a complete replacement document. Treating
 // the allocation set as one write keeps multi-item changes atomic.
 type SalesOrderAllocationsRequest struct {
-	Allocations []SalesOrderAllocationRequest `json:"allocations"`
+	ExpectedRevision string                        `json:"expected_revision,omitempty" binding:"omitempty,len=64"`
+	Allocations      []SalesOrderAllocationRequest `json:"allocations"`
 }
 
 type PrintJobAllocationUsageDTO struct {
@@ -102,6 +109,7 @@ type SalesMarginDTO struct {
 // SalesOrderProfitabilityDTO keeps Sales money in integer cents. Values that
 // depend on unresolved production cost remain nil rather than appearing as 0.
 type SalesOrderProfitabilityDTO struct {
+	CostBasis            string         `json:"cost_basis,omitempty"`
 	State                string         `json:"state"` // calculated, not_calculated
 	Reason               string         `json:"reason,omitempty"`
 	RevenueCents         int64          `json:"revenue_cents"`
@@ -112,22 +120,26 @@ type SalesOrderProfitabilityDTO struct {
 	Margin               SalesMarginDTO `json:"margin"`
 }
 type SalesOrderDTO struct {
-	ID                 uuid.UUID                              `json:"id"`
-	Reference          string                                 `json:"reference"`
-	OrderDate          time.Time                              `json:"order_date"`
-	SalesChannelID     *uuid.UUID                             `json:"sales_channel_id,omitempty"`
-	SalesChannel       *SalesChannelDTO                       `json:"sales_channel,omitempty"`
-	FulfilmentStatus   salesmodels.SalesOrderFulfilmentStatus `json:"fulfilment_status"`
-	PaymentStatus      salesmodels.SalesOrderPaymentStatus    `json:"payment_status"`
-	PackagingCostCents int64                                  `json:"packaging_cost_cents"`
-	ShippingCostCents  int64                                  `json:"shipping_cost_cents"`
-	PlatformFeeCents   int64                                  `json:"platform_fee_cents"`
-	OtherCostCents     int64                                  `json:"other_cost_cents"`
-	Notes              string                                 `json:"notes"`
-	Items              []SalesOrderItemDTO                    `json:"items"`
-	Profitability      SalesOrderProfitabilityDTO             `json:"profitability"`
-	CreatedAt          time.Time                              `json:"created_at"`
-	UpdatedAt          time.Time                              `json:"updated_at"`
+	Source                string                                 `json:"source,omitempty"`
+	WorkflowVersion       int                                    `json:"workflow_version"`
+	LegacyWriteSupported  bool                                   `json:"legacy_write_supported"`
+	LegacyProjectionLossy bool                                   `json:"legacy_projection_lossy"`
+	ID                    uuid.UUID                              `json:"id"`
+	Reference             string                                 `json:"reference"`
+	OrderDate             time.Time                              `json:"order_date"`
+	SalesChannelID        *uuid.UUID                             `json:"sales_channel_id,omitempty"`
+	SalesChannel          *SalesChannelDTO                       `json:"sales_channel,omitempty"`
+	FulfilmentStatus      salesmodels.SalesOrderFulfilmentStatus `json:"fulfilment_status"`
+	PaymentStatus         salesmodels.SalesOrderPaymentStatus    `json:"payment_status"`
+	PackagingCostCents    int64                                  `json:"packaging_cost_cents"`
+	ShippingCostCents     int64                                  `json:"shipping_cost_cents"`
+	PlatformFeeCents      int64                                  `json:"platform_fee_cents"`
+	OtherCostCents        int64                                  `json:"other_cost_cents"`
+	Notes                 string                                 `json:"notes"`
+	Items                 []SalesOrderItemDTO                    `json:"items"`
+	Profitability         SalesOrderProfitabilityDTO             `json:"profitability"`
+	CreatedAt             time.Time                              `json:"created_at"`
+	UpdatedAt             time.Time                              `json:"updated_at"`
 }
 
 // SalesSummaryRecentOrderDTO keeps the Dashboard payload compact while using
@@ -145,6 +157,7 @@ type SalesSummaryRecentOrderDTO struct {
 // SalesSummaryDTO separates operational counters from completed-order
 // financial history. All monetary values remain integer cents.
 type SalesSummaryDTO struct {
+	V2                  reconciliation.Totals        `json:"v2_reconciliation"`
 	ActiveOrderCount    int64                        `json:"active_order_count"`
 	CompletedOrderCount int64                        `json:"completed_order_count"`
 	UnpaidOrderCount    int64                        `json:"unpaid_order_count"`
@@ -168,9 +181,10 @@ type SalesChannelRequest struct {
 // SalesOrderItemRequest excludes ModelNameSnapshot by design. The API always
 // reads the current Model name and owns creation of the historical snapshot.
 type SalesOrderItemRequest struct {
-	ModelID        uuid.UUID `json:"model_id"`
-	Quantity       int       `json:"quantity"`
-	UnitPriceCents int64     `json:"unit_price_cents"`
+	ID             *uuid.UUID `json:"id,omitempty"`
+	ModelID        uuid.UUID  `json:"model_id"`
+	Quantity       int        `json:"quantity"`
+	UnitPriceCents int64      `json:"unit_price_cents"`
 }
 
 type SalesOrderRequest struct {

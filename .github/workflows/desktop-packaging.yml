@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       required: ${{ steps.paths.outputs.self-hosted }}
+      desktop: ${{ steps.desktop.outputs.changed }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,6 +38,16 @@ jobs:
         run: |
           python3 scripts/ci/test_self_hosted_changes.py
           python3 scripts/ci/test_release_source.py
+          python3 scripts/ci/test_self_hosted_qualification.py
+          python3 scripts/ci/test_release_body.py
+      - name: Select desktop package validation
+        id: desktop
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- apps/desktop scripts/ci/release_tag.py .github/workflows/desktop-packaging.yml; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Select self-hosted validation
         id: paths
         run: git diff --name-only --no-renames -z HEAD^1 HEAD | python3 scripts/ci/self_hosted_changes.py >> "$GITHUB_OUTPUT"
@@ -45,20 +56,21 @@ jobs:
     name: Validate release tag
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
+    outputs:
+      kind: ${{ steps.source.outputs.kind }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate version and main ancestry
+      - name: Validate release authority, tag and source commit
+        id: source
         env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo '::error::Release tag must be vMAJOR.MINOR.PATCH with an optional prerelease.'
-            exit 1
-          fi
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo '::error::Release commit must belong to main.'; exit 1; }
+          TAG_PROTECTED: ${{ github.ref_protected }}
+        run: python3 scripts/ci/release_tag.py
+      - name: Validate reviewed stable release notes
+        if: steps.source.outputs.kind == 'stable'
+        run: python3 scripts/ci/release_body.py notes
 
   quality:
     uses: ./.github/workflows/ci-pr.yml
@@ -68,9 +80,12 @@ jobs:
     uses: ./.github/workflows/browser-quality.yml
 
   package-desktop-linux:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'public'))
+    if: >-
+      always() && !cancelled() && needs.quality.result == 'success' &&
+      (needs.release-tag-validation.result == 'success' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'public' || needs.self-hosted-changes.outputs.desktop == 'true')))
     name: Build and test Linux
-    needs: quality
+    needs: [quality, release-tag-validation, self-hosted-changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -92,6 +107,11 @@ jobs:
         with:
           name: desktop-frontend
           path: apps/desktop/frontend/dist
+      - name: Test desktop lifecycle and updater
+        working-directory: apps/desktop
+        run: |
+          go vet ./...
+          go test -race ./...
       - name: Build desktop using the tested frontend
         working-directory: apps/desktop
         env:
@@ -117,6 +137,12 @@ jobs:
           --server-args="-screen 0 1280x800x24 -ac"
           bash scripts/smoke-test-linux-bundle.sh
           "build/releases/maker-track-studio-linux-amd64-${RELEASE_ID}.tar.gz"
+      - name: Qualify Linux portable upgrade and isolated recovery
+        run: |
+          curl --fail --location --proto '=https' --proto-redir '=https' --output "$RUNNER_TEMP/baseline.tar.gz" https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.0.1/maker-track-studio-linux-amd64-1.0.1.tar.gz
+          echo "54a0d6257d335e53164c17e701eba0af6473f544680f4046813a77db53616567  $RUNNER_TEMP/baseline.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/baseline.tar.gz" -C "$RUNNER_TEMP"
+          xvfb-run -a python3 apps/desktop/scripts/qualify-upgrade.py --baseline "$RUNNER_TEMP/maker-track-studio-linux-amd64-1.0.1/Maker Track Studio" --candidate "apps/desktop/build/releases/maker-track-studio-linux-amd64-$RELEASE_ID/Maker Track Studio" --version "$BUILD_VERSION"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux
@@ -126,8 +152,11 @@ jobs:
 
   package-desktop-windows:
     name: Build and test Windows
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'public'))
-    needs: quality
+    if: >-
+      always() && !cancelled() && needs.quality.result == 'success' &&
+      (needs.release-tag-validation.result == 'success' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'public' || needs.self-hosted-changes.outputs.desktop == 'true')))
+    needs: [quality, release-tag-validation, self-hosted-changes]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -181,6 +210,9 @@ jobs:
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: node scripts/build.mjs -s -platform windows/amd64 -nsis
+      - name: Test native Windows updater and lifecycle
+        working-directory: apps/desktop
+        run: go test ./...
       - name: Locate NSIS installer
         id: locate_installer
         shell: pwsh
@@ -194,7 +226,7 @@ jobs:
           "installer_path=$($installer.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Check Windows signing inputs
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        if: needs.release-tag-validation.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected)
         id: signing_inputs
         shell: pwsh
         env:
@@ -239,6 +271,14 @@ jobs:
         run: ./apps/desktop/scripts/smoke-test-windows-bundle.ps1 -ArchivePath apps/desktop/build/releases/maker-track-studio-windows-amd64-$env:RELEASE_ID.zip
       - name: Test Windows installer
         run: ./apps/desktop/scripts/smoke-test-windows-installer.ps1 -InstallerPath apps/desktop/build/releases/maker-track-studio-windows-amd64-$env:RELEASE_ID-installer.exe
+      - name: Qualify a distinct published Windows installer upgrade
+        shell: pwsh
+        env:
+          CANDIDATE: ${{ steps.locate_installer.outputs.installer_path }}
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'mts-baseline-installer.exe'
+          Invoke-WebRequest 'https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.0.1/maker-track-studio-windows-amd64-1.0.1-installer.exe' -OutFile $old
+          python apps/desktop/scripts/qualify-upgrade.py --baseline $old --candidate $env:CANDIDATE --installer --version $env:BUILD_VERSION
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
@@ -253,38 +293,45 @@ jobs:
     if: >-
       always() && !cancelled() && needs.quality.result == 'success' &&
       ((github.event_name == 'pull_request' && needs.self-hosted-changes.result == 'success' && (github.base_ref == 'main' || needs.self-hosted-changes.outputs.required == 'true')) ||
-       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY))
-    needs: [quality, self-hosted-changes]
+       (github.event_name == 'push' && needs.release-tag-validation.result == 'success' && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY))
+    needs: [quality, self-hosted-changes, release-tag-validation]
     permissions:
       contents: read
+      packages: read
     uses: ./.github/workflows/self-hosted.yml
+    with:
+      require-upgrade: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || needs.release-tag-validation.outputs.kind == 'stable' }}
 
   release-gate:
     name: Release validation gate
-    if: always() && github.event_name == 'pull_request' && github.base_ref == 'main'
-    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows]
+    if: >-
+      always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && needs.release-tag-validation.outputs.kind == 'stable'))
+    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows, release-tag-validation]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every release validation
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require every release validation and current native qualification
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null || {
-            echo '::error::A required release validation failed, was cancelled, or was skipped.'
-            exit 1
-          }
+        run: python3 scripts/ci/self_hosted_qualification.py gate
 
   publish-self-hosted-image:
+    # Stable tag runs skip PR-only jobs upstream of the release gate.
     if: >-
-      always() && !cancelled() && needs.quality.result == 'success' && needs.self-hosted.result == 'success' &&
-      needs.browser-quality.result == 'success' && needs.package-desktop-linux.result == 'success' &&
-      needs.package-desktop-windows.result == 'success' && needs.release-tag-validation.result == 'success' &&
+      always() && !cancelled() && needs.self-hosted.result == 'success' &&
+      needs.release-gate.result == 'success' && needs.release-tag-validation.result == 'success' &&
+      needs.release-tag-validation.outputs.kind == 'stable' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPOSITORY != '' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY
-    needs: [quality, browser-quality, self-hosted, package-desktop-linux, package-desktop-windows, release-tag-validation]
+    needs: [release-gate, self-hosted, release-tag-validation]
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/self-hosted-publish.yml
+    with:
+      baseline: ${{ needs.self-hosted.outputs.baseline }}
 
   publish-desktop-release:
     name: Publish tagged desktop release
@@ -292,51 +339,65 @@ jobs:
       always() && !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
       needs.quality.result == 'success' && needs.browser-quality.result == 'success' &&
       needs.package-desktop-linux.result == 'success' &&
-      needs.package-desktop-windows.result == 'success' && needs.publish-self-hosted-image.result == 'success'
-    needs: [quality, browser-quality, package-desktop-linux, package-desktop-windows, publish-self-hosted-image]
+      needs.package-desktop-windows.result == 'success' && needs.self-hosted.result == 'success' &&
+      needs.release-tag-validation.result == 'success' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY &&
+      ((needs.release-tag-validation.outputs.kind == 'stable' && needs.release-gate.result == 'success' && needs.publish-self-hosted-image.result == 'success') ||
+       (needs.release-tag-validation.outputs.kind == 'preview' && needs.publish-self-hosted-image.result == 'skipped'))
+    needs: [quality, browser-quality, package-desktop-linux, package-desktop-windows, self-hosted, release-tag-validation, release-gate, publish-self-hosted-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: desktop-*
+          pattern: desktop-@(windows|linux)
           path: release-artifacts
       - uses: actions/download-artifact@v8
+        if: needs.release-tag-validation.outputs.kind == 'stable'
         with:
           name: self-hosted-release-evidence
           path: self-hosted-evidence
-      - name: Package self-hosted execution evidence
+      - name: Assemble and verify stable release notes and evidence
+        if: needs.release-tag-validation.outputs.kind == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE: ${{ needs.self-hosted.outputs.baseline }}
         run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" -f target_commitish="$GITHUB_SHA" > generated-notes.json
+          python3 scripts/ci/release_body.py assemble self-hosted-evidence generated-notes.json stable-release-body.md
           tar -czf release-artifacts/self-hosted-execution-evidence.tar.gz -C self-hosted-evidence .
           cp self-hosted-evidence/image-reference.txt release-artifacts/self-hosted-image.txt
-      - name: Prepare release qualification notes
+      - name: Stage exact versioned assets and publish the complete draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ needs.release-tag-validation.outputs.kind }}
         run: |
-          {
-            printf '%s\n\n' 'Self-hosted: trusted LAN use only. Installation on devices is manual. No public port forwarding.'
-            printf '%s\n' 'Pinned multi-platform image (Linux AMD64 and ARM64):'
-            cat self-hosted-evidence/image-reference.txt
-            printf '\n%s\n' 'Execution results (NOT_EXECUTED means no previous published baseline was supplied):'
-            find self-hosted-evidence/runtime-evidence -name result.txt -print -exec cat {} \;
-            printf '\n%s\n' 'Broader browser coverage, physical LAN acceptance and clean staging verification require recorded release qualification evidence. See docs/SELF_HOSTED.md.'
-          } > self-hosted-release-notes.md
-      - name: Checksum release assets
-        run: |
-          cd release-artifacts
-          find . -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*-installer.exe' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-          test -s SHA256SUMS
-      - uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          body_path: self-hosted-release-notes.md
-          files: |
-            release-artifacts/SHA256SUMS
-            release-artifacts/self-hosted-execution-evidence.tar.gz
-            release-artifacts/self-hosted-image.txt
-            release-artifacts/**/*.tar.gz
-            release-artifacts/**/*.zip
-            release-artifacts/**/*-installer.exe
-            release-artifacts/**/*.md
-          fail_on_unmatched_files: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          mkdir publish
+          cp "release-artifacts/desktop-linux/maker-track-studio-linux-amd64-$version.tar.gz" publish/
+          cp "release-artifacts/desktop-windows/maker-track-studio-windows-amd64-$version.zip" publish/
+          cp "release-artifacts/desktop-windows/maker-track-studio-windows-amd64-$version-installer.exe" publish/
+          cp release-artifacts/desktop-windows/README.md publish/
+          flags=(--generate-notes --prerelease --notes 'Desktop preview. Container images are published for stable releases.')
+          expected_body=()
+          latest=true
+          if [[ "$KIND" == stable ]]; then
+            cp release-artifacts/self-hosted-{execution-evidence.tar.gz,image.txt} publish/
+            title=$(jq -er '.name | select(type == "string" and length > 0)' generated-notes.json)
+            flags=(--title "$title" --notes-file stable-release-body.md)
+            expected_body=(stable-release-body.md)
+          else
+            latest=false
+          fi
+          (cd publish && sha256sum -- * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false "${flags[@]}" publish/*
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft) | {id,tag_name,draft,prerelease,body,assets:[.assets[]|{name,size,state,digest}]}' > drafts.jsonl
+          release_id=$(python3 scripts/ci/release_body.py verify-draft drafts.jsonl publish "${expected_body[@]}")
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --method PATCH \
+            -F draft=false -f make_latest="$latest" --jq .html_url

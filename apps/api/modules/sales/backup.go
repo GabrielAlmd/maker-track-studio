@@ -6,22 +6,32 @@ import (
 	"strings"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/budget"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type backupData struct {
+	business    budget.Backup
 	channels    []salesmodels.SalesChannel
 	orders      []salesmodels.SalesOrder
 	items       []salesmodels.SalesOrderItem
 	allocations []salesmodels.SalesOrderAllocation
+	plans       []salesmodels.SalesProductionPlan
+	attachments []salesmodels.OrderAttachment
+	events      []salesmodels.OrderEvent
 }
 
 func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) {
 	var data backupData
+	business, err := budget.ReadBackup(sourceDB, schemaVersion)
+	if err != nil {
+		return data, err
+	}
+	data.business = business
 	if schemaVersion < 4 {
-		return data, nil
+		return data, data.validateDocuments(sourceDB, schemaVersion)
 	}
 	for _, table := range []any{&salesmodels.SalesChannel{}, &salesmodels.SalesOrder{}, &salesmodels.SalesOrderItem{}, &salesmodels.SalesOrderAllocation{}} {
 		if !sourceDB.Migrator().HasTable(table) {
@@ -29,6 +39,9 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 		}
 	}
 
+	if schemaVersion >= 18 && !sourceDB.Migrator().HasColumn(&salesmodels.SalesOrder{}, "quick_sale_cents") {
+		return data, errors.New("Backup is missing Quick Sale data")
+	}
 	if err := sourceDB.Order("created_at asc").Find(&data.channels).Error; err != nil {
 		return data, errors.New("Backup Sales Channels could not be read")
 	}
@@ -69,7 +82,9 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 
 	orderIDs := make(map[uuid.UUID]struct{}, len(data.orders))
 	for _, order := range data.orders {
-		if order.ID == uuid.Nil || strings.TrimSpace(order.Reference) == "" || order.OrderDate.IsZero() ||
+		if (schemaVersion < 18 && order.QuickSaleCents != nil) ||
+			(schemaVersion < models.RunCostBackupSchema && order.IsV2() && order.ProductionCostCents != nil) ||
+			order.ID == uuid.Nil || strings.TrimSpace(order.Reference) == "" || order.OrderDate.IsZero() ||
 			!order.FulfilmentStatus.Valid() || !order.PaymentStatus.Valid() ||
 			order.PackagingCostCents < 0 || order.ShippingCostCents < 0 ||
 			order.PlatformFeeCents < 0 || order.OtherCostCents < 0 ||
@@ -86,6 +101,11 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 	}
 
 	itemIDs := make(map[uuid.UUID]struct{}, len(data.items))
+	quickSaleOrders := make(map[uuid.UUID]bool)
+	for _, order := range data.orders {
+		quickSaleOrders[order.ID] = order.QuickSaleCents != nil
+	}
+	quickSaleItems := make(map[uuid.UUID]bool)
 	for _, item := range data.items {
 		if item.ID == uuid.Nil || strings.TrimSpace(item.ModelNameSnapshot) == "" ||
 			item.Quantity <= 0 || item.UnitPriceCents < 0 {
@@ -100,10 +120,11 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 			}
 		}
 		itemIDs[item.ID] = struct{}{}
+		quickSaleItems[item.ID] = quickSaleOrders[item.SalesOrderID]
 	}
 
 	for _, allocation := range data.allocations {
-		if allocation.ID == uuid.Nil || allocation.UnitsAllocated <= 0 ||
+		if (quickSaleItems[allocation.SalesOrderItemID] && allocation.PrintRunItemID == nil) || allocation.ID == uuid.Nil || allocation.UnitsAllocated <= 0 ||
 			(allocation.ProductionCostCents != nil && *allocation.ProductionCostCents < 0) {
 			return data, fmt.Errorf("Backup Sales Order Allocation %s is invalid", allocation.ID)
 		}
@@ -117,12 +138,26 @@ func (Module) ValidateBackup(sourceDB *gorm.DB, schemaVersion int) (any, error) 
 		}
 	}
 
-	return data, nil
+	if err := data.validateProduction(sourceDB, schemaVersion); err != nil {
+		return data, err
+	}
+	if schemaVersion >= 15 {
+		if err := data.validateFulfilment(sourceDB); err != nil {
+			return data, err
+		}
+	}
+	if err := data.validateDocuments(sourceDB, schemaVersion); err != nil {
+		return data, err
+	}
+	return data, business.ValidateOrderLinks(data.orders, data.items)
 }
 
 func (Module) DeleteBackup(tx *gorm.DB) error {
+	if err := budget.DeleteBackup(tx); err != nil {
+		return err
+	}
 	deleteSession := tx.Session(&gorm.Session{AllowGlobalUpdate: true})
-	for _, table := range []any{&salesmodels.SalesOrderAllocation{}, &salesmodels.SalesOrderItem{}, &salesmodels.SalesOrder{}, &salesmodels.SalesChannel{}} {
+	for _, table := range []any{&salesmodels.OrderAttachment{}, &salesmodels.OrderEvent{}, &salesmodels.SalesProductionPlan{}, &salesmodels.SalesOrderAllocation{}, &salesmodels.SalesOrderItem{}, &salesmodels.SalesOrder{}, &salesmodels.SalesChannel{}} {
 		if err := deleteSession.Delete(table).Error; err != nil {
 			return err
 		}
@@ -154,6 +189,22 @@ func (Module) RestoreBackup(tx *gorm.DB, value any) error {
 		if err := tx.Create(&data.allocations).Error; err != nil {
 			return err
 		}
+	}
+	if len(data.plans) > 0 {
+		if err := tx.Create(&data.plans).Error; err != nil {
+			return err
+		}
+	}
+	if err := budget.RestoreBackup(tx, data.business); err != nil {
+		return err
+	}
+	if len(data.attachments) > 0 {
+		if err := tx.CreateInBatches(&data.attachments, 5).Error; err != nil {
+			return err
+		}
+	}
+	if len(data.events) > 0 {
+		return tx.CreateInBatches(&data.events, 100).Error
 	}
 	return nil
 }

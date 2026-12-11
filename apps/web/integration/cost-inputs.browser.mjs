@@ -34,8 +34,10 @@ try {
         }
         const pages = { items: submitted ? [{ ...submitted, id: 'browser-job', filaments: [] }] : [], total: submitted ? 1 : 0, page: 1, page_size: 25 };
         const responses = {
+          '/workflow-draft-scope': { scope: 'a16e8539-bbc1-43d0-a5c1-cbcc92132ea3' },
           '/health/ready': { status: 'ready' }, '/features': { sales_orders: false },
           '/print-jobs': pages, '/models': [], '/filaments': [],
+          '/v2/inventory/materials': [],
           '/printers': [{ id: 'browser-printer', name: 'Browser fixture', is_default: true, is_archived: false }],
         };
         if (request.method() === 'GET' && path in responses) {

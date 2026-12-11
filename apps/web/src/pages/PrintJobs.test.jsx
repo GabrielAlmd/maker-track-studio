@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { apiPage } from '../test/apiFixtures';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,7 +7,6 @@ import { FeatureContext } from '../contexts/featureState';
 import * as printJobService from '../services/printJobService';
 import * as salesService from '../modules/sales/services/salesService';
 import * as modelService from '../services/modelService';
-import * as printJobFilamentService from '../services/printJobFilamentService';
 import * as filamentService from '../services/filamentService';
 import * as printerService from '../services/printerService';
 
@@ -38,6 +38,7 @@ vi.mock('../services/filamentService', () => ({
 
 vi.mock('../services/printJobFilamentService', () => ({
   createPrintJobFilament: vi.fn(),
+  updatePrintJobFilament: vi.fn(),
   deletePrintJobFilament: vi.fn(),
 }));
 
@@ -73,7 +74,7 @@ describe('PrintJobs page', () => {
     filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
     printJobService.createPrintJob.mockResolvedValue({ id: 'new-job' });
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     await chooseModel(user);
     const time = screen.getByPlaceholderText(/e.g. 90/i);
@@ -87,9 +88,9 @@ describe('PrintJobs page', () => {
     await user.click(screen.getByRole('option', { name: /Black$/ }));
     fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
     await user.click(screen.getByRole('button', { name: /create print job/i }));
-    await waitFor(() => expect(printJobFilamentService.createPrintJobFilament).toHaveBeenCalledWith({
-      print_job_id: 'new-job', filament_id: 'f1', weight_used: 37.02,
-    }));
+    await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
+      filaments: [expect.objectContaining({ filament_id: 'f1', weight_used: 37.02, measurement_state: 'estimated' })],
+    })));
     expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
       model_id: 'm1', units_printed: 3, print_time_minutes: 180,
     }));
@@ -103,7 +104,7 @@ describe('PrintJobs page', () => {
     filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
     printJobService.createPrintJob.mockResolvedValue({ id: 'new-job' });
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     expect(screen.getByRole('combobox', { name: 'Printer' })).toHaveAttribute('aria-required', 'true');
@@ -122,9 +123,66 @@ describe('PrintJobs page', () => {
     fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
     await user.click(screen.getByRole('button', { name: /create print job/i }));
 
-    await waitFor(() => expect(printJobFilamentService.createPrintJobFilament).toHaveBeenCalledWith({
-      print_job_id: 'new-job', filament_id: 'f1', weight_used: 40.35,
-    }));
+    await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
+      filaments: [expect.objectContaining({ filament_id: 'f1', weight_used: 40.35, measurement_state: 'estimated' })],
+    })));
+  });
+
+  it('waits for a delayed filament catalogue before calculating a model mapping', async () => {
+    printJobService.getPrintJobs.mockResolvedValue(apiPage([]));
+    modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear', material_requirements: [
+      { id: 'r1', material_type: 'PLA', color: 'Black', part_weight_g: 12 },
+    ] }]);
+    let loadFilaments;
+    filamentService.getFilaments.mockReturnValueOnce(new Promise(resolve => { loadFilaments = resolve; }));
+    const user = userEvent.setup();
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
+
+    const plan = screen.getByRole('button', { name: 'Plan production' });
+    await waitFor(() => expect(plan).toBeEnabled());
+    await user.click(plan);
+    const model = screen.getByRole('combobox', { name: 'Model', exact: true });
+    expect(model).toBeDisabled();
+    expect(screen.getByText('Loading filament catalogue…')).toBeVisible();
+    loadFilaments([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
+    await waitFor(() => expect(model).toBeEnabled());
+    await chooseModel(user);
+    expect(screen.getByRole('combobox', { name: 'Filament' })).toHaveValue('Generic PLA — Black');
+  });
+
+  it('preloads a structured model and preserves edited estimates across quantity changes', async () => {
+    printJobService.getPrintJobs.mockResolvedValue(apiPage([]));
+    modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear', print_time: 60, material_requirements: [
+      { id: 'r1', material_type: 'PLA', color: 'Black', part_weight_g: 12, waste_weight_g: 1 },
+      { id: 'r2', material_type: 'PETG', color: 'Blue', part_weight_g: 4, waste_weight_g: null },
+    ] }]);
+    filamentService.getFilaments.mockResolvedValue([
+      { id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' },
+      { id: 'f2', brand: 'Generic', type: 'PETG', color: 'Blue' },
+    ]);
+    printJobService.createPrintJob.mockResolvedValue({ id: 'new-job' });
+    const user = userEvent.setup();
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: /add first print job/i }));
+    await chooseModel(user);
+    expect(screen.getByRole('combobox', { name: 'Filament 2' })).toHaveValue('Generic PETG — Blue');
+    const [black, blue] = screen.getAllByPlaceholderText('g');
+    expect(black).toHaveValue(13);
+    expect(blue).toHaveValue(4);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Waste g 1' }), { target: { value: '0' } });
+    fireEvent.change(blue, { target: { value: '6' } });
+    fireEvent.change(document.querySelector('input[name="units_printed"]'), { target: { value: '2' } });
+    expect(screen.getByText(/Material rows were kept/)).toBeVisible();
+    expect(blue).toHaveValue(6);
+    fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
+    await user.click(screen.getByRole('button', { name: /create print job/i }));
+    await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
+      filaments: [
+        expect.objectContaining({ filament_id: 'f1', weight_used: 13, estimated_weight_g: 13, waste_weight_g: 0, measurement_state: 'estimated' }),
+        expect.objectContaining({ filament_id: 'f2', weight_used: 6, estimated_weight_g: 6, measurement_state: 'estimated' }),
+      ],
+    })));
+    expect(printJobService.createPrintJob.mock.lastCall[0].filaments[1]).not.toHaveProperty('waste_weight_g');
   });
 
   it('submits manually entered two-decimal filament weight unchanged', async () => {
@@ -133,7 +191,7 @@ describe('PrintJobs page', () => {
     filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
     printJobService.createPrintJob.mockResolvedValue({ id: 'new-job' });
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     await user.click(screen.getByRole('button', { name: /add filament/i }));
@@ -146,9 +204,50 @@ describe('PrintJobs page', () => {
     fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
     await user.click(screen.getByRole('button', { name: /create print job/i }));
 
-    await waitFor(() => expect(printJobFilamentService.createPrintJobFilament).toHaveBeenCalledWith({
-      print_job_id: 'new-job', filament_id: 'f1', weight_used: 12.34,
-    }));
+    await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
+      filaments: [expect.objectContaining({ filament_id: 'f1', weight_used: 12.34, measurement_state: 'verified' })],
+    })));
+  });
+
+  it('keeps the model estimate separate when recording measured grams and waste', async () => {
+    printJobService.getPrintJobs.mockResolvedValue(apiPage([]));
+    modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear', print_time: 60, material_weight: 12, waste_material: 1 }]);
+    filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: /add first print job/i }));
+    await chooseModel(user);
+    const filament = screen.getByRole('combobox', { name: 'Filament 1' });
+    await user.type(filament, 'black');
+    await user.click(screen.getByRole('option', { name: /Black$/ }));
+    fireEvent.change(screen.getByPlaceholderText('g'), { target: { value: '15' } });
+    expect(screen.getByRole('spinbutton', { name: 'Waste g 1' })).toHaveValue(null);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Waste g 1' }), { target: { value: '2' } });
+    fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
+    await user.click(screen.getByRole('button', { name: /create print job/i }));
+    await waitFor(() => expect(printJobService.createPrintJob).toHaveBeenCalledWith(expect.objectContaining({
+      filaments: [expect.objectContaining({ filament_id: 'f1', weight_used: 15, estimated_weight_g: 13, waste_weight_g: 2, measurement_state: 'verified' })],
+    })));
+  });
+
+  it('rejects the same filament in two material rows before saving a job', async () => {
+    printJobService.getPrintJobs.mockResolvedValue(apiPage([]));
+    modelService.getModels.mockResolvedValue([]);
+    filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: /add first print job/i }));
+    for (let i = 0; i < 2; i++) {
+      await user.click(screen.getByRole('button', { name: /add filament/i }));
+      const selector = screen.getByRole('combobox', { name: `Filament ${i + 1}` });
+      await user.click(selector);
+      await user.click(screen.getByRole('option', { name: /Black$/ }));
+    }
+    screen.getAllByPlaceholderText('g').forEach((input) => fireEvent.change(input, { target: { value: '10' } }));
+    fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
+    await user.click(screen.getByRole('button', { name: /create print job/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Each filament can only be listed once');
+    expect(printJobService.createPrintJob).not.toHaveBeenCalled();
   });
 
   it('keeps manual overrides when changing quantity and clears automatic values when deselecting', async () => {
@@ -156,7 +255,7 @@ describe('PrintJobs page', () => {
     modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear', print_time: 60, material_weight: 12.5, waste_material: 2.5 }]);
     filamentService.getFilaments.mockResolvedValue([]);
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     await chooseModel(user);
     const time = screen.getByPlaceholderText(/e.g. 90/i);
@@ -168,13 +267,13 @@ describe('PrintJobs page', () => {
     await chooseModel(user, '');
     await chooseModel(user);
     expect(time).toHaveValue(120);
-    expect(screen.getByPlaceholderText('g')).toHaveValue(30);
+    expect(screen.getByPlaceholderText('g')).toHaveValue(20);
     await chooseModel(user, '');
     expect(time).toHaveValue(null);
-    expect(screen.queryByPlaceholderText('g')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('g')).toHaveValue(20);
   });
 
-  it('keeps saved estimates on edit and replaces persisted filament rows', async () => {
+  it('keeps measured material rows and IDs on edit', async () => {
     printJobService.getPrintJobs.mockResolvedValue(apiPage([{
       id: 'j1', printer_id: 'p1', model_id: 'm1', print_date: '2026-04-01T00:00:00.000Z',
       units_printed: 2, labor_hours: 0, print_time_minutes: 95,
@@ -183,15 +282,15 @@ describe('PrintJobs page', () => {
     modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear', print_time: 60, material_weight: 12.5, waste_material: 2.5 }]);
     filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /edit/i }));
     fireEvent.change(document.querySelector('input[name="units_printed"]'), { target: { value: '3' } });
     expect(screen.getByPlaceholderText(/e.g. 90/i)).toHaveValue(95);
     expect(screen.getByPlaceholderText('g')).toHaveValue(30);
     await user.click(screen.getByRole('button', { name: /save changes/i }));
-    await waitFor(() => expect(printJobFilamentService.deletePrintJobFilament).toHaveBeenCalledWith('pjf1'));
-    await waitFor(() => expect(printJobFilamentService.createPrintJobFilament).toHaveBeenCalledWith({
-      print_job_id: 'j1', filament_id: 'f1', weight_used: 30,
+    await waitFor(() => expect(printJobService.updatePrintJob).toHaveBeenCalled());
+    expect(printJobService.updatePrintJob).toHaveBeenCalledWith('j1', expect.objectContaining({
+      filaments: [expect.objectContaining({ id: 'pjf1', filament_id: 'f1', weight_used: 30 })],
     }));
   });
 
@@ -214,7 +313,7 @@ describe('PrintJobs page', () => {
       { id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black', avg_price: 30 },
     ]);
 
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     expect(await screen.findByText('Gear')).toBeInTheDocument();
     expect(screen.getByText('€28.01')).toBeInTheDocument();
@@ -233,7 +332,7 @@ describe('PrintJobs page', () => {
     });
 
     const user = userEvent.setup();
-    render(<FeatureContext.Provider value={{ features: { sales_orders: true } }}><PrintJobs /></FeatureContext.Provider>);
+    render(<FeatureContext.Provider value={{ features: { sales_orders: true } }}><MemoryRouter><PrintJobs /></MemoryRouter></FeatureContext.Provider>);
 
     const article = await screen.findByRole('article', { name: 'Gear print job' });
     expect(await within(article).findByRole('alert')).toHaveTextContent('Could not load allocation capacity.');
@@ -254,7 +353,7 @@ describe('PrintJobs page', () => {
     filamentService.getFilaments.mockResolvedValueOnce([]);
     const user = userEvent.setup();
 
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
     const spinButtons = screen.getAllByRole('spinbutton');
@@ -273,7 +372,7 @@ describe('PrintJobs page', () => {
     printJobService.getPrintJobs.mockResolvedValueOnce(apiPage([]));
 
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /add first print job/i }));
 
@@ -298,6 +397,7 @@ describe('PrintJobs page', () => {
         units_printed: 3,
         labor_hours: 1.5,
         print_time_minutes: 110,
+        filaments: [],
       });
     });
   });
@@ -314,10 +414,10 @@ describe('PrintJobs page', () => {
     printJobService.createPrintJob.mockResolvedValue({ id: 'job-2' });
 
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByText('Filters'));
-    await user.selectOptions(screen.getByRole('listbox', { name: 'Printer' }), 'p2');
+    await user.type(screen.getByRole('combobox', { name: 'Printer' }), 'Selected{Enter}');
     await waitFor(() => expect(printJobService.getPrintJobs).toHaveBeenCalledWith(expect.objectContaining({ printer_id: 'p2' })));
     await user.click(screen.getByText('Filters (1)'));
     expect(await screen.findByText('No results match your search')).toBeVisible();
@@ -325,9 +425,10 @@ describe('PrintJobs page', () => {
     await user.click(screen.getByRole('button', { name: 'Add Print Job', exact: true }));
 
     const printer = screen.getByRole('combobox', { name: 'Printer' });
-    expect(printer).toHaveValue('p1');
-    await user.selectOptions(printer, 'p2');
-    expect(Array.from(printer.options).map((option) => option.value)).not.toContain('p3');
+    expect(printer).toHaveValue('Default (default)');
+    await user.click(printer);
+    expect(screen.queryByRole('option', { name: /Archived/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'Selected' }));
     fireEvent.change(document.querySelector('input[name="print_date"]'), { target: { value: '2026-04-03' } });
     await user.click(screen.getByRole('button', { name: /create print job/i }));
 
@@ -359,11 +460,12 @@ describe('PrintJobs page', () => {
     printJobService.getPrintJobs.mockResolvedValueOnce(apiPage([]));
 
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: /edit/i }));
 
     const printer = screen.getByRole('combobox', { name: 'Printer' });
-    expect(printer).toHaveValue('p-old');
+    expect(printer).toHaveValue('Retired MK3 (archived)');
+    await user.click(printer);
     expect(screen.getByRole('option', { name: 'Retired MK3 (archived)' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /old machine/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /save changes/i }));
@@ -384,7 +486,7 @@ describe('PrintJobs page', () => {
     printJobService.getPrintJobs.mockResolvedValueOnce(apiPage([]));
 
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /edit/i }));
 
@@ -412,7 +514,7 @@ describe('PrintJobs page', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: /delete/i }));
 
@@ -437,7 +539,7 @@ describe('PrintJobs page', () => {
     modelService.getModels.mockResolvedValueOnce([]);
     filamentService.getFilaments.mockResolvedValueOnce([]);
 
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
 
     expect(await screen.findByText('€0.00')).toBeInTheDocument();
   });
@@ -453,7 +555,7 @@ describe('PrintJobs page', () => {
     modelService.getModels.mockResolvedValue([{ id: 'm1', name: 'Gear' }]);
     filamentService.getFilaments.mockResolvedValue([{ id: 'f1', brand: 'Generic', type: 'PLA', color: 'Black' }]);
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     expect(await screen.findByText(/Generic PLA Black/)).toBeVisible();
     expect(screen.getByText('1h 35m')).toBeVisible();
     expect(printJobService.getPrintJobCost).not.toHaveBeenCalled();
@@ -475,7 +577,7 @@ describe('PrintJobs page', () => {
     ]);
     filamentService.getFilaments.mockResolvedValue([]);
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     await screen.findByRole('button', { name: /add first print job/i });
     await user.click(screen.getByText('Filters'));
     const selector = screen.getByRole('combobox', { name: 'Model' });
@@ -495,7 +597,7 @@ describe('PrintJobs page', () => {
       filament_cost: 2, electricity_cost: 1, wear_cost: 1, labor_cost: 0, total_cost: 4,
     });
     const user = userEvent.setup();
-    render(<PrintJobs />);
+    render(<MemoryRouter><PrintJobs /></MemoryRouter>);
     const toggle = await screen.findByRole('button', { name: /cost breakdown/i });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);

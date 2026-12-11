@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
     renderSemanticVersionTemplate,
     resolveBuildMetadata,
+    resolvePackageMetadata,
     resolveVersion,
 } from './build-metadata.mjs';
 
@@ -62,6 +63,27 @@ test('normalizes release and prerelease versions with an optional leading v', ()
     }
 });
 
+test('only official protected tag pushes retain a release identity', () => {
+    const sources = { configured: '1.1.0', requested: '2.0.0' };
+    const env = {
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF_TYPE: 'tag',
+        GITHUB_REF_PROTECTED: 'true',
+        GITHUB_REF_NAME: 'v1.1.0',
+        GITHUB_REPOSITORY: 'GabrielAlmd/maker-track-studio',
+    };
+    assert.equal(resolvePackageMetadata(sources, env).semanticVersion, '1.1.0');
+    assert.equal(resolvePackageMetadata(sources, { ...env, GITHUB_REF_NAME: 'v1.1.0-rc.2' }).semanticVersion, '1.1.0-rc.2');
+    for (const context of [{}, { ...env, GITHUB_REF_PROTECTED: 'false' }, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch' },
+        { ...env, GITHUB_REPOSITORY: 'fork/maker-track-studio' }, { ...env, GITHUB_REF_TYPE: 'branch' }]) {
+        assert.equal(resolvePackageMetadata(sources, context).semanticVersion, '2.0.0-dev');
+    }
+    const fallback = resolvePackageMetadata({ configured: '1.1.0' }, {});
+    assert.equal(fallback.semanticVersion, '1.1.0-dev');
+    assert.equal(fallback.windowsNumericVersion, '1.1.0');
+    assert.equal(resolvePackageMetadata({ requested: '1.1.0-rc.2+local' }, {}).semanticVersion, '1.1.0-rc.2.dev+local');
+});
+
 test('derives a numeric Windows version without losing the application SemVer', () => {
     const metadata = resolveBuildMetadata({ tag: 'v0.1.0-beta.1' });
     assert.equal(metadata.semanticVersion, '0.1.0-beta.1');
@@ -104,9 +126,9 @@ test('release artifact names use the normalized semantic version', () => {
     }
 });
 
-test('Wails fallback metadata uses the first public release version', () => {
+test('Wails fallback metadata matches the planned release series', () => {
     const config = JSON.parse(readFileSync(new URL('../wails.json', import.meta.url), 'utf8'));
-    assert.equal(config.info.productVersion, '1.0.0');
+    assert.equal(config.info.productVersion, '1.1.0');
 });
 
 test('font license notice is included in both desktop package formats', () => {

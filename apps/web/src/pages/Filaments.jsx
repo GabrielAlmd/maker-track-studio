@@ -1,6 +1,12 @@
+import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
+import FormSelect from '../components/ui/FormSelect';
+import { FormError } from '../components/ui/FormFeedback';
+import { PurchaseDetailField, PurchasePriceField } from '../components/PurchaseDetailsFields';
+import ReorderLink from '../components/ReorderLink';
+import { purchasePriceSchema, purchaseURLSchema } from '../utils/purchaseDetails';
 import PageHeader from '../components/ui/PageHeader';
 import { useCallback, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
@@ -21,7 +27,7 @@ import {
 
 import { getFilamentTypes } from '../services/filamentTypeService';
 import FilamentTypesManager from '../components/FilamentTypesManager';
-import FilamentTypeOptions from '../components/FilamentTypeOptions';
+import FilamentTypeSelect from '../components/FilamentTypeSelect';
 import FilamentTypeCatalog from '../components/FilamentTypeCatalog';
 import { EmptyState, InlineError, TableSkeleton } from '../components/ui/PageState';
 import { VALUE_FALLBACKS, formatCurrency, formatNumber, toFiniteNumber } from '../utils/formatters';
@@ -29,14 +35,11 @@ import { useTranslation } from 'react-i18next';
 import BrandSelect from '../components/BrandSelect';
 
 const filamentSchema = (t) => yup.object({
+  product_url: purchaseURLSchema(t),
   brand: yup.string().required(t('validation.brandRequired')),
   type: yup.string().required(t('validation.typeRequired')),
   color: yup.string().required(t('validation.colorRequired')),
-  avg_price: yup
-    .number()
-    .typeError(t('validation.priceNumber'))
-    .positive(t('validation.pricePositive'))
-    .required(t('validation.priceRequired')),
+  avg_price: purchasePriceSchema(t),
   personal_score: yup
     .number()
     .typeError(t('validation.scoreNumber'))
@@ -55,7 +58,6 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
   const {
     register,
     control,
-    watch,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -65,6 +67,7 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
           brand: filament.brand,
           type: filament.type,
           color: filament.color,
+          product_url: filament.product_url ?? '',
           avg_price: filament.avg_price,
           personal_score: filament.personal_score,
         }
@@ -92,24 +95,16 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
   return (
     <Modal title={t(isEdit ? 'filaments.editTitle' : 'filaments.addTitle')} onClose={onClose}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {submitError && <p className="page-form-error" role="alert">{submitError}</p>}
+          <FormError>{submitError}</FormError>
           <div>
             <label htmlFor="filament-brand" className="block text-sm font-medium ui-text-secondary mb-1">{t('filaments.brand')}</label>
-            <Controller name="brand" control={control} render={({ field }) => (
-              <BrandSelect id="filament-brand" {...field} brands={brands} invalid={!!errors.brand} />
-            )} />
+            <FormSelect component={BrandSelect} required id="filament-brand" control={control} name="brand" brands={brands} />
             {errors.brand && <p className="ui-text-danger text-xs mt-1">{errors.brand.message}</p>}
           </div>
           <div>
             <label htmlFor="filament-type" className="block text-sm font-medium ui-text-secondary mb-1">{t('filaments.type')}</label>
-            <select
-              id="filament-type"
-              {...register('type')}
-              disabled={typesLoading || !!typesError}
-              className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-            >
-              <FilamentTypeOptions types={types || []} current={watch('type')} />
-            </select>
+            <FilamentTypeSelect id="filament-type" control={control} name="type" types={types}
+              disabled={typesLoading || !!typesError} />
             <FilamentTypeCatalog loading={typesLoading} error={typesError} onRetry={refetchTypes} onManage={() => setManagingTypes(true)} />
             {errors.type && <p className="ui-text-danger text-xs mt-1">{errors.type.message}</p>}
           </div>
@@ -123,41 +118,28 @@ function FilamentModal({ filament, brands, catalog, onClose, onSaved }) {
             />
             {errors.color && <p className="ui-text-danger text-xs mt-1">{errors.color.message}</p>}
           </div>
-          <div>
-            <label htmlFor="filament-average-price" className="block text-sm font-medium ui-text-secondary mb-1">
-              {t('filaments.averagePriceLong')}
-            </label>
-            <input
-              id="filament-average-price"
-              type="number"
-              min="0.01"
-              max={Number.MAX_SAFE_INTEGER}
-              step="0.01"
-              {...register('avg_price')}
-              className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-              placeholder="e.g. 22.99"
-            />
-            {errors.avg_price && (
-              <p className="ui-text-danger text-xs mt-1">{errors.avg_price.message}</p>
-            )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PurchasePriceField label="filaments.averagePriceLong" example={22.99}
+              error={errors.avg_price} {...register('avg_price')} />
+            <div>
+              <label htmlFor="filament-personal-score" className="block text-sm font-medium ui-text-secondary mb-1">
+                {t('filaments.personalScore')}
+              </label>
+              <input
+                id="filament-personal-score"
+                type="number"
+                min="1"
+                max="5"
+                step="1"
+                {...register('personal_score')}
+                className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
+              />
+              {errors.personal_score && (
+                <p className="ui-text-danger text-xs mt-1">{errors.personal_score.message}</p>
+              )}
+            </div>
           </div>
-          <div>
-            <label htmlFor="filament-personal-score" className="block text-sm font-medium ui-text-secondary mb-1">
-              {t('filaments.personalScore')}
-            </label>
-            <input
-              id="filament-personal-score"
-              type="number"
-              min="1"
-              max="5"
-              step="1"
-              {...register('personal_score')}
-              className="w-full border ui-border-default rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ui-focus-ring"
-            />
-            {errors.personal_score && (
-              <p className="ui-text-danger text-xs mt-1">{errors.personal_score.message}</p>
-            )}
-          </div>
+          <PurchaseDetailField name="product_url" label="productURL" register={register} error={errors.product_url} url />
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
@@ -220,6 +202,7 @@ function Filaments() {
   const brandCatalog = useApi(getFilamentBrands);
   const { data: types, loading: typesLoading, error: typesError, refetch: refetchTypes } = catalog;
   const [modalOpen, setModalOpen] = useState(false);
+  const [purchaseFilament, setPurchaseFilament] = useState(null);
   const [editingFilament, setEditingFilament] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [collapsedBrands, setCollapsedBrands] = useState({});
@@ -276,6 +259,8 @@ function Filaments() {
   return (
     <div>
       {managingTypes && <FilamentTypesManager types={types || []} onClose={() => setManagingTypes(false)} onSaved={() => { setManagingTypes(false); refetchTypes(); }} />}
+      {purchaseFilament && <ContextualPurchaseModal filament={purchaseFilament} onClose={() => setPurchaseFilament(null)}
+        onSaved={() => { setPurchaseFilament(null); refetch(); brandCatalog.refetch(); }} />}
       {modalOpen && (
         <FilamentModal
           filament={editingFilament}
@@ -344,7 +329,15 @@ function Filaments() {
                               {f.type}
                             </span>
                           </td>
-                          <th scope="row" className="min-w-36 px-5 py-3 font-semibold ui-text-primary">{f.color}</th>
+                          <th scope="row" className="min-w-36 px-5 py-3 font-semibold ui-text-primary">
+                            {f.color}
+                            <div className="flex flex-wrap gap-x-3 text-xs font-normal">
+                              {f.product_url && <ReorderLink url={f.product_url} />}
+                              {!f.archived && <button className="ui-text-primary-action underline"
+                                aria-label={t('purchaseHistory.recordFor', { name: `${brand} ${f.type} — ${f.color}` })}
+                                onClick={() => setPurchaseFilament(f)}>{t('purchases.new')}</button>}
+                            </div>
+                          </th>
                           <td className="w-40 whitespace-nowrap px-5 py-3 font-semibold tabular-nums ui-text-primary">
                             {Array.isArray(f.purchases) && f.purchases.length === 0
                               ? VALUE_FALLBACKS.noPurchaseData

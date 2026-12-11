@@ -10,11 +10,10 @@ import (
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-func addTestPrinter(t *testing.T, r *gin.Engine, name, model string) models.Printer {
+func addTestPrinter(t *testing.T, r http.Handler, name, model string) models.Printer {
 	t.Helper()
 	res := performRequest(t, r, http.MethodPost, "/printers", map[string]any{
 		"name": name, "manufacturer": "Test manufacturer", "model": model,
@@ -196,11 +195,8 @@ func TestPrinterBackupRoundTripAndLegacyImport(t *testing.T) {
 	if err := sourceDB.Migrator().DropTable(&models.Printer{}); err != nil {
 		t.Fatal(err)
 	}
-	legacyExport := performRequest(t, source, "GET", "/desktop-data/export", nil)
-	if legacyExport.Code != 200 {
-		t.Fatal(legacyExport.Body.String())
-	}
-	reader, err := zip.NewReader(bytes.NewReader(legacyExport.Body.Bytes()), int64(legacyExport.Body.Len()))
+	legacyExport := importFixtureArchive(t, sourceDB)
+	reader, err := zip.NewReader(bytes.NewReader(legacyExport), int64(len(legacyExport)))
 	if err != nil {
 		t.Fatal(err)
 	}

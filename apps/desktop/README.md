@@ -6,7 +6,7 @@ Desktop target for Linux and Windows. The app starts an embedded local API runti
 
 ## Prerequisites
 
-- Go 1.26.11+
+- Go 1.26.12+
 - Node.js 20.19+ (Node.js 24 in CI)
 - Linux builds: GTK/WebKit development packages
 
@@ -59,9 +59,13 @@ metadata templates even if the build fails.
 Use `scripts/build.mjs` for distributable builds. Set `info.productVersion` in
 `wails.json` to your default version, or pass `--version` with a SemVer such as
 `1.2.3`, `v1.2.3-rc.1`, or `1.2.3+build.5`. The optional leading `v` is removed.
-Version precedence is explicit: command/environment request, Git tag, configured
-fallback. Core numeric components must be 0–65535 for Windows compatibility;
-prerelease and build identifiers remain part of the application version.
+A protected release tag pushed to the official repository supplies the exact
+release version after the workflow verifies its authority and ancestry. Local,
+PR and manual workflow packages use the requested or configured version with a
+development prerelease identifier. For example, `1.1.0` produces
+`1.1.0-dev`, and `1.1.0-rc.2` produces `1.1.0-rc.2.dev`. These packages use
+manual installation. Core numeric components must be 0–65535 for Windows
+compatibility.
 
 The build embeds the full `git rev-parse HEAD` hash. The window title displays
 `Maker Track Studio — <semanticVersion>`, and the sidebar displays that same
@@ -121,8 +125,8 @@ builds, packages, and smoke-tests Linux. The Windows job builds the archive and
 pinned-NSIS installer and smoke-tests both. Artifacts are available for 14 days.
 Go setup caches both module dependency sets where desktop builds require them.
 
-CI version precedence is manual input, Git tag, then `info.productVersion` in
-`wails.json`. The optional leading `v` is removed from application and artifact
+CI uses the release or development version described above. The optional
+leading `v` is removed from application and artifact
 versions, so tag `v1.0.0` creates names containing `1.0.0`. Embedded
 diagnostic metadata retains the full checkout commit. Smoke tests verify the
 semantic application version, numeric Windows version, and commit before launch.

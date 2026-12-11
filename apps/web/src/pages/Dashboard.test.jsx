@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from './Dashboard';
+import i18n from '../i18n';
 import { getDashboardSummary } from '../services/printJobService';
 import { getSalesSummary } from '../modules/sales/services/salesService';
 import { FeatureContext } from '../contexts/featureState';
@@ -64,6 +65,12 @@ const summary = {
 };
 
 const businessSummary = {
+  v2_reconciliation: {
+    orders: 3, cancelled_orders: 0, agreed_gross_cents: 2000, payable_cents: 1900,
+    receipts_cents: 900, refunds_cents: 0, net_paid_cents: 900, balance_cents: 1000,
+    dispatched_units: 5, returned_units: 0, covered_orders: 2, covered_payable_cents: 1400,
+    covered_cost_cents: 230, covered_profit_cents: 1170, covered_margin_basis_points: 8357,
+  },
   active_order_count: 2,
   completed_order_count: 4,
   unpaid_order_count: 1,
@@ -88,6 +95,37 @@ function renderDashboard(salesOrders = false) {
 }
 
 describe('Dashboard page', () => {
+  it('shows authoritative component cents and distinguishes zero, legacy and unavailable data', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        components_cents: { material_cents: 123, energy_cents: 0 },
+        total_wear_cost: null,
+      },
+    });
+    renderDashboard();
+    const breakdown = await screen.findByRole('region', { name: 'Cost Breakdown' });
+    expect(within(breakdown).getAllByRole('definition').map(row => row.textContent)).toEqual([
+      '€1.23', '€0.00', 'Not calculated', '€15.00',
+    ]);
+  });
+
+  it('keeps the exact last cent in a large production total', async () => {
+    getDashboardSummary.mockResolvedValue({
+      ...summary,
+      cost_stats: {
+        ...summary.cost_stats,
+        total_cost: 90_000_000_000_000.02,
+        components_cents: { total_cents: 9_000_000_000_000_001 },
+      },
+    });
+    renderDashboard();
+    expect(await screen.findByText('€90,000,000,000,000.01')).toBeInTheDocument();
+    expect(screen.queryByText('€90,000,000,000,000.02')).not.toBeInTheDocument();
+  });
+
+
   beforeEach(() => {
     vi.clearAllMocks();
     getSalesSummary.mockResolvedValue(businessSummary);
@@ -231,9 +269,34 @@ describe('Dashboard page', () => {
     expect(screen.getByText('€200.00')).toBeInTheDocument();
     expect(screen.getByText('€120.00')).toBeInTheDocument();
     expect(screen.getByText('60.0%')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'WEB-1042' })).toHaveAttribute('href', '/sales/order-1');
+    expect(screen.getByRole('link', { name: 'WEB-1042' })).toHaveAttribute('href', '/business/orders/order-1');
     expect(screen.getByText('Etsy')).toBeInTheDocument();
+    const reconciliation = within(screen.getByRole('region', { name: 'Business V2 · all orders' }));
+    expect(reconciliation.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
+    for (const [label, expected] of Object.entries({
+      'Agreed payable': '€19.00', 'Net receipts': '€9.00', 'Outstanding balance': '€10.00',
+      'Payable on covered orders': '€14.00', 'Total cost': '€2.30', Profit: '€11.70', 'Weighted margin': '83.57%',
+    })) expect(reconciliation.getByText(label).nextElementSibling).toHaveTextContent(expected);
     expect(getSalesSummary).toHaveBeenCalledOnce();
+  });
+
+  it('shows unavailable frozen profit for an uncovered sale in Portuguese', async () => {
+    await i18n.changeLanguage('pt-PT');
+    try {
+      getDashboardSummary.mockResolvedValue(summary);
+      getSalesSummary.mockResolvedValue({ ...businessSummary, v2_reconciliation: {
+        ...businessSummary.v2_reconciliation, orders: 1, covered_orders: 0,
+        agreed_gross_cents: 500, payable_cents: 500, receipts_cents: 0, net_paid_cents: 0, balance_cents: 500,
+        dispatched_units: 1, covered_payable_cents: 0, covered_cost_cents: null, covered_profit_cents: null, covered_margin_basis_points: null,
+      } });
+      renderDashboard(true);
+      const region = within(await screen.findByRole('region', { name: 'Negócio V2 · todas as encomendas' }));
+      expect(region.getByText('Custo fixado disponível em 0 de 1 encomendas')).toBeVisible();
+      expect(region.getByText('Total acordado a pagar').nextElementSibling).toHaveTextContent('5,00 €');
+      expect(region.getByText('Lucro').nextElementSibling).toHaveTextContent(i18n.t('common.dataUnavailable'));
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('keeps Production usable and retries only the failed Sales summary', async () => {
@@ -245,7 +308,7 @@ describe('Dashboard page', () => {
     expect(await screen.findByText('€42.50')).toBeInTheDocument();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not load business metrics');
-    expect(alert).toHaveTextContent('Sales unavailable');
+    expect(alert).not.toHaveTextContent('Sales unavailable');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('link', { name: 'WEB-1042' })).toBeInTheDocument();
     expect(getDashboardSummary).toHaveBeenCalledOnce();
