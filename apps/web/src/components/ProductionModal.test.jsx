@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from '../i18n';
 import api from '../services/api';
 import ProductionModal from './ProductionModal';
 
-vi.mock('../services/api', () => ({ default: { get: vi.fn(), request: vi.fn() } }));
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), request: vi.fn() } }));
 
 const printers = [{ id: 'printer-1', name: 'Workshop', is_default: true }];
 
@@ -159,12 +160,57 @@ it('appends imported estimates, preserves manual runs and requires review before
   expect(imported.materials[0].source_tool).toBe(1);
 });
 
-it('leaves the form unchanged when any imported plate is malformed', async () => {
+it.each([
+  ['en', 'Import slicer estimates', 'planned', 'Re-export', 'No runs were added'],
+  ['pt-PT', 'Importar estimativas do slicer', 'planeado', 'Volte a exportar', 'Não foram adicionadas execuções'],
+])('rejects invalid G-code, 3MF and mixed batches in %s without adding runs', async (locale, title, planned, retry, noRuns) => {
+  await i18n.changeLanguage(locale);
+  api.post.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { error: 'private parser details' } } });
   render(<ProductionModal printers={printers} onClose={() => {}} onSaved={() => {}} />);
-  fireEvent.change(screen.getByLabelText('Import slicer estimates'), { target: { files: [{ name: 'broken.gcode', size: 3, text: async () => 'bad' }] } });
-  await screen.findByRole('alert');
-  expect(screen.getAllByLabelText('planned')).toHaveLength(1);
+  const input = screen.getByLabelText(title);
+  const invalidGcode = { name: 'broken.gcode', size: 3, text: async () => 'bad' };
+  const validGcode = { name: 'valid.gcode', size: 30, text: async () => '; filament used [g] = 12.5,0,4' };
+  const invalid3mf = new File(['bad'], 'broken.3mf');
+  for (const files of [[invalid3mf], [invalidGcode], [validGcode, invalid3mf]]) {
+    await act(async () => fireEvent.change(input, { target: { files } }));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(retry);
+    expect(alert).toHaveTextContent('PrusaSlicer');
+    expect(alert).toHaveTextContent('.gcode');
+    expect(alert).toHaveTextContent('Bambu .3mf');
+    expect(alert).toHaveTextContent(noRuns);
+    expect(alert).not.toHaveTextContent('private parser details');
+    expect(screen.getAllByLabelText(planned)).toHaveLength(1);
+    expect(api.request).not.toHaveBeenCalled();
+  }
+  expect(api.post).toHaveBeenLastCalledWith('/v2/production/slicer/inspect', expect.any(FormData),
+    expect.objectContaining({ localizedError: true }));
+
+  api.post.mockResolvedValue({ data: { plates: [{ source_label: '3MF plate 1' }] } });
+  fireEvent.change(input, { target: { files: [validGcode, new File(['layout'], 'valid.3mf')] } });
+  await screen.findByText(/3MF plate 1/);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getAllByLabelText(planned)).toHaveLength(3);
   expect(api.request).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['en', 'Import slicer estimates', 'planned', 'Restart the application', 'Check your connection', '100 runs'],
+  ['pt-PT', 'Importar estimativas do slicer', 'planeado', 'Reinicie a aplicação', 'Verifique a ligação', '100 execuções'],
+])('distinguishes inspection service failures and the run limit in %s', async (locale, title, planned, restart, connection, limit) => {
+  await i18n.changeLanguage(locale);
+  render(<ProductionModal printers={printers} onClose={() => {}} onSaved={() => {}} />);
+  const input = screen.getByLabelText(title);
+  const files = [new File(['layout'], 'layout.3mf')];
+  api.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503, data: { code: 'APP_STATE_UNSAFE' } } })
+    .mockRejectedValueOnce({ isAxiosError: true })
+    .mockResolvedValueOnce({ data: { plates: Array.from({ length: 100 }, () => ({})) } });
+  for (const message of [restart, connection, limit]) {
+    await act(async () => fireEvent.change(input, { target: { files } }));
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.getAllByLabelText(planned)).toHaveLength(1);
+    expect(api.request).not.toHaveBeenCalled();
+  }
 });
 
 it('scales reopened model assumptions with captured inputs and preserves row IDs and zero waste', async () => {

@@ -32,6 +32,7 @@ The catalogue covers:
 - the Portuguese (Portugal) new Order workflow, including the optional Sales Channel state;
 - the narrow Portuguese (Portugal) Purchase form with keyboard filament selection and a focused price validation error;
 - Budget model defaults and a confirmed default printer, Production model and slicer estimates, and Quick Sale model-based markup that retains a chosen filament across quantity changes;
+- a narrow Portuguese (Portugal) Production card alongside a legacy Print Job, and invalid slicer file guidance in both languages;
 - Quick Sale stock dispatch with a manual cost and a stale applied price after a quantity change;
 - a confirmed proposal order with accepted terms, a customer PO and discounted revenue, plus the order-linked editor seeded from the accepted estimate and a Portuguese conflict that retains the draft;
 - standalone Production draft recovery at 390px, including Escape, reload, explicit restore and no production writes;

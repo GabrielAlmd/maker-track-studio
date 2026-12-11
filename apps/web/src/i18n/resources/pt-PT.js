@@ -178,7 +178,10 @@ export default {
     "tool": "Ferramenta importada {{number}} — associe um filamento",
     "reading": "A ler resumos do slicer…",
     "review": "Execuções adicionadas; entradas existentes mantidas. Reveja quantidades e filamentos antes de guardar. Preencha quantidades e desperdício incluído em falta. Estimativas não deduzem stock.",
-    "invalid": "Não foi possível importar este lote. Use resumos .gcode de texto suportados com pesos e tempos válidos e não negativos. Não foram adicionadas execuções."
+    "invalid": "Não foi possível importar os ficheiros selecionados. Volte a exportar um ficheiro de texto .gcode no formato PrusaSlicer com estimativas de peso ou tempo, ou um ficheiro Bambu .3mf com a disposição das placas. Verifique os limites indicados acima e tente novamente. Não foram adicionadas execuções.",
+    "inspectionUnavailable": "Não foi possível analisar os ficheiros 3MF. Verifique a ligação à aplicação e tente novamente. Não foram adicionadas execuções.",
+    "restart": "Reinicie a aplicação antes de importar. Continua a ser possível restaurar uma cópia de segurança. Não foram adicionadas execuções.",
+    "runLimit": "Esta impressão pode ter até {{limit}} execuções. Selecione menos placas ou importe-as para uma nova impressão. Não foram adicionadas execuções."
 },
   finishedGoods: {
     rememberOperator: 'Memorizar operador neste dispositivo',
@@ -501,6 +504,8 @@ export default {
     loadingCosts: 'A carregar discriminação de custos…', costError: 'Não foi possível carregar os detalhes de custo.', notCalculated: 'Não calculado: {{reason}}.', dataUnavailable: 'os dados necessários estão indisponíveis', total: 'Total',
     label: 'Impressão de {{name}}', printer: 'Impressora', materialUsed: 'Material utilizado', noFilaments: 'Sem filamentos registados',
     hideCosts: 'Ocultar detalhes de custo', showCosts: 'Discriminação de custos', modelNotAssigned: 'Modelo não atribuído', unavailableFilament: 'Filamento indisponível',
+    modelDeleted: 'Modelo eliminado', estimateSuffix: '(estimativa)',
+    acceptedUnits_one: 'Unidade aceite: {{formattedCount}}', acceptedUnits_other: 'Unidades aceites: {{formattedCount}}',
   },
   cost: {
     breakdown: 'Discriminação de custos', filament: 'Custo do filamento:', electricity: 'Custo da eletricidade:', wear: 'Custo de desgaste:', labor: 'Custo de mão de obra:', total: 'Custo total:',

@@ -178,7 +178,10 @@ export default {
     "tool": "Imported tool {{number}} — map to a filament",
     "reading": "Reading slicer summaries…",
     "review": "Runs appended; existing entries preserved. Review model quantities and filament mappings before save. Enter missing quantities and included waste manually. Estimates do not deduct stock.",
-    "invalid": "Unable to import this batch. Use supported text .gcode summaries with valid non-negative weights and time. No runs were added."
+    "invalid": "Could not import the selected files. Re-export a PrusaSlicer-style text .gcode file with weight or time estimates, or a Bambu .3mf plate layout. Check the file limits above and try again. No runs were added.",
+    "inspectionUnavailable": "Could not inspect the 3MF files. Check your connection to the application and try again. No runs were added.",
+    "restart": "Restart the application before importing. Backup recovery remains available. No runs were added.",
+    "runLimit": "This job can contain up to {{limit}} runs. Select fewer plates or import them into a new job. No runs were added."
 },
   finishedGoods: {
     rememberOperator: 'Remember operator on this device',
@@ -501,6 +504,8 @@ export default {
     loadingCosts: 'Loading cost breakdown…', costError: 'Could not load cost details.', notCalculated: 'Not calculated: {{reason}}.', dataUnavailable: 'required data is unavailable', total: 'Total',
     label: '{{name}} print job', printer: 'Printer', materialUsed: 'Material used', noFilaments: 'No filaments recorded',
     hideCosts: 'Hide cost details', showCosts: 'Cost breakdown', modelNotAssigned: 'Model not assigned', unavailableFilament: 'Unavailable filament',
+    modelDeleted: 'Deleted model', estimateSuffix: '(estimate)',
+    acceptedUnits_one: 'Accepted unit: {{formattedCount}}', acceptedUnits_other: 'Accepted units: {{formattedCount}}',
   },
   cost: {
     breakdown: 'Cost Breakdown', filament: 'Filament Cost:', electricity: 'Electricity Cost:', wear: 'Wear Cost:', labor: 'Labor Cost:', total: 'Total Cost:',

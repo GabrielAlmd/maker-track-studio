@@ -44,7 +44,9 @@ export async function readSlicerFiles(files) {
     if (/\.3mf$/i.test(file.name)) {
       const form = new FormData();
       form.append('file', file);
-      const { data } = await api.post('/v2/production/slicer/inspect', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const { data } = await api.post('/v2/production/slicer/inspect', form, {
+        headers: { 'Content-Type': 'multipart/form-data' }, localizedError: true,
+      });
       results.push(...data.plates);
       continue;
     }

@@ -38,5 +38,7 @@ it('uploads 3MF as multipart and keeps returned plate layout counts', async () =
   api.post.mockResolvedValue({ data: { plates } });
   const result = await readSlicerFiles([new File(['synthetic'], 'layout.3mf')]);
   expect(result).toEqual(plates);
-  expect(api.post).toHaveBeenCalledWith('/v2/production/slicer/inspect', expect.any(FormData), { headers: { 'Content-Type': 'multipart/form-data' } });
+  expect(api.post).toHaveBeenCalledWith('/v2/production/slicer/inspect', expect.any(FormData), {
+    headers: { 'Content-Type': 'multipart/form-data' }, localizedError: true,
+  });
 });
