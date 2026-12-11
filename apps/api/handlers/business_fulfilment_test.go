@@ -137,6 +137,11 @@ func TestBusinessFulfilmentRoundTrip(t *testing.T) {
 		businessRequest[map[string]bool](t, r, "PUT", base+"/cancel-remainder", nil, 200)
 	}
 	stock(9, 0, 9)
+	totals := legacyOrderRequest[salesdto.SalesSummaryDTO](t, r, "GET", "/sales/summary", nil, 200).V2
+	// Read the accepted proposal fixture independently of either aggregate.
+	if totals.CancelledOrders != 1 || totals.Orders != 2 || totals.Dispatched != 1 || totals.Returned != 0 || totals.CoveredOrders != 0 || totals.Payable != order.Profitability.RevenueCents+other.Profitability.RevenueCents || totals.NetPaid != 0 {
+		t.Fatal(totals)
+	}
 	cancelled := businessRequest[map[string]any](t, r, "GET", path, nil, 200)
 	if cancelled["status"] != "partially_shipped" || cancelled["cancelled"] != true {
 		t.Fatal(cancelled)

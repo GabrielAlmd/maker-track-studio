@@ -73,6 +73,10 @@ func buildReportPDF(ctx context.Context, db *gorm.DB, request reportRequest, eve
 			}
 		}
 	}
+	request.metrics, err = request.installed.PeriodMetrics(readerDB.WithContext(ctx), request.categories, request.start, request.end)
+	if err != nil {
+		return "", "", err
+	}
 	var summary, trends boundedReportBuffer
 	if err := writeReportSummary(ctx, readerDB.WithContext(ctx), sqlDB, &summary, request, eventCount); err != nil {
 		return "", "", err
@@ -143,9 +147,9 @@ type pdfWords struct{ title, continuation, subtitle, summary, trends, noMetrics,
 
 func reportWords(lang string) pdfWords {
 	if lang == "pt-PT" {
-		return pdfWords{"Relatório de produção e finanças", "Relatório (continuação)", "Maker Track Studio", "Resumo", "Tendências mensais", "Sem métricas disponíveis para este período.", "Sem atividade mensal registada neste período.", "Categoria", "Métrica", "Valor", "Base", "Mês", "Gerado", "Página", "Os custos estimados podem usar preços médios atuais. A receita representa encomendas concluídas, não pagamentos confirmados. Os eventos abrangem apenas esta execução.", "Registado", "Estimado", "Histórico"}
+		return pdfWords{"Relatório de produção e finanças", "Relatório (continuação)", "Maker Track Studio", "Resumo", "Tendências mensais", "Sem métricas disponíveis para este período.", "Sem atividade mensal registada neste período.", "Categoria", "Métrica", "Valor", "Base", "Mês", "Gerado", "Página", "Os custos estimados podem usar preços médios atuais. Vendas históricas: encomendas concluídas. Negócio V2: valores atuais por data da encomenda. Os dois grupos podem incluir a mesma encomenda. Custo, lucro e margem abrangem apenas encomendas com custo fixado. Os eventos abrangem apenas esta execução.", "Registado", "Estimado", "Histórico"}
 	}
-	return pdfWords{"Production and financial report", "Report (continued)", "Maker Track Studio", "Summary", "Monthly trends", "No metrics available for this period.", "No monthly activity recorded for this period.", "Category", "Metric", "Value", "Basis", "Month", "Generated", "Page", "Estimated costs may use current average prices. Revenue is from completed orders, not proof of payment. Events cover this run only.", "Recorded", "Estimated", "Snapshot"}
+	return pdfWords{"Production and financial report", "Report (continued)", "Maker Track Studio", "Summary", "Monthly trends", "No metrics available for this period.", "No monthly activity recorded for this period.", "Category", "Metric", "Value", "Basis", "Month", "Generated", "Page", "Estimated costs may use current average prices. Legacy sales cover completed orders. Business V2 shows current amounts by order date. The two groups can include the same order. Cost, profit and margin cover only orders with frozen cost. Events cover this run only.", "Recorded", "Estimated", "Snapshot"}
 }
 
 type reportPDFLayout struct {
@@ -412,7 +416,7 @@ func renderReportPDF(ctx context.Context, output io.Writer, request reportReques
 }
 
 func pdfCategory(lang, category string) string {
-	labels := map[string][2]string{"print_jobs": {"Print jobs", "Impressões"}, "materials": {"Materials", "Materiais"}, "purchases": {"Purchases", "Compras"}, "sales": {"Sales & orders", "Vendas e encomendas"}, "printers": {"Printers", "Impressoras"}, "events": {"App events", "Eventos da aplicação"}}
+	labels := map[string][2]string{"print_jobs": {"Print jobs", "Impressões"}, "materials": {"Materials", "Materiais"}, "purchases": {"Purchases", "Compras"}, "sales": {"Legacy sales", "Vendas históricas"}, "business_v2": {"Business V2", "Negócio V2"}, "printers": {"Printers", "Impressoras"}, "events": {"App events", "Eventos da aplicação"}}
 	value, ok := labels[category]
 	if !ok {
 		return category
@@ -425,7 +429,22 @@ func pdfCategory(lang, category string) string {
 
 func pdfMetric(lang, metric string, printerNames map[string]string) string {
 	translations := map[string][2]string{
-		"job_count": {"Print jobs", "Trabalhos de impressão"}, "units_printed": {"Units printed", "Unidades impressas"},
+		"orders":                      {"Orders", "Encomendas"},
+		"cancelled_orders":            {"Cancelled orders", "Encomendas canceladas"},
+		"agreed_gross_cents":          {"Agreed before discounts", "Acordado antes dos descontos"},
+		"payable_cents":               {"Agreed payable", "Total acordado a pagar"},
+		"receipts_cents":              {"Payments received", "Pagamentos recebidos"},
+		"refunds_cents":               {"Refunds", "Reembolsos"},
+		"net_paid_cents":              {"Net receipts", "Recebimentos líquidos"},
+		"balance_cents":               {"Outstanding balance", "Saldo em dívida"},
+		"dispatched_units":            {"Units dispatched", "Unidades expedidas"},
+		"returned_units":              {"Units returned", "Unidades devolvidas"},
+		"covered_orders":              {"Orders with frozen cost", "Encomendas com custo fixado"},
+		"covered_payable_cents":       {"Payable on covered orders", "Total a pagar com custo fixado"},
+		"covered_cost_cents":          {"Cost on covered orders", "Custo das encomendas abrangidas"},
+		"covered_profit_cents":        {"Profit on covered orders", "Lucro das encomendas abrangidas"},
+		"covered_margin_basis_points": {"Margin on covered orders", "Margem das encomendas abrangidas"},
+		"job_count":                   {"Print jobs", "Trabalhos de impressão"}, "units_printed": {"Units printed", "Unidades impressas"},
 		"print_time_minutes": {"Print time", "Tempo de impressão"}, "calculated_jobs": {"Jobs with calculated cost", "Trabalhos com custo calculado"},
 		"uncalculable_jobs": {"Jobs without calculable cost", "Trabalhos sem custo calculável"}, "estimated_production_cost": {"Estimated production cost", "Custo de produção estimado"},
 		"actual_production_cost": {"Recorded actual production cost", "Custo real de produção registado"},
@@ -471,6 +490,12 @@ func pdfMetric(lang, metric string, printerNames map[string]string) string {
 }
 
 func pdfValue(value, unit, lang string) string {
+	if value == "" {
+		if lang == "pt-PT" {
+			return "Indisponível"
+		}
+		return "Unavailable"
+	}
 	count, countErr := strconv.ParseInt(value, 10, 64)
 	units := map[string][2]string{"jobs": {"print job", "trabalho de impressão"}, "units": {"unit", "unidade"}, "minutes": {"minute", "minuto"}, "purchases": {"purchase", "compra"}, "orders": {"order", "encomenda"}, "events": {"event", "evento"}}
 	if words, ok := units[unit]; ok && countErr == nil {
@@ -488,6 +513,10 @@ func pdfValue(value, unit, lang string) string {
 		return strconv.FormatInt(count, 10) + " " + word
 	}
 	switch unit {
+	case "basis_points":
+		if countErr == nil {
+			return localizedDecimal(formatReportHundredths(count), lang) + "%"
+		}
 	case "EUR_cents":
 		if cents, err := strconv.ParseInt(value, 10, 64); err == nil {
 			return formatPDFMoney(formatReportHundredths(cents), lang)

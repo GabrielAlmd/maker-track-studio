@@ -140,9 +140,15 @@ const dashboardSummary = {
 };
 
 const salesSummary = {
-  active_order_count: 1,
+  v2_reconciliation: {
+    orders: 3, cancelled_orders: 0, agreed_gross_cents: 2000, payable_cents: 1900,
+    receipts_cents: 900, refunds_cents: 0, net_paid_cents: 900, balance_cents: 1000,
+    dispatched_units: 5, returned_units: 0, covered_orders: 2, covered_payable_cents: 1400,
+    covered_cost_cents: 230, covered_profit_cents: 1170, covered_margin_basis_points: 8357,
+  },
+  active_order_count: 4,
   completed_order_count: 1,
-  unpaid_order_count: 0,
+  unpaid_order_count: 2,
   revenue_cents: 3900,
   production_cost_cents: 976,
   packaging_cost_cents: 120,
@@ -152,15 +158,20 @@ const salesSummary = {
   total_cost_cents: 1396,
   net_profit_cents: 2504,
   margin: { state: 'calculated', percent: 64.21 },
-  recent_orders: salesOrders.map((order) => ({
-    id: order.id,
-    reference: order.reference,
-    order_date: order.order_date,
-    sales_channel: order.sales_channel,
-    fulfilment_status: order.fulfilment_status,
-    payment_status: order.payment_status,
-    revenue_cents: order.profitability.revenue_cents,
-  })),
+  recent_orders: [
+    { id: 'fixture-confirmed-order', reference: 'Qualification order', order_date: '2026-11-20T12:00:00Z', fulfilment_status: 'confirmed', payment_status: 'paid', revenue_cents: 900 },
+    { id: 'fixture-stock-sale-known', reference: 'Stock sale', order_date: '2026-11-20T11:00:00Z', fulfilment_status: 'confirmed', payment_status: 'unpaid', revenue_cents: 500 },
+    { id: 'fixture-stock-sale-unknown', reference: 'Stock sale with cost unavailable', order_date: '2026-11-20T10:00:00Z', fulfilment_status: 'confirmed', payment_status: 'unpaid', revenue_cents: 500 },
+    ...salesOrders.map((order) => ({
+      id: order.id,
+      reference: order.reference,
+      order_date: order.order_date,
+      sales_channel: order.sales_channel,
+      fulfilment_status: order.fulfilment_status,
+      payment_status: order.payment_status,
+      revenue_cents: order.profitability.revenue_cents,
+    })),
+  ],
 };
 
 const appConfig = [

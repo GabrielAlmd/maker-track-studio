@@ -42,7 +42,8 @@ async function expectStackedFields(first, second) {
 const ready = {
   dashboard: async (page) => {
     await expect(page.getByText('Modular Enclosure')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Business' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Business', exact: true })).toBeVisible();
+    await expect(page.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
   },
   models: (page) => expect(page.getByText('Workshop Bracket')).toBeVisible(),
   filaments: (page) => expect(page.getByText('Galaxy Silver')).toBeVisible(),
@@ -501,7 +502,8 @@ const scenarios = [
     prepare: async (page) => {
       await expect(page.getByRole('link', { name: 'Quick Sale', exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Business Operations' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Review production' })).toBeVisible();
+      await expect(page.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Review production' }).and(page.locator('a[href="#/business/orders/so1?section=production"]'))).toBeVisible();
     },
   },
   {

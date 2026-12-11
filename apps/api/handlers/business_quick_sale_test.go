@@ -61,6 +61,11 @@ func TestQuickSaleMadeToOrderAndLegacyRoundTrip(t *testing.T) {
 	}
 	legacyOrderRequest[apiResponse](t, router, "PUT", "/sales-orders/"+sale.ID.String()+"/status", map[string]string{"payment_status": "paid"}, 409)
 	path := businessOrders + "/" + sale.ID.String()
+	reconciliation := legacyOrderRequest[salesdto.SalesSummaryDTO](t, router, "GET", "/sales/summary", nil, 200).V2
+	if reconciliation.Orders != 1 || reconciliation.Payable != 3897 || reconciliation.Balance != 3897 ||
+		reconciliation.Receipts != 0 || reconciliation.Dispatched != 0 || reconciliation.CoveredOrders != 0 || reconciliation.CoveredCost != nil {
+		t.Fatalf("unshipped made-to-order sale: %+v", reconciliation)
+	}
 	production := businessRequest[salesdto.OrderProduction](t, router, "GET", path+"/production", nil, 200)
 	if len(production.Items) != 1 || production.Items[0].UnitsOutstanding != 3 || production.Items[0].UnitsAccepted != 0 {
 		t.Fatal(production)
