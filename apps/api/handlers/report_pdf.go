@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
@@ -143,13 +144,13 @@ func recentReportEvents(logger *diagnostics.Logger) []json.RawMessage {
 	return logger.Recent()
 }
 
-type pdfWords struct{ title, continuation, subtitle, summary, trends, noMetrics, noTrends, category, metric, value, basis, month, generated, page, note, recorded, estimated, snapshot string }
+type pdfWords struct{ title, continuation, subtitle, summary, trends, noMetrics, noTrends, category, metric, value, basis, month, generated, page, note, recorded, estimated, snapshot, actual string }
 
 func reportWords(lang string) pdfWords {
 	if lang == "pt-PT" {
-		return pdfWords{"Relatório de produção e finanças", "Relatório (continuação)", "Maker Track Studio", "Resumo", "Tendências mensais", "Sem métricas disponíveis para este período.", "Sem atividade mensal registada neste período.", "Categoria", "Métrica", "Valor", "Base", "Mês", "Gerado", "Página", "Os custos estimados podem usar preços médios atuais. Vendas históricas: encomendas concluídas. Negócio V2: valores atuais por data da encomenda. Os dois grupos podem incluir a mesma encomenda. Custo, lucro e margem abrangem apenas encomendas com custo fixado. Os eventos abrangem apenas esta execução.", "Registado", "Estimado", "Histórico"}
+		return pdfWords{"Relatório de produção e finanças", "Relatório (continuação)", "Maker Track Studio", "Resumo", "Tendências mensais", "Sem métricas disponíveis para este período.", "Sem atividade mensal registada neste período.", "Categoria", "Métrica", "Valor", "Base", "Mês", "Gerado", "Página", "Os custos estimados podem usar preços médios atuais. Vendas históricas: encomendas concluídas. Negócio V2: valores atuais por data da encomenda. Os dois grupos podem incluir a mesma encomenda. Custo, lucro e margem abrangem apenas encomendas com custo fixado. Os eventos abrangem apenas esta execução.", "Registado", "Estimado", "Histórico", "Real"}
 	}
-	return pdfWords{"Production and financial report", "Report (continued)", "Maker Track Studio", "Summary", "Monthly trends", "No metrics available for this period.", "No monthly activity recorded for this period.", "Category", "Metric", "Value", "Basis", "Month", "Generated", "Page", "Estimated costs may use current average prices. Legacy sales cover completed orders. Business V2 shows current amounts by order date. The two groups can include the same order. Cost, profit and margin cover only orders with frozen cost. Events cover this run only.", "Recorded", "Estimated", "Snapshot"}
+	return pdfWords{"Production and financial report", "Report (continued)", "Maker Track Studio", "Summary", "Monthly trends", "No metrics available for this period.", "No monthly activity recorded for this period.", "Category", "Metric", "Value", "Basis", "Month", "Generated", "Page", "Estimated costs may use current average prices. Legacy sales cover completed orders. Business V2 shows current amounts by order date. The two groups can include the same order. Cost, profit and margin cover only orders with frozen cost. Events cover this run only.", "Recorded", "Estimated", "Snapshot", "Actual"}
 }
 
 type reportPDFLayout struct {
@@ -159,6 +160,16 @@ type reportPDFLayout struct {
 	words pdfWords
 	logo  image.Image
 }
+
+const (
+	reportPDFBodyTop       = 106
+	reportPDFBodyBottom    = 790
+	reportPDFSectionHeight = 40
+	reportPDFHeaderHeight  = 23
+	reportPDFTableFont     = 9
+	reportPDFLineHeight    = 13
+	reportPDFCellPadding   = 5
+)
 
 func (layout *reportPDFLayout) font(size float64, r, g, b uint8) error {
 	if err := layout.pdf.SetFont("Inter", "", size); err != nil {
@@ -215,12 +226,12 @@ func (layout *reportPDFLayout) newPage() error {
 	if err := layout.cell(42, 806, 510, 16, fmt.Sprintf("%s  %d", layout.words.page, layout.page)); err != nil {
 		return err
 	}
-	layout.y = 106
+	layout.y = reportPDFBodyTop
 	return nil
 }
 
 func (layout *reportPDFLayout) ensure(height float64) error {
-	if layout.y+height <= 790 {
+	if layout.y+height <= reportPDFBodyBottom {
 		return nil
 	}
 	return layout.newPage()
@@ -230,12 +241,15 @@ func (layout *reportPDFLayout) paragraph(value string, size float64) error {
 	if err := layout.font(size, 52, 65, 85); err != nil {
 		return err
 	}
-	lines, err := layout.pdf.SplitText(value, 505)
+	lines, err := layout.wrap(value, 510)
 	if err != nil {
 		return err
 	}
 	for _, line := range lines {
 		if err := layout.ensure(16); err != nil {
+			return err
+		}
+		if err := layout.font(size, 52, 65, 85); err != nil {
 			return err
 		}
 		if err := layout.cell(42, layout.y, 510, 15, line); err != nil {
@@ -247,10 +261,62 @@ func (layout *reportPDFLayout) paragraph(value string, size float64) error {
 	return nil
 }
 
-func (layout *reportPDFLayout) section(title string) error {
-	if err := layout.ensure(40); err != nil {
-		return err
+// Measure whole candidate lines so ordinary words only break at whitespace.
+// The engine's character splitter is reserved for a token wider than a cell.
+func (layout *reportPDFLayout) wrap(value string, width float64) ([]string, error) {
+	var lines []string
+	var line string
+	for word := range strings.FieldsSeq(value) {
+		candidate := word
+		if line != "" {
+			candidate = line + " " + word
+		}
+		measured, err := layout.pdf.MeasureTextWidth(candidate)
+		if err != nil {
+			return nil, err
+		}
+		if measured <= width {
+			line = candidate
+			continue
+		}
+		if line != "" {
+			lines = append(lines, line)
+			measured, err := layout.pdf.MeasureTextWidth(word)
+			if err != nil {
+				return nil, err
+			}
+			if measured <= width {
+				line = word
+				continue
+			}
+		}
+		parts, err := layout.pdf.SplitText(word, width)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, parts[:len(parts)-1]...)
+		line = parts[len(parts)-1]
 	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines, nil
+}
+
+func boundedPDFLabel(label string) string {
+	// Bound work before measuring catalogue labels, preserving UTF-8.
+	const maxBytes = 512
+	if len(label) <= maxBytes {
+		return label
+	}
+	end := maxBytes
+	for !utf8.RuneStart(label[end]) {
+		end--
+	}
+	return label[:end] + "…"
+}
+
+func (layout *reportPDFLayout) section(title string) error {
 	layout.y += 12
 	if err := layout.font(13, 15, 50, 99); err != nil {
 		return err
@@ -262,11 +328,25 @@ func (layout *reportPDFLayout) section(title string) error {
 	return nil
 }
 
-func (layout *reportPDFLayout) table(title string, headings []string, widths []float64, rows [][]string) error {
+func (layout *reportPDFLayout) tableCell(x, y, width, height float64, text string, rightAligned bool) error {
+	if rightAligned {
+		measured, err := layout.pdf.MeasureTextWidth(text)
+		if err != nil {
+			return err
+		}
+		x += width - measured
+	}
+	return layout.cell(x, y, width, height, text)
+}
+
+func (layout *reportPDFLayout) table(ctx context.Context, title string, headings []string, widths []float64, valueColumn int, rows [][]string) error {
 	if len(headings) != len(widths) {
 		return errors.New("invalid PDF table layout")
 	}
 	if len(rows) == 0 {
+		if err := layout.ensure(reportPDFSectionHeight + 16); err != nil {
+			return err
+		}
 		if err := layout.section(title); err != nil {
 			return err
 		}
@@ -275,62 +355,61 @@ func (layout *reportPDFLayout) table(title string, headings []string, widths []f
 		}
 		return layout.paragraph(layout.words.noTrends, 9)
 	}
-	if err := layout.ensure(84); err != nil {
-		return err
-	}
-	if err := layout.section(title); err != nil {
-		return err
-	}
 	header := func() error {
-		if err := layout.ensure(25); err != nil {
+		if err := layout.section(title); err != nil {
 			return err
 		}
 		layout.pdf.SetFillColor(229, 237, 248)
-		layout.pdf.RectFromUpperLeftWithStyle(42, layout.y, 510, 23, "F")
-		if err := layout.font(8, 26, 48, 79); err != nil {
+		layout.pdf.RectFromUpperLeftWithStyle(42, layout.y, 510, reportPDFHeaderHeight, "F")
+		if err := layout.font(reportPDFTableFont, 26, 48, 79); err != nil {
 			return err
 		}
 		x := 42.0
 		for i, heading := range headings {
-			if err := layout.cell(x+5, layout.y+3, widths[i]-10, 16, heading); err != nil {
+			if err := layout.tableCell(x+reportPDFCellPadding, layout.y+3, widths[i]-2*reportPDFCellPadding, 16, heading, i == valueColumn); err != nil {
 				return err
 			}
 			x += widths[i]
 		}
-		layout.y += 23
+		layout.y += reportPDFHeaderHeight
 		return nil
 	}
-	if err := header(); err != nil {
-		return err
-	}
 	for index, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if len(row) != len(widths) {
 			return errors.New("invalid PDF table row")
 		}
-		if err := layout.font(8, 29, 41, 61); err != nil {
+		if err := layout.font(reportPDFTableFont, 29, 41, 61); err != nil {
 			return err
 		}
 		linesByColumn := make([][]string, len(row))
 		maxLines := 1
 		for i, value := range row {
-			lines, err := layout.pdf.SplitText(value, widths[i]-10)
+			if i != valueColumn {
+				value = boundedPDFLabel(value)
+			}
+			lines, err := layout.wrap(value, widths[i]-2*reportPDFCellPadding)
 			if err != nil {
 				return err
 			}
-			if len(lines) > 5 {
-				lines = append(append([]string{}, lines[:4]...), "…")
+			if i != valueColumn && len(lines) > 5 {
+				lines = append(lines[:4], "…")
 			}
 			linesByColumn[i] = lines
 			if len(lines) > maxLines {
 				maxLines = len(lines)
 			}
 		}
-		height := float64(maxLines)*12 + 9
-		if layout.y+height > 790 {
-			if err := layout.newPage(); err != nil {
-				return err
+		height := float64(maxLines)*reportPDFLineHeight + 9
+		if index == 0 || layout.y+height > reportPDFBodyBottom {
+			// Keep the heading, column labels and first complete row together.
+			blockHeight := reportPDFSectionHeight + reportPDFHeaderHeight + height
+			if blockHeight > reportPDFBodyBottom-reportPDFBodyTop {
+				return errors.New("PDF table row exceeds the page height")
 			}
-			if err := layout.section(title); err != nil {
+			if err := layout.ensure(blockHeight); err != nil {
 				return err
 			}
 			if err := header(); err != nil {
@@ -341,13 +420,13 @@ func (layout *reportPDFLayout) table(title string, headings []string, widths []f
 			layout.pdf.SetFillColor(245, 248, 252)
 			layout.pdf.RectFromUpperLeftWithStyle(42, layout.y, 510, height, "F")
 		}
-		if err := layout.font(8, 29, 41, 61); err != nil {
+		if err := layout.font(reportPDFTableFont, 29, 41, 61); err != nil {
 			return err
 		}
 		x := 42.0
 		for i, lines := range linesByColumn {
 			for j, line := range lines {
-				if err := layout.cell(x+5, layout.y+4+float64(j)*12, widths[i]-10, 11, line); err != nil {
+				if err := layout.tableCell(x+reportPDFCellPadding, layout.y+4+float64(j)*reportPDFLineHeight, widths[i]-2*reportPDFCellPadding, 12, line, i == valueColumn); err != nil {
 					return err
 				}
 			}
@@ -396,7 +475,7 @@ func renderReportPDF(ctx context.Context, output io.Writer, request reportReques
 		}
 		summary = append(summary, []string{pdfCategory(request.language, row[0]), pdfMetric(request.language, row[1], printerNames), pdfValue(row[2], row[3], request.language), pdfBasis(layout.words, row[4])})
 	}
-	if err := layout.table(layout.words.summary, []string{layout.words.category, layout.words.metric, layout.words.value, layout.words.basis}, []float64{90, 225, 105, 90}, summary); err != nil {
+	if err := layout.table(ctx, layout.words.summary, []string{layout.words.category, layout.words.metric, layout.words.value, layout.words.basis}, []float64{85, 229, 136, 60}, 2, summary); err != nil {
 		return err
 	}
 	var trends [][]string
@@ -409,7 +488,7 @@ func renderReportPDF(ctx context.Context, output io.Writer, request reportReques
 		}
 		trends = append(trends, []string{formatPDFMonth(request.language, row[0]), pdfCategory(request.language, row[1]), pdfMetric(request.language, row[2], printerNames), pdfValue(row[3], row[4], request.language)})
 	}
-	if err := layout.table(layout.words.trends, []string{layout.words.month, layout.words.category, layout.words.metric, layout.words.value}, []float64{65, 100, 230, 115}, trends); err != nil {
+	if err := layout.table(ctx, layout.words.trends, []string{layout.words.month, layout.words.category, layout.words.metric, layout.words.value}, []float64{88, 85, 201, 136}, 3, trends); err != nil {
 		return err
 	}
 	return layout.pdf.Write(output)
@@ -497,7 +576,7 @@ func pdfValue(value, unit, lang string) string {
 		return "Unavailable"
 	}
 	count, countErr := strconv.ParseInt(value, 10, 64)
-	units := map[string][2]string{"jobs": {"print job", "trabalho de impressão"}, "units": {"unit", "unidade"}, "minutes": {"minute", "minuto"}, "purchases": {"purchase", "compra"}, "orders": {"order", "encomenda"}, "events": {"event", "evento"}}
+	units := map[string][2]string{"jobs": {"print job", "trabalho de impressão"}, "units": {"unit", "unidade"}, "minutes": {"minute", "minuto"}, "purchases": {"purchase", "compra"}, "orders": {"order", "encomenda"}, "events": {"event", "evento"}, "rows": {"row", "registo"}}
 	if words, ok := units[unit]; ok && countErr == nil {
 		word := words[0]
 		if lang == "pt-PT" {
@@ -585,7 +664,7 @@ func formatPDFMonth(lang, month string) string {
 		return month
 	}
 	if lang != "pt-PT" {
-		return date.Format("Jan 2006")
+		return date.Format("January 2006")
 	}
 	months := [...]string{"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"}
 	return months[int(date.Month())-1] + " " + date.Format("2006")
@@ -599,6 +678,8 @@ func pdfBasis(words pdfWords, value string) string {
 		return words.estimated
 	case "snapshot":
 		return words.snapshot
+	case "actual":
+		return words.actual
 	}
 	return value
 }

@@ -6,13 +6,14 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
 	"io"
 	"net/http"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
@@ -232,6 +233,68 @@ func TestPDFReportUsesPeriodValidationAndReturnsDocument(t *testing.T) {
 		if bad.Code != 400 {
 			t.Fatalf("invalid PDF query accepted: %s", query)
 		}
+	}
+}
+
+func TestPDFReportExportLocalizesActualCostWithoutChangingCSV(t *testing.T) {
+	router, db, printer := setupTestRouterWithDefaultPrinter(t)
+	printer = configurePrinter(t, router, printer, 0, 2, 0)
+	_, model, _ := createSalesOrderReferences(t, db)
+	material := "Poliéster Reforçado de Alta Resistência"
+	filament := models.Filament{Brand: "Synthetic", Type: material, Color: "Blue", AvgPrice: 20}
+	if err := db.Create(&filament).Error; err != nil {
+		t.Fatal(err)
+	}
+	recordRegressionRun(t, router, printer.ID, printer.ID,
+		[]handlers.PrintJobMaterialInput{{FilamentID: filament.ID, WeightUsed: 15, MeasurementState: "verified"}},
+		[]models.PrintRunItem{{ModelID: &model.ID, Planned: 1, Attempted: 1, Accepted: 1}}, nil)
+
+	url := "/reports/export?mode=report&period=month&date=2026-09-01&categories=print_jobs,materials"
+	var first map[string][]byte
+	for _, lang := range []string{"en", "pt-PT"} {
+		archive := performRequest(t, router, http.MethodGet, url+"&language="+lang, nil)
+		if archive.Code != 200 {
+			t.Fatal(archive.Code, archive.Body)
+		}
+		entries := reportEntries(t, archive.Body.Bytes())
+		for _, expected := range []string{"print_jobs,actual_production_cost,2.30,EUR,actual", "materials,consumed:" + material + ",15,g,recorded"} {
+			if !bytes.Contains(entries["summary.csv"], []byte(expected+"\n")) {
+				t.Errorf("missing canonical CSV row %q in %s", expected, entries["summary.csv"])
+			}
+		}
+		if first == nil {
+			first = entries
+		}
+		for _, name := range []string{"summary.csv", "trends.csv"} {
+			if !bytes.Equal(entries[name], first[name]) {
+				t.Errorf("%s differs by language", name)
+			}
+		}
+
+		t.Run(lang, func(t *testing.T) {
+			pdf := performRequest(t, router, http.MethodGet, url+"&format=pdf&language="+lang, nil)
+			if pdf.Code != 200 || pdf.Header().Get("Content-Type") != "application/pdf" {
+				t.Fatal(pdf.Code, pdf.Header().Get("Content-Type"))
+			}
+			tool, err := exec.LookPath("pdftotext")
+			if err != nil {
+				t.Skip("pdftotext required to verify rendered PDF text")
+			}
+			extract := exec.Command(tool, "-raw", "-", "-")
+			extract.Stdin = bytes.NewReader(pdf.Body.Bytes())
+			text, err := extract.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := strings.Join(strings.Fields(string(text)), " ")
+			want := "Recorded actual production cost €2.30 Actual"
+			if lang == "pt-PT" {
+				want = "Custo real de produção registado 2,30 € Real"
+			}
+			if !strings.Contains(body, want) || strings.Count(body, material+" 15 g") != 2 {
+				t.Errorf("expected localized actual basis and intact material with quantity in both tables: %s", body)
+			}
+		})
 	}
 }
 
