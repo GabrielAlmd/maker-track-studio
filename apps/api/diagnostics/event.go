@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,12 +29,37 @@ type Identity struct {
 	Commit  string
 }
 
-var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$`)
+const maxVersionBytes = 100
+const versionNumber = `(0|[1-9][0-9]{0,4})`
+
+// Keep the core and preview channels aligned with scripts/ci/release_tag.py.
+// The Desktop packaging resolver strips the tag prefix and adds dev suffixes.
+var versionPattern = regexp.MustCompile(`^` + versionNumber + `\.` + versionNumber + `\.` + versionNumber +
+	`(?:-dev|-(?:alpha|beta|rc)\.(?:0|[1-9][0-9]*)(?:\.dev)?)?$`)
 var buildPattern = regexp.MustCompile(`^build-[0-9]{1,20}$`)
 var commitPattern = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
+func validVersion(version string) bool {
+	if version == "dev" {
+		return true
+	}
+	if len(version) > maxVersionBytes {
+		return false
+	}
+	parts := versionPattern.FindStringSubmatch(version)
+	if parts == nil {
+		return false
+	}
+	for _, part := range parts[1:] {
+		if _, err := strconv.ParseUint(part, 10, 16); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func safeIdentity(identity Identity) Identity {
-	if identity.Version != "dev" && !versionPattern.MatchString(identity.Version) {
+	if !validVersion(identity.Version) {
 		identity.Version = "unknown"
 	}
 	if !buildPattern.MatchString(identity.BuildID) {

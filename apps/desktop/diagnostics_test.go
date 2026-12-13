@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,6 +25,39 @@ func setupDiagnosticApp(t *testing.T) *App {
 	}
 	t.Cleanup(a.closeDiagnostics)
 	return a
+}
+
+func TestDesktopStartupLogPreservesBuildInfo(t *testing.T) {
+	const wantVersion = "1.1.0-dev"
+	const wantCommit = "0123456789abcdef0123456789abcdef01234567"
+	oldVersion, oldCommit := version, commit
+	t.Cleanup(func() { version, commit = oldVersion, oldCommit })
+	version, commit = wantVersion, wantCommit
+	a := setupDiagnosticApp(t)
+	a.closeDiagnostics()
+
+	dir, err := diagnostics.Directory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.Open(filepath.Join(dir, "application.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	var startup struct {
+		Event   diagnostics.EventID `json:"event"`
+		Version string              `json:"app_version"`
+		Commit  string              `json:"commit"`
+	}
+	if err := json.NewDecoder(logFile).Decode(&startup); err != nil {
+		t.Fatal(err)
+	}
+	if build := buildInfo(); startup.Event != diagnostics.AppStarting ||
+		startup.Version != build.Version || startup.Commit != build.Commit ||
+		startup.Version != a.GetVersion() || startup.Version != wantVersion || startup.Commit != wantCommit {
+		t.Fatalf("unexpected startup identity: %+v", startup)
+	}
 }
 
 func TestDesktopCreatesLogsBeforeDatabaseInitialization(t *testing.T) {

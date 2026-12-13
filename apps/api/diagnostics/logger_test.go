@@ -36,7 +36,7 @@ func (forbiddenValue) String() string       { panic("opaque value formatted") }
 
 func TestSanitizationBeforeEveryDestination(t *testing.T) {
 	sink := &memorySink{}
-	l, err := New(DefaultConfig(), Identity{Version: "secret-token", BuildID: "/home/customer/private"}, sink)
+	l, err := New(DefaultConfig(), Identity{Version: "secret-token", BuildID: "/home/customer/private", Commit: "secret-token"}, sink)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestSanitizationBeforeEveryDestination(t *testing.T) {
 		if err := json.Unmarshal(line, &event); err != nil {
 			t.Fatal(err)
 		}
-		if event.AppVersion != "unknown" || event.BuildID != "unknown" || event.Level != Error || event.DurationMS < 0 {
+		if event.AppVersion != "unknown" || event.BuildID != "unknown" || event.Commit != "unknown" || event.Level != Error || event.DurationMS < 0 {
 			t.Fatalf("unsafe event: %+v", event)
 		}
 	}
