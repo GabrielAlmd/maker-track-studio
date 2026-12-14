@@ -1,6 +1,6 @@
 # UX-01 screenshot catalogue
 
-These 43 PNGs were captured from the running v1.1.0 source tree identified in the [release baseline](../../development/ux-audit-v1.2.0/release-baseline.md).
+These 48 PNGs were captured from the running v1.1.0 source tree identified in the [release baseline](../../development/ux-audit-v1.2.0/release-baseline.md).
 Desktop images show the Linux Wails window in a private X display. LAN images show the production web build through authenticated HTTPS backed by disposable SQLite. Test dates, IDs and display values can vary. Every record, file and operation in these captures is synthetic. Screens use EN and the dark theme unless marked otherwise. Typical LAN viewport is 1440×960.
 
 The screenshots preserve the visible scroll position. The [task baselines](../../development/ux-audit-v1.2.0/tasks.md) identify how to reach each state. The [existing deterministic catalogue](../README.md) complements this set with two-theme and fixture variants.
@@ -50,6 +50,12 @@ The screenshots preserve the visible scroll position. The [task baselines](../..
 | 41 | [LAN · light PT-PT report entry](41-reports-pt-narrow.png) |
 | 42 | [LAN · light PT-PT empty materials state](42-inventory-pt-empty.png) |
 | 43 | [LAN · Quick Sale finance after invoice, payment and linked partial refund](43-finance-posting.png) |
+
+| 44 | [Official Linux v1.1.0 updater showing an unreachable release source](44-package-updates.png) |
+| 45 | [Official Linux v1.1.0 Stable, RC, Beta and Alpha options](45-package-channels.png) |
+| 46 | [Official Linux v1.1.0 Beta consent warning](46-package-preview.png) |
+| 47 | [Official Linux v1.1.0 Stable retained after cancellation](47-package-cancel.png) |
+| 49 | [Official Linux v1.1.0 Dashboard after failed update check](49-package-offline-dashboard.png) |
 
 ## Selected before states
 

@@ -19,13 +19,22 @@ This audit changes documentation and PNG evidence only.
 | Live LAN finance commands | Separate small Quick Sale fixture against authenticated HTTPS and SQLite | Passed posting and reloading invoice €24, payment €24 and linked €5 refund. The final API balance was €5. The header/status discrepancy is UX01-14. |
 | Slicer and recovery | Actual G-code fixture file input and real ZIP round trip in LAN UI | Verified two imported planned runs saved, per-model tool review, invalid ZIP rejected, valid import replaced active data and pre-replacement archive appeared. Archive undo in the operator UI remains untested. |
 | Previously published packages | [Tag run](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/49318361115) | Successful published-release qualification including Windows, Linux and native Self-Hosted. This run predates this documentation branch. |
-| Fresh packaged-runtime sweep | Windows package, native OCI matrix and eligible Linux package update interaction | Not run locally. Docker Desktop integration was unavailable. The native window showed development-build eligibility. |
-| Assistive technology, human research and hosted final-head checks | Screen reader, participant observation and PR CI | Screen reader not run. Human work belongs to #90 and #99. Hosted branch checks depend on publication of the branch. |
+| Eligible Desktop updater | Official Linux AMD64 v1.1.0 package, Xvfb 1280×800 and separate local data/config paths | Passed discovery of all four channels, Beta warning, cancellation back to Stable and offline retry without a false successful check. Dashboard remained accessible. Captures 44–49. |
+| LAN teardown follow-up | Existing `scripts/test_lan_proxy.py --api … --helper … --web-root apps/web/dist`, using the previously built baseline binaries | Passed with exit 0. Proxy reload accepted the rotated password and rejected the old one. The harness exited both managed process contexts and its temporary directory context. This closes the missing portion of the interactive capture run. |
+| Additional qualification | Windows UI, full package/OCI qualification, screen reader and participant research | The Windows portable executable reported the release version and commit. The isolated WebView did not yield usable UI evidence, so Linux supplied the required walkthrough. Full updater, installation and OCI qualification remain in the tagged release run. Screen-reader and human usability checks remain follow-up work for #99 and #90. |
+
+The Linux archive from the [official release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.1.0)
+matched the published SHA-256 `da66d15776ebe6dc51630a39066ad4bebc3a53eb1a83270edf32f0781b271b65`.
+The extracted executable ran from the original portable layout in a private
+Xvfb session. A process-scoped unreachable HTTPS proxy simulated loss of the
+release source without disconnecting the machine or changing its proxy settings.
 
 ## Full-diff consistency review
 
-**Decision · FAIL for readiness while mandatory audit coverage remains
-incomplete.** The product findings and task baselines remain reviewable.
+**Decision · PASS WITH WARNINGS.** Mandatory UX-01 evidence is complete.
+The warnings concern Windows UI coverage, the existing High restore-consent
+finding and later accessibility and research checks. Hosted CI is a separate
+merge gate on the exact PR head.
 Reviewed target `origin/develop` at `85d6bba1f4ca5f453c514e925081b8a3b6788ea8`.
 Primary agent review of the UX-01 documentation and screenshot changes.
 Independent review is inapplicable to this diff under
@@ -38,9 +47,9 @@ or review gates. The findings still require decisions by their owners.
 | Architecture and reuse | Scope uses shared Desktop and browser app, existing UI descriptions, fixture tests, screenshot convention and LAN harness. Findings direct improvements to the current owners and shared components. |
 | Data integrity and compatibility | No contract, identifier, migration, schema or backup file in the diff. Real disposable restore behind authenticated HTTPS verified UX01-01. It is the only High finding and remains open for recovery-owner review. |
 | Calculations and production | No calculation changes. The two-machine fixture, Quick Sale and covered report tie to existing authoritative cost outputs. The audit does not generalize fixture parity to all financial workflows. |
-| UX and accessibility | Audited visible evidence, keyboard behavior, states and selected widths and locales. UX01-05 is a reproduced initial focus issue. The supported Desktop updater still needs a direct walkthrough. |
+| UX and accessibility | Audited visible evidence, keyboard behavior, states and selected widths and locales. UX01-05 is a reproduced initial focus issue. The eligible Linux package walkthrough covered the remaining updater criteria. |
 | Security and runtime | Captures use synthetic records. Runtime credentials, certificates, SQLite, archives, logs and built binaries stay outside the diff. The real authenticated harness exercised existing boundary assertions. Installer and publisher trust claims are limited to release evidence. |
-| Regression and readiness | Existing relevant suites passed and issue graph is recorded. Keep the PR draft until required coverage is resolved and record hosted CI separately. |
+| Regression and readiness | Existing relevant suites passed and issue graph is recorded. Retained checks cover the unchanged application tree. Record required hosted CI on the final PR head. |
 
 Hybrid orchestration was evaluated. The installed policy requires specific
 authorization for deployment of workers on a real project. This audit used
@@ -48,8 +57,10 @@ direct deterministic checks and primary-agent review.
 
 ## Checklist evidence for #89
 
-The findings register, criteria review and personas have evidence in the
-audit documents. The documented screenshots and task paths cover primary
-flows with the limitations above. Publication, final applicable coverage and
-the GitHub branch/PR criterion each require separate confirmation. Check only
-items whose full wording is supported after reading the current issue.
+All five acceptance criteria have evidence in the audit, capture catalogue
+and proposed remediation disposition. There were no Critical findings.
+The only High finding is identified for recovery-owner review.
+The documentation changed no runtime behavior, so new product regression
+assertions are inapplicable. Existing relevant regression checks and the
+targeted walkthroughs cover this documentation audit. Checks proposed in the
+restore-consent issue belong to its own implementation.

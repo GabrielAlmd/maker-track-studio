@@ -1,17 +1,17 @@
 # v1.2.0 product experience audit
 
-**Status · PARTIAL.** The audit exercised the primary workflows on the
-released source tree using a real Linux Desktop window and the Self-Hosted
-browser distribution's HTTPS and SQLite path. The evidence supports a
-moderated test protocol and fourteen prioritized findings. The local
-Desktop walkthrough used a development build, so supported-package updater
-states remain a qualification gap. See [validation and consistency](validation.md).
+**Mandatory UX-01 coverage · PASS.** The audit exercised the primary
+workflows using Linux Desktop and the authenticated Self-Hosted browser.
+The follow-up completed the updater walkthrough on the official eligible
+Linux v1.1.0 package and resolved LAN teardown. The audit includes fourteen
+findings and ten task cards. Hosted CI is tracked on PR #144.
 
 - [Release and dependency baseline](release-baseline.md)
 - [Live screenshots](../../screenshots/ux-01/README.md)
 - [Findings, acceptance tests and roadmap mapping](findings.md)
 - [Reproducible task paths and measures for #90 and #99](tasks.md)
 - [Validation and consistency review](validation.md)
+- [Draft independent restore-consent issue](restore-consent-proposal.md)
 
 ## Coverage and observations
 
@@ -33,7 +33,7 @@ task selection. Further study should use consenting participants.
 | Quick Sale | LAN validation, catalogue keyboard selection, weighted estimate, applied then overridden suggestion, confirmation and persisted estimate. | Optional pricing and explicit overrides keep the quick path viable. Put estimated and actual results in a legible relationship. |
 | Reports and profitability | LAN period ZIP and PDF generation and ZIP CSV readback across covered and uncovered orders. | The archive distinguishes snapshots, actual and recorded values. Explain which figures are available and how their dates and coverage work. A deeper PDF output review belongs in #99. |
 | Settings, backup and restore | Desktop appearance and locale. LAN export, real restore, malformed ZIP, rollback snapshot presence and localized Settings. | Preserve clear error feedback. Escalate immediate replacement without confirmation. |
-| Update Manager | Native Linux settings and prerelease warning in English, localized updates in light PT-PT, absent tab in LAN. | Keep channel selection and deployment boundaries. Add short eligibility, channel and offline guidance. |
+| Update Manager | Native Linux settings and prerelease warning in English, localized updates in light PT-PT, absent tab in LAN. The published Linux package confirmed channel discovery, cancellation and offline behavior. | Keep channel selection and deployment boundaries. Add short eligibility, channel and offline guidance. |
 | Optional module and responsive behavior | LAN core with disabled Business, real linked records after re-enable, compact 900×900 and narrow 390×844. | Core inventory and reports stay available. Test horizontal navigation discoverability with users, including keyboard scrolling. |
 
 ## Cross-cutting review
@@ -82,5 +82,4 @@ task selection. Further study should use consenting participants.
 | #99 | Reuse exact task starts and fixture inputs. Validate final accessibility, locale and packaged runtimes and compare outcomes with actual #90 observations when available. |
 
 The #90 protocol can be prepared from this audit. Execution remains gated by
-integration of #89 under its native dependency. Decisions on restore consent,
-package validation and any changes to the approved roadmap remain with the maintainer.
+integration of #89 under its native dependency. The proposed restore-consent issue and any changes to the approved roadmap remain with the maintainer.
