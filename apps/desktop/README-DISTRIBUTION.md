@@ -8,7 +8,7 @@ O Maker Track Studio ajuda a registar impressões 3D, materiais e custos. Esta a
 
 ### Antes de começar
 
-- Descarregue apenas das [Releases oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases) e confirme o checksum publicado antes de instalar.
+- Descarregue apenas das [Releases oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases/latest) e compare o SHA-256 do pacote com o ficheiro `SHA256SUMS` da mesma versão.
 - Feche a aplicação antes de instalar uma atualização.
 - Os seus dados ficam guardados localmente neste computador. Faça uma cópia de segurança antes de trocar de computador ou de testar versões mais recentes.
 
@@ -21,11 +21,21 @@ O Maker Track Studio ajuda a registar impressões 3D, materiais e custos. Esta a
 
 As atualizações mantêm o idioma já guardado pela aplicação.
 
-Uma versão sem assinatura de código ou sem reputação estabelecida pode mostrar um aviso do Windows. Descarregue instaladores apenas da página oficial de Releases do projeto e confirme o checksum publicado antes de instalar.
+O Windows pode avisar ou bloquear um pacote sem assinatura de código ou sem
+reputação estabelecida, de acordo com a política local. O SHA-256 confirma que
+os ficheiros correspondem às somas publicadas. A identidade do editor requer
+verificação independente.
 
 O instalador mostra a licença OFL das fontes incluídas. Os arquivos Desktop incluem `THIRD_PARTY_FONTS_OFL-1.1.txt` junto ao programa.
 
 Para remover a aplicação, use **Definições > Aplicações** no Windows. Atualizar ou remover a aplicação não deve apagar os seus dados locais, mas exporte uma cópia de segurança primeiro.
+
+### Windows portátil (64 bits)
+
+Extraia `maker-track-studio-windows-amd64-<versão>.zip` para uma pasta nova e
+execute `Maker Track Studio.exe` na pasta extraída. Na primeira abertura,
+escolha English ou Português (Portugal). Guarde a pasta anterior ao atualizar.
+Use a exportação e a importação de cópias de segurança para transferir os dados.
 
 ### Linux (64 bits)
 
@@ -45,8 +55,8 @@ Se o gestor de ficheiros não o abrir, pode iniciá-lo num terminal dentro dessa
 
 ### Primeira utilização
 
-Siga o [exemplo da primeira impressão](../../docs/FIRST_PRINT.md#português) e o
-[guia de cópias, recuperação e suporte](../../docs/SUPPORT.md#português).
+Siga o [exemplo da primeira impressão](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/FIRST_PRINT.md#português) e o
+[guia de cópias, recuperação e suporte](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#português).
 
 Ao abrir a aplicação, configure os valores de custos e comece por criar materiais, impressoras ou trabalhos conforme necessário. Pode alterar o idioma em **Definições > Aspeto > Idioma** sem reinstalar. Todas as funcionalidades ficam disponíveis localmente.
 
@@ -64,7 +74,8 @@ Não altere nem copie manualmente os ficheiros internos da base de dados; use se
 
 ### Atualizações de software
 
-O gestor de atualizações faz parte da próxima v1.1.0. A v1.0.1 é a versão estável publicada.
+A v1.1.0 inclui o gestor de atualizações Desktop. Para atualizar a partir da
+v1.0.1, instale manualmente a nova versão.
 
 Os pacotes de desenvolvimento locais, de pull requests e de execuções manuais
 mostram um identificador como `1.1.0-dev` ou `1.1.0-rc.2.dev` na barra lateral.
@@ -80,7 +91,7 @@ Estável inclui as versões finais. O canal de candidatas a lançamento inclui t
 3. Inicie a nova versão e confirme os registos e o resultado em Definições. As cópias ficam em pastas individuais `recovery-*` na pasta de configuração `3d-printing-cost-tracker/updates` do utilizador. Mantenha a cópia até validar a atualização.
 4. Se o arranque falhar, preserve a área de trabalho e as alterações posteriores. Abra a versão anterior num perfil separado ou numa área de trabalho descartável e importe a cópia correspondente. Nunca abra dados migrados numa versão anterior.
 
-Na distribuição Self-Hosted, utilize o procedimento de atualização e cópia de segurança dos contentores.
+Na distribuição Self-Hosted, siga o [guia de atualização e recuperação dos contentores](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SELF_HOSTED.md).
 
 ### Se algo não funcionar
 
@@ -99,7 +110,7 @@ Maker Track Studio helps you record 3D prints, materials, and costs. This applic
 
 ### Before you start
 
-- Download only from the [official Releases](https://github.com/GabrielAlmd/maker-track-studio/releases) and verify the published checksum before installing.
+- Download only from the [official Releases](https://github.com/GabrielAlmd/maker-track-studio/releases/latest) and compare the package SHA-256 with `SHA256SUMS` from the same release.
 - Close the application before installing an update.
 - Your data is stored locally on this computer. Export a backup before changing computers or trying a newer version.
 
@@ -112,11 +123,20 @@ Maker Track Studio helps you record 3D prints, materials, and costs. This applic
 
 Upgrades preserve the application language already saved by the user.
 
-An unsigned release or one without an established reputation may show a Windows warning. Download installers only from the project’s official Releases page and verify the published checksum before installing.
+Windows may warn or block a package without a signature or established
+reputation, depending on local policy. SHA-256 confirms the bytes match the
+published checksums. Publisher identity requires independent verification.
 
 The installer displays the OFL license for the bundled fonts. Desktop archives include `THIRD_PARTY_FONTS_OFL-1.1.txt` next to the application.
 
 To remove the app, use **Settings > Apps** in Windows. Updating or uninstalling should not delete your local data, but export a backup first.
+
+### Windows portable (64-bit)
+
+Extract `maker-track-studio-windows-amd64-<version>.zip` to a new folder and run
+`Maker Track Studio.exe` from the extracted folder. Choose English or
+Português (Portugal) on first launch. Keep the previous folder when upgrading.
+Use backup export and import to transfer your data.
 
 ### Linux (64-bit)
 
@@ -136,8 +156,8 @@ A graphical Linux session with GTK and WebKitGTK installed is required. This ver
 
 ### First use
 
-Follow the [first-print walkthrough](../../docs/FIRST_PRINT.md#english) and
-[backup, recovery and support guide](../../docs/SUPPORT.md#english).
+Follow the [first-print walkthrough](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/FIRST_PRINT.md#english) and
+[backup, recovery and support guide](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#english).
 
 When you open the app, configure cost values and then create materials, printers, or jobs as needed. You can change the language later under **Settings > Appearance > Language** without reinstalling. All features are available locally.
 
@@ -155,7 +175,8 @@ Do not edit or copy the internal database files manually; always use backup expo
 
 ### Software Updates
 
-The updater is part of the upcoming v1.1.0 release. v1.0.1 is the published stable release.
+v1.1.0 includes the Desktop update manager. Upgrade from v1.0.1 by installing
+the new version manually.
 
 Local, pull request and manual workflow packages show a development identifier
 such as `1.1.0-dev` or `1.1.0-rc.2.dev` in the sidebar. Update those packages
@@ -171,7 +192,7 @@ Stable offers final releases. RC adds release candidates, Beta also adds betas, 
 3. Start the new version and verify Settings, your records and the reported upgrade result. Recovery ZIPs are in individual `recovery-*` directories inside the per-user `3d-printing-cost-tracker/updates` configuration folder. Keep the ZIP until you accept the upgrade.
 4. If startup fails, preserve the current workspace and any later changes. Use a separate local profile or disposable workspace with the previous distribution, then import the matching pre-upgrade ZIP. Never open a migrated workspace with an older release. Keep both workspaces for reconciliation.
 
-Self-Hosted administrators use the existing container upgrade and backup procedure.
+For Self-Hosted, follow the [container upgrade and recovery guide](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SELF_HOSTED.md).
 
 ### If something goes wrong
 

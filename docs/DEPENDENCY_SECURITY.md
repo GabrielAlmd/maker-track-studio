@@ -33,8 +33,10 @@ Docker socket or registry credentials. It inspects Alpine packages and compiled
 application binaries, including the API and TLS helper. Its vulnerability database is
 refreshed normally; the pipeline does not skip DB updates or ignore unfixed CVEs.
 
-The archive is loaded through Skopeo for Compose tests. After image scans and
-runtime tests pass, that archive is uploaded as a short-lived CI artifact.
+The archive is loaded through Skopeo for Compose tests. Tagged stable runs
+retain the scanned archives for publication. Manual native qualification can
+retain the verified archives for seven days when both required upgrade and
+retention options are enabled.
 Publication additionally requires the shared dependency scans to pass. The publisher copies the same OCI archive with `--all
 --preserve-digests` and creates the final multi-platform manifest. It does not
 rebuild the image. This preserves the scanned contents and attestations.
@@ -61,9 +63,11 @@ See [CI execution policy](CI.md) for ordering and frontend artifact reuse.
 the frontend lockfile to React Router and React Router DOM 7.18.5,
 `set-cookie-parser` 2.7.3 and the development dependency `cross-spawn` 7.1.2.
 The locked production npm High/Critical gate passed on PR head `9c5255f`.
-Repeat the required dependency and image scans on the final integrated release
-candidate and record the results with the artifact identities. See the
-[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md).
+[PR #141](https://github.com/GabrielAlmd/maker-track-studio/pull/141) updated
+i18next to 26.7.2 to address GHSA-6jcc-5g8w-32mx. The reviewed promotion run
+for `2792af9` reported zero findings in both locked npm audits. The configured
+Go source and native image gates passed. See the
+[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for run and artifact identities.
 
 ## Historical validation
 
@@ -93,5 +97,5 @@ The replacement AMD64 OCI image was scanned locally with the pinned Trivy gate
 on 2026-10-30: zero HIGH/CRITICAL findings. Its report lists only the API and
 selfhostctl Go binaries, with no Caddy or go-jose/v3. HTTPS/browser integration,
 Compose startup, backup restore and persistence checks passed. Native ARM64 image
-validation was still required in CI at the time. For v1.1.0 qualification, use
-the published v1.0.1 image digest listed in the [Self-Hosted guide](SELF_HOSTED.md).
+validation was still required in CI at the time. The published v1.0.1 digest
+used for later native upgrade checks is in the [qualification record](RELEASE_READINESS_1.1.0.md#native-self-hosted-upgrade-and-rollback).

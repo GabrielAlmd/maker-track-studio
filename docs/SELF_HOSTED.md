@@ -3,7 +3,10 @@
 The image workflow builds AMD64 and ARM64 using Buildx
 (native AMD64 and ARM64 build/test runners). The publisher copies the scanned
 OCI archives without rebuilding. Publication occurs through the Desktop release workflow on version tags.
-The [published v1.0.1 release](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1) lists the stable image and its pinned digest. Track candidate validation in the [v1.1.0 readiness record](RELEASE_READINESS_1.1.0.md).
+This guide describes the v1.1.0 source tree. The [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+lists the published image and pinned digest. Use deployment files from the same
+release when installing a published image. See the
+[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for reviewed evidence.
 
 ## Installation
 
@@ -120,7 +123,7 @@ and cold-volume rollback on each architecture. Broader browser and physical LAN
 checks remain part of release qualification. Deployment to physical devices is
 manual.
 
-## v1.1.0 release qualification
+## Release qualification
 
 Pull requests and manual builds validate both target architectures with read-only
 permissions. Required qualification in the upstream repository uses the workflow's
@@ -130,11 +133,10 @@ and SBOM attestations; CI checks the combined manifest for AMD64 and ARM64 and
 retains the manifest and immutable image reference as release evidence. Buildx
 uses GitHub Actions caches for both paths.
 
-The v1.1.0 candidate requires qualification. Record the required CI runtime results for
-both architectures, compatibility evidence, browser coverage and target-device
-checks for the exact release source. Confirmed unaddressed
-critical/high-risk security findings block publication. A successful image
-build alone does not satisfy these gates.
+For each release record the required CI runtime results for both architectures,
+compatibility evidence, browser coverage and physical target-device results or
+explicit maintainer dispositions. Confirmed unaddressed critical or high-risk
+security findings block publication.
 
 When reporting an installation problem, include the application version and
 image digest, Desktop or Self-Hosted target, OS and CPU architecture, Docker and
@@ -148,7 +150,9 @@ backup export/import and access from a second LAN device were verified.
 The `Desktop CI and Release` workflow calls `Self-hosted native validation` for
 relevant pull requests into `develop`/`main` and version tags. Validation can also
 be started manually with **Run workflow**, which runs quality/security checks
-once alongside the native matrix. Its matrix uses native
+once alongside the native matrix. With required upgrade and candidate OCI
+retention enabled, the manual run also retains both verified archives for
+seven days. Its matrix uses native
 `ubuntu-24.04` (AMD64) and `ubuntu-24.04-arm` (ARM64) runners; see
 [GitHub runner platforms](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 These jobs create disposable Compose projects, databases and credentials.

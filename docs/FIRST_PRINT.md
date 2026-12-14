@@ -8,7 +8,7 @@ Use this example in a disposable workspace, not over your existing records.
 All names and amounts below are fictional. For your own workspace, enter your
 actual costs. Install from the official [Releases](https://github.com/GabrielAlmd/maker-track-studio/releases)
 and follow the [Desktop guide](../apps/desktop/README-DISTRIBUTION.md) or
-[Self-Hosted guide](SELF_HOSTED.md). v1.0.1 is the published stable release.
+[Self-Hosted guide](SELF_HOSTED.md). The multi-plate example below uses v1.1.0.
 
 ### 1. Set starting costs
 
@@ -94,7 +94,7 @@ Experimente numa instalação descartável, sem substituir os seus registos.
 Os nomes e valores são fictícios. Para utilização real, introduza os seus custos.
 Descarregue a aplicação das [Releases oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases)
 e siga o [guia Desktop](../apps/desktop/README-DISTRIBUTION.md) ou
-[Self-Hosted](SELF_HOSTED.md). A versão estável publicada é a v1.0.1.
+[Self-Hosted](SELF_HOSTED.md). O exemplo de várias placas abaixo utiliza a v1.1.0.
 
 1. Em **Definições > Custos e cálculos**, escolha o modo **Simples**: eletricidade
    **0,20 €/hora**, desgaste **0,30 €/hora**, trabalho **12 €/hora** e fator de
@@ -149,7 +149,7 @@ estavam pendentes no registo de preparação.
 
 ## Multiple plates in v1.1.0 / Várias placas na v1.1.0
 
-In the v1.1.0 candidate, open **Print Jobs > Plan production** to record separate physical runs. Enter actual time,
+In v1.1.0, open **Print Jobs > Plan production** to record separate physical runs. Enter actual time,
 measured material and accepted or rejected pieces when completing each run.
 Only verified output enters finished stock. [Production lifecycle](PRODUCTION_LIFECYCLE.md)
 

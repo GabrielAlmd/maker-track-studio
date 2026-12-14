@@ -24,7 +24,7 @@ filament. Unused zero-weight tool slots are omitted while tool numbers are
 preserved. No lengths, preset densities or geometry are converted into grams.
 Model counts in G-code stay blank and must be entered; 3MF instance counts are
 editable. Source names do not automatically match existing catalog identities.
-In the v1.1.0 candidate, saving a plan preserves plate labels, source model
+In v1.1.0, saving a plan preserves plate labels, source model
 names and tool slots as run metadata. Catalogue names remain user-managed.
 Bambu layout structure is read independently of sliced summaries; even a sliced
 3MF currently imports layout only. Export each plate as supported text G-code
@@ -84,5 +84,5 @@ Bambu project was also checked read-only: one plate, seven model instances,
 no sliced plate summaries, unknown material grams/time. The original project,
 its models, images and source paths are not committed or used in screenshots.
 
-Packaged Windows/Linux desktop and physical authenticated LAN testing remain
-part of joint v1.1.0 release qualification.
+See the [v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for packaged
+import observations and the scope of native and LAN evidence.
