@@ -4,11 +4,11 @@
 
 ## Português
 
-O Maker Track Studio ajuda a registar impressões 3D, materiais e custos. Esta aplicação é distribuída como software open source; consulte as notas da versão para conhecer alterações e limitações conhecidas.
+O Maker Track Studio ajuda a registar impressões 3D, materiais e custos. A aplicação é distribuída como software de código aberto. Consulte as notas da versão para conhecer as alterações e limitações conhecidas.
 
 ### Antes de começar
 
-- Descarregue apenas das [Releases oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases/latest) e compare o SHA-256 do pacote com o ficheiro `SHA256SUMS` da mesma versão.
+- Descarregue apenas das [versões oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases/latest) e compare o SHA-256 do pacote com o ficheiro `SHA256SUMS` da mesma versão.
 - Feche a aplicação antes de instalar uma atualização.
 - Os seus dados ficam guardados localmente neste computador. Faça uma cópia de segurança antes de trocar de computador ou de testar versões mais recentes.
 
@@ -34,7 +34,7 @@ Para remover a aplicação, use **Definições > Aplicações** no Windows. Atua
 
 Extraia `maker-track-studio-windows-amd64-<versão>.zip` para uma pasta nova e
 execute `Maker Track Studio.exe` na pasta extraída. Na primeira abertura,
-escolha English ou Português (Portugal). Guarde a pasta anterior ao atualizar.
+escolha `English` ou `Português (Portugal)`. Guarde a pasta anterior ao atualizar.
 Use a exportação e a importação de cópias de segurança para transferir os dados.
 
 ### Linux (64 bits)
@@ -77,10 +77,10 @@ Não altere nem copie manualmente os ficheiros internos da base de dados; use se
 A v1.1.0 inclui o gestor de atualizações Desktop. Para atualizar a partir da
 v1.0.1, instale manualmente a nova versão.
 
-Os pacotes de desenvolvimento locais, de pull requests e de execuções manuais
-mostram um identificador como `1.1.0-dev` ou `1.1.0-rc.2.dev` na barra lateral.
-Nesses pacotes, faça as atualizações manualmente. Os pacotes oficiais usam a
-versão exata da etiqueta de lançamento protegida, como `1.1.0` ou `1.1.0-rc.2`.
+Os pacotes compilados localmente, em pedidos de integração ou em execuções
+manuais mostram um identificador como `1.1.0-dev` ou `1.1.0-rc.2.dev` na barra
+lateral. Atualize esses pacotes manualmente. Os pacotes oficiais usam a versão
+exata da etiqueta de lançamento protegida, como `1.1.0` ou `1.1.0-rc.2`.
 
 Após atualizar manualmente da série v1.0.x para uma versão com o gestor de atualizações, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
 
@@ -91,7 +91,7 @@ Estável inclui as versões finais. O canal de candidatas a lançamento inclui t
 3. Inicie a nova versão e confirme os registos e o resultado em Definições. As cópias ficam em pastas individuais `recovery-*` na pasta de configuração `3d-printing-cost-tracker/updates` do utilizador. Mantenha a cópia até validar a atualização.
 4. Se o arranque falhar, preserve a área de trabalho e as alterações posteriores. Abra a versão anterior num perfil separado ou numa área de trabalho descartável e importe a cópia correspondente. Nunca abra dados migrados numa versão anterior.
 
-Na distribuição Self-Hosted, siga o [guia de atualização e recuperação dos contentores](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SELF_HOSTED.md).
+Na distribuição Self-Hosted, siga o [guia de atualização e recuperação dos contentores (em inglês)](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SELF_HOSTED.md).
 
 ### Se algo não funcionar
 
@@ -134,8 +134,8 @@ To remove the app, use **Settings > Apps** in Windows. Updating or uninstalling 
 ### Windows portable (64-bit)
 
 Extract `maker-track-studio-windows-amd64-<version>.zip` to a new folder and run
-`Maker Track Studio.exe` from the extracted folder. Choose English or
-Português (Portugal) on first launch. Keep the previous folder when upgrading.
+`Maker Track Studio.exe` from the extracted folder. Choose `English` or
+`Português (Portugal)` on first launch. Keep the previous folder when upgrading.
 Use backup export and import to transfer your data.
 
 ### Linux (64-bit)
