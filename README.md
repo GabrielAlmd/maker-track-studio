@@ -5,10 +5,10 @@ their costs. It is an offline-first desktop application with an optional,
 LAN-only self-hosted browser distribution. Both modes use the same Go API,
 React interface and SQLite data model.
 
-## Features
+This source tree and its screenshots describe v1.1.0. Get the latest published
+stable version from the [official release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
 
-The features and screenshots below describe the upcoming v1.1.0 release.
-The published stable release is [v1.0.1](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.0.1).
+## Features
 
 - Track physical printers, filament purchases, models and job costs.
 - Plan plate runs, record accepted output and reconcile material and finished stock. Compare estimated costs with measured production on the actual printer.
@@ -104,17 +104,13 @@ CSV and XLSX imports are available under **Settings > Data Migration**. See
 [migration guidance](docs/DATA_MIGRATION.md) and
 [SQLite recovery](docs/SQLITE_RECOVERY.md).
 
-## Release readiness
+## Release documentation
 
-- Find the current stable version and its checksums in [official downloads](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
-- Read the [draft v1.1.0 release notes](docs/RELEASE_NOTES_1.1.0.md) and [qualification record](docs/RELEASE_READINESS_1.1.0.md) before testing an upgrade.
-- The self-hosted service is for trusted home LANs only, with no Internet access
-  or automatic Desktop/server synchronization.
-- Release qualification evidence must be completed for the exact source and
-  artifacts before publication.
-- Review [known limitations and release gates](docs/PUBLIC_RELEASE.md) before
-  building or distributing binaries.
-- Follow the [release roadmap](docs/ROADMAP.md) for remaining qualification work.
+Read the [v1.1.0 release notes](docs/RELEASE_NOTES_1.1.0.md) for changes and
+upgrade guidance. The [qualification record](docs/RELEASE_READINESS_1.1.0.md)
+records the reviewed artifacts and maintainer decisions. See the
+[release procedure](docs/PUBLIC_RELEASE.md) for publication gates and the
+[roadmap](docs/ROADMAP.md) for v1.2.0 plans.
 
 ## Contributing
 

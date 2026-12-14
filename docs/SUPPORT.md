@@ -61,7 +61,7 @@ See the [diagnostics guide](DIAGNOSTICS.md) for log rotation and details.
 2. Conserve o instalador/arquivo oficial e a configuração da versão instalada.
    Feche o Desktop antes de atualizar. Em Self-Hosted, pare o serviço e conserve
    cópias dos volumes com o serviço parado, incluindo a autoridade de certificados;
-   siga o [guia de instalação](SELF_HOSTED.md#storage-and-lifecycle).
+   siga o [guia de instalação (em inglês)](SELF_HOSTED.md#storage-and-lifecycle).
 3. Teste a importação numa instalação descartável. Compare registos, custos de
    impressão e alocações de vendas antes de confiar na cópia.
 
@@ -76,30 +76,33 @@ Para reverter uma atualização, pare a nova versão e use a versão antiga com 
 dados anteriores à atualização; alterações posteriores não estarão presentes.
 Não altere o manifesto do ZIP nem a base de dados para forçar compatibilidade.
 Se a aplicação não arrancar, conserve a pasta de dados e os ficheiros de diário
-SQLite. Siga o [procedimento de recuperação](SQLITE_RECOVERY.md); não elimine
-ficheiros de bloqueio nem substitua uma base utilizada por um processo.
+SQLite. Siga o [procedimento de recuperação (em inglês)](SQLITE_RECOVERY.md).
+Não elimine ficheiros de bloqueio nem substitua uma base utilizada por um processo.
 
 ### Comunicar um problema
 
 Use o [formulário de erro](https://github.com/GabrielAlmd/maker-track-studio/issues/new?template=bug_report.yml).
-Inclua a versão Desktop na barra lateral (ou tag/digest da imagem Self-Hosted),
-sistema operativo, arquitetura, passos, resultado esperado/obtido e o código de
-falha apresentado. Se o Desktop não abrir, indique a versão do instalador/arquivo.
+Inclua a versão Desktop indicada na barra lateral ou, para Self-Hosted, a
+etiqueta e o identificador SHA-256 da imagem. Indique o sistema operativo, a
+arquitetura, os passos, os resultados esperado e obtido e o código de falha
+apresentado. Se a aplicação Desktop não abrir, indique a versão do instalador
+ou do ficheiro compactado.
 
-Os logs Desktop ficam em:
+Os registos de diagnóstico Desktop ficam em:
 
 - Windows: `%LOCALAPPDATA%\3d-printing-cost-tracker\diagnostics\logs\application.log`.
 - Linux: `${XDG_STATE_HOME:-~/.local/state}/3d-printing-cost-tracker/logs/application.log`.
 
 Se aparecer, comunique o código de diagnóstico, por exemplo `DIAG_UNAVAILABLE`.
-Reveja os excertos antes de os publicar. Nunca envie bases de dados, backups,
-credenciais, chaves privadas ou dados pessoais. Comunique vulnerabilidades em
-privado conforme a [política de segurança](../SECURITY.md). Em Self-Hosted,
-inclua logs revistos e os detalhes de instalação pedidos no respetivo guia.
+Reveja os excertos antes de os publicar. Nunca envie bases de dados, cópias
+de segurança, credenciais, chaves privadas ou dados pessoais. Comunique
+vulnerabilidades em privado conforme a [política de segurança](../SECURITY.md).
+Em Self-Hosted, inclua os registos de diagnóstico revistos e os detalhes de
+instalação pedidos no respetivo guia.
 
-Os logs locais estão implementados. A exportação de relatórios de diagnóstico e
-a recuperação de diagnóstico no arranque seguinte continuam planeadas; não existe
-um botão para exportar esses relatórios. Consulte [diagnósticos](DIAGNOSTICS.md).
+A aplicação guarda registos de diagnóstico locais. A exportação de relatórios
+e a recuperação de diagnóstico no arranque seguinte continuam planeadas.
+Consulte [diagnósticos (em inglês)](DIAGNOSTICS.md).
 
 
 ## Desktop upgrade recovery / Recuperação da atualização

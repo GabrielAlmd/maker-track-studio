@@ -4,7 +4,9 @@ Welcome to the Maker Track Studio developer wiki. Use this page to find the
 project map, local setup, implementation guides, and operational references.
 The repository's [contributor guide](../CONTRIBUTING.md) covers pull request
 expectations; the [development guide](DEVELOPMENT.md) is the recommended first
-read for setting up and changing the code.
+read for setting up and changing the code. These guides describe the v1.1.0
+source tree. Use the [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+for published packages.
 
 ## Start here
 
@@ -74,7 +76,7 @@ read for setting up and changing the code.
 - [Dependency security](DEPENDENCY_SECURITY.md) — dependency and image scan
   policy and evidence.
 - [Release qualification](PUBLIC_RELEASE.md) and [roadmap](ROADMAP.md) —
-  [v1.1.0 release notes](RELEASE_NOTES_1.1.0.md) and [candidate evidence](RELEASE_READINESS_1.1.0.md).
+  [v1.1.0 release notes](RELEASE_NOTES_1.1.0.md) and [qualification evidence and decisions](RELEASE_READINESS_1.1.0.md).
 
 ## Product and contributor references
 

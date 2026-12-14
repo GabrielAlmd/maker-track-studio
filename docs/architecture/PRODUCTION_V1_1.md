@@ -1,31 +1,27 @@
 # INV-01: production plans, runs and output
 
-For implemented INV-03 lifecycle behavior and schema 6, see [Production lifecycle](../PRODUCTION_LIFECYCLE.md).
-
-Status: proposed contract for review in #9 and alignment in #19 (BUS-01).
-Implementation note: #10 adds material provenance to existing Print Job filament
-rows and reserves backup schema 5; later production and Inventory migrations
-must build on this schema without replaying legacy consumption as physical stock.
-Target: v1.1.0, jointly with Inventory #7 and Business Operations #8.
-This document specifies future behavior; it does not add tables, routes or UI.
-No production schema implementation is authorized by this specification alone.
+INV-01 records the original design agreed in #9 and aligned with BUS-01 (#19).
+The design sections below retain their original baseline and implementation
+sequence. For current v1.1.0 behavior, see the
+[production lifecycle](../PRODUCTION_LIFECYCLE.md) and
+[canonical contracts](CANONICAL_CONTRACTS_V1_1.md). For the current backup
+schema and compatibility rules, see [SQLite recovery](../SQLITE_RECOVERY.md).
 
 [BUS-01](BUSINESS_V1_1.md) supplies the paired proposal for independent workflow
 states, conserved mixed-model cost attribution, explicit legacy-order adoption,
-versioned API compatibility and Inventory operations. Review both contracts
-together before implementing persistence.
+versioned API compatibility and Inventory operations. Both informed the
+persistence design.
 
-## Scope and dependency gate
+## Original scope and dependency gate
 
 Issue #9 has no prerequisite for architecture work (the GitHub native blocked-by
-list was also empty when checked on 2026-11-17). #19 is open and explicitly
-starts alongside #9; both require contract agreement before schema changes.
-#10 implements material semantics, #11 atomic lifecycle, #12 the ledger,
-#14 migration/backup integration and #16 finished goods. #23/#24 consume the
-production contract; #26 integrates reservations after #16. None of those
-implementations is included here. Record agreement on the contracts below in
-the #9/#19 PRs before starting schema work. Both epics must pass joint release
-qualification before v1.1.0 ships.
+list was also empty when checked on 2026-11-17). #19 started alongside #9.
+Contract agreement was required before schema changes.
+#10 implemented material semantics, #11 the atomic lifecycle, #12 the ledger,
+#14 migration and backup integration, and #16 finished goods. #23/#24 use the
+production contract, and #26 integrated reservations after #16. The
+[v1.1.0 qualification record](../RELEASE_READINESS_1.1.0.md) covers joint
+qualification and maintainer dispositions.
 
 ## Verified baseline
 

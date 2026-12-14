@@ -1,10 +1,15 @@
 # Roadmap
 
-The published stable release is [v1.0.1](RELEASE_NOTES_1.0.1.md).
+See the [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+for published packages.
 
-## v1.1.0 under qualification
+## v1.1.0 implemented
 
-The candidate combines native Inventory, production runs, optional Business Operations, shared costing, workflow drafts and Desktop update discovery. See the [release notes](RELEASE_NOTES_1.1.0.md) for user workflows and the [qualification record](RELEASE_READINESS_1.1.0.md) for remaining gates.
+The v1.1.0 source tree includes native Inventory, production runs, optional
+Business Operations, shared costing, workflow drafts and Desktop update
+discovery. See the [release notes](RELEASE_NOTES_1.1.0.md) for user workflows
+and the [qualification record](RELEASE_READINESS_1.1.0.md) for evidence and
+maintainer decisions.
 
 ## v1.2.0 planned
 

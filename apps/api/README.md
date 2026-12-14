@@ -92,25 +92,22 @@ Tests cover CRUD and cost flows, SQLite initialization, backup validation/round
 trips, and spreadsheet mapping, duplicate, relationship and rollback behavior.
 They use temporary or in-memory SQLite databases.
 
-## Planned v1.1.0 production contract
+## v1.1.0 Production and Business contracts
 
-[INV-01 architecture](../../docs/architecture/PRODUCTION_V1_1.md) specifies
-plate plans, executed runs, accepted output and the BUS-01 boundary. This is a
-review proposal; existing routes and schema are unchanged. Test-only examples
-run with `go test ./architecture`.
-
-[BUS-01 architecture](../../docs/architecture/BUSINESS_V1_1.md) specifies
-independent commercial states, Inventory transaction boundaries, stable revisions,
-future `/v2/business/...` contracts and compatibility for the existing Sales API.
-It resolves the production handoff for cost attribution and legacy open orders.
-These are design contracts, not available endpoints; no runtime or schema change
-is included in #19. Existing SQLite rollback/backup tests remain the regression
-evidence alongside the test-only business examples in `architecture`.
+The API exposes plate plans, executed runs, verified accepted output, and
+versioned Business Operations endpoints alongside legacy Sales. See the
+[canonical contracts](../../docs/architecture/CANONICAL_CONTRACTS_V1_1.md),
+[production lifecycle](../../docs/PRODUCTION_LIFECYCLE.md) and
+[Business API and compatibility guidance](../../docs/SALES_AND_ORDERS.md).
+The [INV-01 architecture](../../docs/architecture/PRODUCTION_V1_1.md) and
+[BUS-01 architecture](../../docs/architecture/BUSINESS_V1_1.md) retain the
+original designs and executable examples, available through
+`go test ./architecture`.
 
 ## Production lifecycle API
 
 See [INV-03 production lifecycle](../../docs/PRODUCTION_LIFECYCLE.md) for the
-versioned aggregate endpoints, retry/revision contract and schema 6 migration.
+versioned aggregate endpoints, retry/revision contract and original migration.
 
 Core Inventory exposes adjustment, audit history and availability endpoints in both runtimes. See the [Inventory API and quantity contract](../../docs/INVENTORY_LEDGER.md).
 

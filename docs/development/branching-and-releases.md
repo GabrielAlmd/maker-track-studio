@@ -72,12 +72,12 @@ checks alone cannot prevent a malicious tagger from altering that workflow.
 ### Stable release body
 
 Maintain both languages in one reviewed Markdown document for each stable
-version. For v1.1.0, use [the canonical bilingual notes](../RELEASE_NOTES_1.1.0.md).
-Name the file `docs/RELEASE_NOTES_<MAJOR.MINOR.PATCH>.md`, put the exact tag
-in its title and use the `English` and `Português (Portugal)` second-level
-headings. Both sections require the upgrade, backup and recovery, Desktop
-installation trust, and LAN guidance headings and content. Follow the v1.1.0
-document's headings when preparing subsequent releases.
+version. Name the file `docs/RELEASE_NOTES_<MAJOR.MINOR.PATCH>.md` and use
+`# Maker Track Studio v<MAJOR.MINOR.PATCH> release notes` as its title. Use
+`English` and `Português (Portugal)` as the second-level headings in that order.
+The publisher expects the upgrade, Desktop update and LAN headings defined in
+[the body validator](../../scripts/ci/release_body.py). Include installation
+trust, backup and recovery guidance in both languages.
 
 The tag validator checks the notes before tagged builds. The publisher reads
 them from the tagged checkout, pins repository links to that commit, verifies

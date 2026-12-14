@@ -1,29 +1,29 @@
 # BUS-01: Business Operations workflow and integration contract
 
-Status: proposed implementation contract for issue #19, based on `develop`
-`dcacdbe`. Target: v1.1.0 with epics #7 and #8. This architecture change adds
-documentation and test-only examples, not runtime behavior, tables or migrations.
-Review and merge of this contract is the architecture gate for the child issues.
+BUS-01 records the original #19 design based on `develop` at `dcacdbe`.
+The historical design sections preserve that baseline and implementation
+sequence. Current v1.1.0 behavior is documented in the
+[canonical contracts](CANONICAL_CONTRACTS_V1_1.md),
+[Sales and Orders guide](../SALES_AND_ORDERS.md) and
+[Business proposals guide](../BUSINESS_PROPOSALS.md).
 
-## Scope and dependencies
+## Original scope and dependencies
 
 On 2026-11-17 GitHub's native blocked-by list for #19 was empty. INV-01 (#9)
 was closed with its specification and executable examples integrated by PR #36.
 This document resolves that specification's Business handoff questions.
-INV-04 (#12) is an open implementation issue after #11, not a prerequisite to
-writing this contract. It must implement the Inventory boundary below; #16 adds
-finished goods before #26 enables commercial stock operations. No ledger
-implementation is claimed here.
+The original implementation order put INV-04 (#12) after #11. Issue #16 added
+finished goods before #26 enabled commercial stock operations.
 
 Read this with [INV-01](PRODUCTION_V1_1.md), the
 [current Sales contract](../SALES_AND_ORDERS.md) and
 [module architecture](../MODULE_ARCHITECTURE.md). Keep the internal module ID and
-feature preference `sales_orders`; the user-facing rename happens in #25.
+feature preference `sales_orders`. Issue #25 introduced the user-facing name.
 Inventory and production remain core functionality when Business is hidden or
-absent. Both epics must pass joint integration and packaged-runtime qualification
-before release.
+absent. See the [v1.1.0 qualification record](../RELEASE_READINESS_1.1.0.md) for
+joint integration and packaged-runtime evidence.
 
-## Verified current behavior and gaps
+## Verified baseline behavior and gaps
 
 | Source | Current behavior and implication |
 | --- | --- |
@@ -347,7 +347,7 @@ new database separately. Post-backup writes are lost on rollback; no destructive
 reverse migrations or edited backup manifests. Desktop and self-hosted use the
 same upgrade/restore implementation and one SQLite database per installation.
 
-## Validation evidence and implementation handoff
+## Original validation evidence and implementation handoff
 
 `apps/api/architecture/business_contract_test.go` is an executable specification
 of accepted-unit completion, independent payment state and conserved cost cents.
@@ -365,16 +365,11 @@ SQLite failure/rollback and compatibility coverage supplies the regression gate:
 | #10/#11/#12/#16/#23/#24/#26 | Conserved cost ranges, accepted capacity, partial/rejected output, duplicate operation/source, conflicting retry, reserve 10/3 then dispatch, release/return, failed writes at every boundary, concurrent correction/dispatch, disabled Business |
 | #14/#27/#28/#31 | Old/new backups, two migrations/adoptions, legacy states/snapshots, orphan/attachment rejection, partial payments/refunds, Quick Sale, desktop/LAN end-to-end and artifact qualification |
 
-Run Go tests/vet and frontend lint/test/build for this architecture PR. No UI
-change requires new screenshots here; #25 and subsequent visible workflows must
-update deterministic visual fixtures. Packaged Windows/Linux and actual trusted
-LAN qualification remain release gates; unit tests cannot replace them.
-
-Next: #10 continues the production chain after this contract is agreed; #20 is
-the next Business issue. #23 additionally waits for #11. #12 follows #11;
-#16 follows #11/#12; #26 follows #16/#23/#24. #27 follows #21/#22, #28 follows
-#22/#24/#27, and #31 integrates #25/#26/#27/#28. Open follow-on issues are not
-implemented or considered complete by this architecture PR.
+The implementation sequence continued through #10 for Production and #20 for
+Business. Issue #23 depended on #11. Issue #12 followed #11, #16 followed
+#11/#12, and #26 followed #16/#23/#24. Issue #27 followed #21/#22, #28
+followed #22/#24/#27, and #31 integrated #25/#26/#27/#28. See the
+[regression gates](REGRESSION_GATES_V1_1.md) for shared automated coverage.
 
 ### Implemented order fulfilment API (#26)
 
