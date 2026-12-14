@@ -12,10 +12,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/appmodules"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/routes"
@@ -52,16 +54,17 @@ type Config struct {
 
 // Runtime owns the HTTP server and its database connection pool.
 type Runtime struct {
-	Server      *http.Server
-	db          *gorm.DB
-	owner       *os.File
-	gate        chan struct{}
-	stop        context.CancelFunc
-	stopped     context.Context
-	workers     sync.WaitGroup
-	closeOnce   sync.Once
-	closeErr    error
-	recoveryDir string
+	preparingUpdate atomic.Bool
+	Server          *http.Server
+	db              *gorm.DB
+	owner           *os.File
+	gate            chan struct{}
+	stop            context.CancelFunc
+	stopped         context.Context
+	workers         sync.WaitGroup
+	closeOnce       sync.Once
+	closeErr        error
+	recoveryDir     string
 }
 
 func New(config Config) (*Runtime, error) {
@@ -281,13 +284,19 @@ func initSQLiteDBAtPath(events *diagnostics.Logger, installed *modules.Registry,
 
 	if err := db.AutoMigrate(
 		&models.Filament{},
-		&models.FilamentPurchase{},
+		&models.FilamentPurchase{}, &models.PurchaseBatchReceipt{},
 		&models.Model{},
+		&models.ModelMaterialRequirement{},
 		&models.PrintJob{},
 		&models.PrintJobFilament{},
+		&inventory.Movement{},
+		&models.PrintRun{}, &models.PrintRunItem{}, &models.ProductionOperation{},
 		&models.Printer{},
 		&models.AppConfig{},
 	); err != nil {
+		return nil, err
+	}
+	if err := db.Transaction(models.NormalizeLegacyProduction); err != nil {
 		return nil, err
 	}
 	if err := installed.Migrate(db); err != nil {
@@ -321,6 +330,7 @@ func seedDefaultAppConfig(db *gorm.DB, installed *modules.Registry) error {
 		return err
 	}
 	defaults := []models.AppConfig{
+		models.NewDraftScope(),
 		{Key: models.AppFeaturesConfigKey, Value: string(featureValue), Type: "json", CreatedAt: now, UpdatedAt: now},
 		{Key: "electricity_cost_kwh", Value: "0.20", Type: "number", CreatedAt: now, UpdatedAt: now},
 		{Key: "printer_wear_cost_hour", Value: "0.08", Type: "number", CreatedAt: now, UpdatedAt: now},
@@ -428,8 +438,8 @@ func corsMiddlewareWithDiagnostics(events *diagnostics.Logger) gin.HandlerFunc {
 
 		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
 		c.Writer.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
-		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With, X-Maker-Draft-Scope")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, PATCH, DELETE")
 		c.Writer.Header().Set("Vary", "Origin")
 
 		if c.Request.Method == http.MethodOptions {

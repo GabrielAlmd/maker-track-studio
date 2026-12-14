@@ -35,6 +35,19 @@ export function resolveBuildMetadata(sources) {
     };
 }
 
+// The release workflow validates tag authority and ancestry before packaging.
+export function resolvePackageMetadata(sources, env) {
+    if (env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF_TYPE === 'tag' &&
+        env.GITHUB_REF_PROTECTED === 'true' && env.GITHUB_REPOSITORY === 'GabrielAlmd/maker-track-studio') {
+        return resolveBuildMetadata({ tag: env.GITHUB_REF_NAME });
+    }
+    const metadata = resolveBuildMetadata(sources);
+    const [version, build] = metadata.semanticVersion.split('+');
+    const separator = version.includes('-') ? '.' : '-';
+    const developmentVersion = version + separator + 'dev';
+    return { ...metadata, semanticVersion: build ? developmentVersion + '+' + build : developmentVersion };
+}
+
 export function resolveVersion(sources) {
     return resolveBuildMetadata(sources).semanticVersion;
 }

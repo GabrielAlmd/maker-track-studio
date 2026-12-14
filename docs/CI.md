@@ -12,11 +12,12 @@ flowchart TD
   C[PR path selection] --> D
   P --> L[Linux Desktop packaging and smoke tests]
   P --> W[Windows Desktop packaging and smoke tests]
-  B --> I[Publish scanned GHCR images]
-  D --> I
-  L --> I
-  W --> I
-  P --> I
+  B --> G[Release validation gate]
+  D --> G
+  L --> G
+  W --> G
+  P --> G
+  G --> I[Publish scanned GHCR images]
   I --> R[Publish GitHub Release]
 ```
 
@@ -24,6 +25,16 @@ Preflight runs Go/npm security checks once, alongside API vet/tests and frontend
 lint/unit/build checks. Native packaging remains limited to PRs into `main`,
 version tags and manual packaging runs. Docker runs for relevant PRs into `develop`, every PR into `main`, and upstream version tags. Docs-only PRs to develop avoid the Docker matrix.
 The same path rules and depth-2 whole-PR comparison remain in effect.
+
+Shared Preflight and Browser Quality run the [v1.1.0 regression fixtures](architecture/REGRESSION_GATES_V1_1.md)
+for calculation parity, SQLite data integrity and commercial pricing.
+Browser Quality exercises the accepted-proposal workflow, Quick Sale, draft
+recovery and purchase reuse in Chromium through authenticated HTTPS and the
+real disposable SQLite API. A failed functional assertion fails the existing
+LAN job. The visual job checks the curated English and Portuguese (Portugal)
+catalogue against reviewed images. See the
+[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for the workflow
+evidence and the checks that require the final release artifacts.
 
 Heavy jobs start after successful preflight and run in parallel. Both publishers
 explicitly require their dependencies to succeed: a failed, skipped or cancelled
@@ -33,7 +44,11 @@ user devices occurs in these workflows.
 
 Manual `Self-hosted native validation` owns its preflight and then starts browser
 and native container checks. Calls from the main workflow use its already
-completed preflight. The former `upload-frontend` workflow input is removed.
+completed preflight. The promotion and stable release gate also requires
+positive upgrade and cold-volume rollback evidence from both native platforms
+for the exact checkout. A manual run can request the same qualification.
+[Self-Hosted execution checks](SELF_HOSTED.md#running-execution-checks) describe
+baseline selection, evidence retention and failure handling. The former `upload-frontend` workflow input is removed.
 
 ## Frontend artifact
 
@@ -53,7 +68,8 @@ Docker images retain their self-contained frontend build and native build caches
 
 | Execution | Matrix failure policy | Subsequent jobs |
 | --- | --- | --- |
-| Pull request | Cancel sibling Go/container matrix jobs on failure | Failed preflight prevents heavy jobs; failure of any required heavy check blocks publication |
+| Feature pull request | Cancel sibling Go/container matrix jobs on failure | Failed preflight prevents heavy jobs |
+| Pull request into `main` | Finish both native Self-Hosted targets to collect diagnostics | The release gate requires all checks and both native results |
 | Tag, manual or scheduled scan | Finish matrix targets to collect diagnostics | Publication requires every required target to succeed |
 
 An API scan failure skips the Desktop scan in the same PR job. Non-PR scans

@@ -20,9 +20,13 @@ func RegisterRoutesWithModules(r *gin.Engine, db *gorm.DB, installed *modules.Re
 	if len(events) > 0 {
 		recent = events[0]
 	}
+	r.GET("/workflow-draft-scope", withRequestDB(db, handlers.GetDraftScope))
+
 	// Local backup and recovery routes.
-	r.GET("/desktop-data/export", withRequestDB(db, handlers.GetDesktopDataExport))
-	r.GET("/reports/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc { return handlers.GetReportExport(requestDB, recent) }))
+	r.GET("/desktop-data/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc { return handlers.GetDesktopDataExport(requestDB, installed) }))
+	r.GET("/reports/export", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc {
+		return handlers.GetReportExport(requestDB, recent, installed)
+	}))
 	r.POST("/desktop-data/import", withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc {
 		return handlers.ImportDesktopData(requestDB, installed)
 	}))
@@ -42,6 +46,14 @@ func RegisterRoutesWithModules(r *gin.Engine, db *gorm.DB, installed *modules.Re
 	r.PUT("/printers/:id/archive", withRequestDB(db, handlers.ArchivePrinter))
 	r.PUT("/printers/:id/restore", withRequestDB(db, handlers.RestorePrinter))
 	r.PUT("/printers/:id/cost-config", withRequestDB(db, handlers.UpdatePrinterCostConfig))
+
+	r.GET("/v2/inventory/materials", withRequestDB(db, handlers.InventoryMaterials))
+	r.GET("/v2/inventory/finished-goods", withRequestDB(db, handlers.InventoryFinishedGoods))
+	r.PATCH("/v2/inventory/materials/:id", withRequestDB(db, handlers.UpdateInventoryLifecycle))
+	r.PUT("/v2/inventory/thresholds/:id", withRequestDB(db, handlers.UpdateInventoryThreshold))
+	r.POST("/v2/inventory/adjustments", withRequestDB(db, handlers.AdjustInventory))
+	r.GET("/v2/inventory/movements/:type/:id", withRequestDB(db, handlers.InventoryHistory))
+	r.GET("/v2/inventory/balances/:type/:id", withRequestDB(db, handlers.InventoryBalance))
 
 	// Filament type catalog
 	r.GET("/filament-types", withRequestDB(db, handlers.GetFilamentTypes))
@@ -70,6 +82,14 @@ func RegisterRoutesWithModules(r *gin.Engine, db *gorm.DB, installed *modules.Re
 	r.PUT("/models/:id", withRequestDB(db, handlers.UpdateModel))
 	r.DELETE("/models/:id", withRequestDB(db, handlers.DeleteModel))
 
+	r.POST("/v2/production/slicer/inspect", handlers.InspectSlicerLayout)
+
+	writeProduction := withRequestDB(db, func(requestDB *gorm.DB) gin.HandlerFunc {
+		return handlers.WriteProduction(requestDB, installed)
+	})
+	r.POST("/v2/production/jobs", writeProduction)
+	r.PUT("/v2/production/jobs/:id", writeProduction)
+	r.GET("/v2/production/jobs/:id", withRequestDB(db, handlers.GetProduction))
 	// PrintJob routes
 	r.GET("/print-jobs", withRequestDB(db, handlers.GetPrintJobs))
 	r.GET("/print-jobs/dashboard-summary", withRequestDB(db, handlers.GetDashboardSummary))

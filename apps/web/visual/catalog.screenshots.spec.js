@@ -1,5 +1,6 @@
+import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
-import { installApiFixtures } from './catalog-fixtures';
+import { filaments, installApiFixtures, models, printJobs } from './catalog-fixtures';
 
 async function expandScrollableAppForScreenshot(page) {
   await page.addStyleTag({
@@ -20,10 +21,29 @@ async function waitForBundledFonts(page) {
   });
 }
 
+async function expectEqualColumns(first, second) {
+  const [left, right] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(left).not.toBeNull();
+  expect(right).not.toBeNull();
+  expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(1);
+  expect(left.x + left.width).toBeLessThan(right.x);
+}
+
+async function expectStackedFields(first, second) {
+  const [top, bottom] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(top).not.toBeNull();
+  expect(bottom).not.toBeNull();
+  expect(Math.abs(top.x - bottom.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(top.width - bottom.width)).toBeLessThanOrEqual(1);
+  expect(top.y + top.height).toBeLessThan(bottom.y);
+}
+
 const ready = {
   dashboard: async (page) => {
     await expect(page.getByText('Modular Enclosure')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Business' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Business', exact: true })).toBeVisible();
+    await expect(page.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
   },
   models: (page) => expect(page.getByText('Workshop Bracket')).toBeVisible(),
   filaments: (page) => expect(page.getByText('Galaxy Silver')).toBeVisible(),
@@ -38,6 +58,116 @@ const ready = {
 };
 
 const scenarios = [
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: locale === 'en' ? 'software-updates' : 'software-updates-pt',
+    route: 'settings?section=updates', desktop: true, locale, fullPage: true,
+    setup: async page => {
+      await page.route('http://127.0.0.1:8080/**', route => route.fulfill({ json: { sales_orders: false } }));
+      await page.addInitScript(() => {
+      window.go = { main: { App: {
+        GetVersion: async () => '1.1.0',
+        GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+        GetUpdateStatus: async () => ({
+          installed: '1.1.0', latest: 'v1.2.0-rc.2', distribution: 'linux',
+          phase: 'available', size: 41943040, lastCheck: 1795258800,
+          notes: 'Improved desktop backup verification.',
+          preferences: { channel: 'rc', mode: 'notify', frequency: 'daily' },
+        }),
+      } } };
+      });
+    },
+    prepare: page => expect(page.getByRole('button', { name: locale === 'en' ? 'Download package' : 'Descarregar pacote' })).toBeVisible(),
+  })),
+  ...[false, true].map(mobile => ({
+    slug: mobile ? 'inventory-mobile' : 'inventory',
+    route: 'inventory',
+    ...(mobile ? { locale: 'pt-PT', viewport: { width: 390, height: 844 } } : {}),
+    fullPage: !mobile,
+    setup: async page => {
+      await page.route('**/api/v2/inventory/movements/filament/f2*', route => route.fulfill({ json: [
+        { sequence: 1, created_at: '2026-09-18T08:00:00Z', kind: 'count', quantity: 125500, reason: 'Contagem de prateleira', actor: 'Operador de teste' },
+        { sequence: 2, created_at: '2026-09-18T09:00:00Z', kind: 'tracking_paused', quantity: 0, reason: 'tracking_paused', actor: 'local operator' },
+      ] }));
+      await page.route('**/api/v2/inventory/materials?*', route => route.fulfill({ json: {
+        items: [
+          { id: 'f1', brand: 'Bambu Lab', type: 'PLA', color: 'Matte Black', threshold_mg: 100000, balance: { verified: true, on_hand: 45000, reserved: 0, available: 45000, revision: 1 } },
+          { id: 'f2', brand: 'Prusament', type: 'PLA', color: 'Galaxy Silver', product_url: 'https://catalog.example.test/galaxy-silver', tracking_enabled: false, archived: true, threshold_mg: 0, balance: { verified: false, revision: 2 } },
+          { id: 'f3', brand: 'Polymaker', type: 'PETG', color: 'Forest Green', warnings_enabled: false, threshold_mg: 20000, balance: { verified: false, on_hand: 17000, revision: 0 } },
+        ],
+        total: 3, page: 1, page_size: 25,
+      } }));
+      await page.route('**/api/features', (route) => route.fulfill({ json: { sales_orders: false } }));
+    },
+    prepare: async page => {
+      await expect(page.getByText(mobile ? 'Stock baixo' : 'Low stock', { exact: true })).toBeVisible();
+      if (mobile) {
+        await page.getByRole('button', { name: 'Detalhes de Prusament PLA — Galaxy Silver' }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('button', { name: 'Retomar controlo' })).toBeVisible();
+        await expect(dialog.getByRole('link', { name: 'Voltar a encomendar' })).toHaveAttribute('href', 'https://catalog.example.test/galaxy-silver');
+        await expect(dialog.getByText('Operador local', { exact: true })).toBeVisible();
+      } else {
+        await expect(page.getByText('Stock not tracked', { exact: true }).first()).toBeVisible();
+        await expect(page.getByText('Unverified', { exact: true })).toBeVisible();
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
+    },
+  })),
+  ...[false, true].map(mobile => ({
+    slug: mobile ? 'inventory-purchase-history-mobile-pt' : 'inventory-purchase-history', route: 'inventory',
+    ...(mobile ? { locale: 'pt-PT', viewport: { width: 390, height: 844 } } : {}),
+    setup: async page => {
+      await page.route('**/api/filaments', route => route.fulfill({
+        json: filaments.map(filament => filament.id === 'f1'
+          ? { ...filament, purchases: [{ ...filament.purchases[0], amount: 0.1255, price: 24.995 }] }
+          : filament),
+      }));
+    },
+    prepare: async page => {
+      await page.getByRole('button', { name: mobile ? 'Registar nova compra de Bambu Lab PLA — Matte Black' : 'Record new purchase for Bambu Lab PLA — Matte Black' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('combobox', { name: mobile ? 'Filamento' : 'Filament', exact: true })).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(dialog.getByText('Workshop Supply · PLA-MB-1')).toBeVisible();
+      const details = dialog.getByRole('button', { name: mobile ? 'Preencher dados e quantidade em branco' : 'Fill blank details and quantity' });
+      const previousPrice = dialog.getByRole('button', { name: mobile ? 'Usar o preço total anterior' : 'Use previous total price' });
+      await details.click();
+      await previousPrice.click();
+      const price = dialog.getByLabel(mobile ? 'Preço (€)' : 'Price (€)');
+      const amount = dialog.getByLabel(mobile ? 'Quantidade (kg)' : 'Amount (kg)');
+      await expect(price).toHaveValue('24.995');
+      await expect(price).toBeFocused();
+      await expect(amount).toHaveValue('0.1255');
+      for (const field of [price, amount]) {
+        expect(await field.evaluate(input => input.validity.valid)).toBe(true);
+      }
+      await expect(dialog.getByLabel(mobile ? 'Data da compra' : 'Purchase Date')).toHaveValue('');
+      if (mobile) {
+        const history = dialog.getByText(/Última compra em .*24,995.*0,1255 kg/);
+        await history.scrollIntoViewIfNeeded();
+        await expect(history).toBeInViewport();
+        await expect(price).toBeInViewport();
+        expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
+      }
+    },
+  })),
+  {
+    slug: 'inventory-count-operator', route: 'inventory',
+    prepare: async page => {
+      await page.evaluate(() => localStorage.setItem('maker-track-studio-count-operator', 'Workshop operator'));
+      await page.getByRole('button', { name: 'Details for Bambu Lab PLA — Matte Black' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByLabel('Operator', { exact: true })).toHaveValue('Workshop operator');
+      await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue('');
+      await expect(dialog.getByRole('button', { name: 'Clear remembered operator' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'inventory-finished-goods', route: 'inventory', fullPage: true,
+    prepare: async page => {
+      await page.getByRole('button', { name: 'Finished goods', exact: true }).click();
+      await expect(page.getByRole('row', { name: /Cable bracket 10 3 7/ })).toBeVisible();
+    },
+  },
   ...['empty', 'pending', 'error'].map((state) => ({
     slug: `purchases-first-run-${state}`, route: 'purchases',
     setup: async (page) => {
@@ -100,6 +230,39 @@ const scenarios = [
       await ready.models(page);
       await page.getByRole('button', { name: 'Add New Model' }).click();
       await expect(page.getByRole('heading', { name: 'Add New Model' })).toBeVisible();
+      await expect(page.getByText(/The material split is unknown/)).toBeVisible();
+    },
+  },
+  {
+    slug: 'models-material-details', route: 'models', prepare: async (page) => {
+      await ready.models(page);
+      await page.getByRole('button', { name: 'Modular Enclosure' }).click();
+      await expect(page.getByText('Known waste (total incomplete)')).toBeVisible();
+      await expect(page.getByText(/Bambu Lab · PLA · Matte Black/)).toBeVisible();
+    },
+  },
+  {
+    slug: 'models-material-review', route: 'models', prepare: async (page) => {
+      await ready.models(page);
+      await page.getByRole('button', { name: 'Add New Model' }).click();
+      await page.getByLabel('Inspect slicer files (optional)').setInputFiles({
+        name: 'synthetic-plate.gcode', mimeType: 'text/plain', buffer: Buffer.from('; filament used [g] = 20.5, 0, 6.25'),
+      });
+      await expect(page.getByText('Slicer review')).toBeVisible();
+      await expect(page.getByText(/Tool 3.*6.25 g/)).toBeVisible();
+    },
+  },
+  {
+    slug: 'models-material-suggestions', route: 'models', prepare: async (page) => {
+      await ready.models(page);
+      await page.getByRole('button', { name: 'Add New Model' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add New Model' });
+      await dialog.getByRole('button', { name: 'Add material requirement' }).click();
+      await dialog.getByRole('combobox', { name: 'Material type' }).fill('pla');
+      await dialog.getByRole('option', { name: 'PLA', exact: true }).click();
+      await dialog.getByRole('combobox', { name: 'Color (optional)' }).click();
+      await expect(dialog.getByRole('option', { name: 'Matte Black' })).toBeVisible();
+      await expect(dialog.getByRole('option', { name: 'Ocean Blue' })).toHaveCount(0);
     },
   },
   {
@@ -111,10 +274,23 @@ const scenarios = [
   },
   { slug: 'filaments', route: 'filaments', prepare: ready.filaments },
   {
+    slug: 'filaments-low-stock', route: 'filaments', prepare: async (page) => {
+      await ready.filaments(page);
+      await page.locator('summary').filter({ hasText: 'Filters' }).click();
+      await page.getByRole('checkbox', { name: 'Low stock' }).check();
+      await expect(page.getByText('Ocean Blue')).toBeVisible();
+      await expect(page.getByText('Galaxy Silver')).toHaveCount(0);
+      await expect(page.getByText('Matte Black')).toHaveCount(0);
+    },
+  },
+  {
     slug: 'filaments-add', route: 'filaments', prepare: async (page) => {
       await ready.filaments(page);
       await page.getByRole('button', { name: 'Add New Filament' }).click();
       await expect(page.getByRole('heading', { name: 'Add New Filament' })).toBeVisible();
+      await page.getByLabel('Product URL (optional)').fill('https://catalog.example.test/sample');
+      const scores = page.getByRole('dialog').getByRole('spinbutton');
+      await expectEqualColumns(scores.nth(0), scores.nth(1));
     },
   },
   {
@@ -124,13 +300,101 @@ const scenarios = [
       await expect(page.getByRole('heading', { name: 'Manage filament types' })).toBeVisible();
     },
   },
+  { slug: 'print-jobs-slicer-review', route: 'print-jobs', prepare: async (page) => {
+    await ready.printJobs(page);
+    await page.getByRole('button', { name: 'Plan production' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Date', { exact: true }).fill('2026-09-18');
+    await dialog.getByLabel('Import slicer estimates').setInputFiles(['visual/fixtures/plate-a.gcode', 'visual/fixtures/plate-b.gcode']);
+    await expect(dialog.getByText('Imported estimate: plate-a.gcode')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Remove unsaved run' }).first().click();
+    const firstPlate = dialog.getByRole('group', { name: 'Run 1', exact: true });
+    const model = firstPlate.getByRole('combobox', { name: 'Model', exact: true });
+    await model.fill('Modular Enclosure');
+    await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
+    await firstPlate.getByLabel('planned', { exact: true }).fill('2');
+    await expect(firstPlate.getByText('Imported tool 3 — map to a filament')).toBeVisible();
+    await expect(firstPlate.getByRole('status')).toContainText('Material rows were kept.');
+    await expect(firstPlate.getByText('Slicer time applies to this plate. Quantity changes do not resize it.')).toBeVisible();
+  } },
+  { slug: 'print-jobs-plan', route: 'print-jobs', prepare: async (page) => {
+    await ready.printJobs(page);
+    await page.getByRole('button', { name: 'Plan production' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Date', { exact: true }).fill('2026-09-18');
+    const model = dialog.getByRole('combobox', { name: 'Model', exact: true });
+    await model.fill('Modular Enclosure');
+    await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
+    await expect(dialog.getByText('Modular Enclosure × 1 · PETG / Ocean Blue')).toBeVisible();
+    await expect(dialog.getByLabel('Estimated time (minutes)')).toHaveValue('245');
+    const filament = dialog.getByRole('combobox', { name: 'Filament', exact: true }).nth(1);
+    await expect(filament).toHaveValue('Bambu Lab PETG — Ocean Blue');
+    await filament.fill('Ocean Blue');
+    await filament.press('Enter');
+    await expect(filament).toHaveValue('Bambu Lab PETG — Ocean Blue');
+    await expect(filament).toBeFocused();
+    await expect(filament).toBeInViewport();
+    await expect(dialog.getByText('Estimates do not represent recorded consumption.', { exact: false })).toBeVisible();
+  } },
   { slug: 'print-jobs', route: 'print-jobs', prepare: ready.printJobs },
   { slug: 'print-jobs-narrow', route: 'print-jobs', viewport: { width: 390, height: 844 }, fullPage: true, prepare: ready.printJobs },
+  {
+    slug: 'print-jobs-production-pt', route: 'print-jobs', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    setup: page => page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+      items: [{
+        ...printJobs[0], workflow_version: 2, model_id: null,
+        model: { state: 'production_runs', name: 'Production runs' },
+        units_printed: 0, print_time_minutes: null, labor_hours: 0, estimated_cost: null,
+        cost: { state: 'not_calculated' },
+        filaments: [{ ...printJobs[0].filaments[0], measurement_state: 'estimated', weight_used: 12.5 }],
+      }, printJobs[1]],
+      total: 2, page: 1, page_size: 25,
+    } })),
+    prepare: async page => {
+      const card = page.getByRole('article', { name: 'Impressão de Execuções de produção' });
+      await expect(card.getByText('Unidades aceites: 0')).toBeVisible();
+      await expect(card.getByText(/12,5 g \(estimativa\)/)).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Cable Clip Set' })).toBeVisible();
+    },
+  },
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: locale === 'en' ? 'print-jobs-slicer-error' : 'print-jobs-slicer-error-pt',
+    route: 'print-jobs', locale,
+    ...(locale === 'pt-PT' ? { viewport: { width: 390, height: 844 } } : {}),
+    setup: page => page.route('**/api/v2/production/slicer/inspect', route => route.fulfill({
+      status: 400, json: { error: 'Unsupported or invalid Bambu 3MF layout' },
+    })),
+    prepare: async page => {
+      const portuguese = locale === 'pt-PT';
+      const trigger = page.getByRole('button', { name: portuguese ? 'Planear produção' : 'Plan production' });
+      await trigger.focus();
+      await trigger.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel(portuguese ? 'Importar estimativas do slicer' : 'Import slicer estimates').setInputFiles({
+        name: 'invalid.3mf', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid layout'),
+      });
+      const alert = dialog.getByRole('alert');
+      await expect(alert).toContainText(portuguese ? 'Não foram adicionadas execuções.' : 'No runs were added.');
+      await expect(alert).toContainText('Bambu .3mf');
+      await expect(page.getByText(/Unsupported or invalid Bambu/)).toHaveCount(0);
+      await expect(dialog.getByRole('spinbutton', { name: portuguese ? 'planeado' : 'planned', exact: true })).toHaveCount(1);
+      await alert.scrollIntoViewIfNeeded();
+      await expect(alert).toBeInViewport();
+    },
+  })),
   {
     slug: 'print-jobs-model-filter', route: 'print-jobs', prepare: async (page) => {
       await ready.printJobs(page);
       await page.locator('summary').filter({ hasText: 'Filters' }).click();
-      await page.getByRole('combobox', { name: 'Model' }).fill('bracket');
+      const model = page.getByRole('combobox', { name: 'Model' });
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await model.press('Escape');
+      await expect(model).toBeFocused();
+      await expect(model).toHaveAttribute('aria-expanded', 'false');
+      await expect(model).toHaveValue('');
+      await model.fill('bracket');
       await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
     },
   },
@@ -139,12 +403,20 @@ const scenarios = [
       await ready.printJobs(page);
       await page.getByRole('button', { name: 'Add Print Job' }).click();
       const modal = page.getByRole('heading', { name: 'Add New Print Job' }).locator('../..');
-      await modal.getByRole('combobox', { name: 'Model' }).fill('modular');
-      await modal.getByRole('option', { name: 'Modular Enclosure' }).click();
+      const model = modal.getByRole('combobox', { name: 'Model' });
+      await model.fill('modular');
+      await model.press('Enter');
+      await expect(model).toHaveValue('Modular Enclosure');
+      await expect(model).toBeFocused();
       await modal.locator('input[name="print_date"]').fill('2026-09-18');
       await modal.locator('input[name="labor_hours"]').fill('0.25');
-      await modal.getByLabel('Filament 1').fill('matte');
-      await modal.getByRole('option', { name: 'Bambu Lab PLA — Matte Black' }).click();
+      await expect(modal.getByLabel('Filament 1')).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(modal.getByLabel('Filament 2')).toHaveValue('Bambu Lab PETG — Ocean Blue');
+      await expect(modal.getByText(/Total material: .* g/)).toBeVisible();
+      const denied = page.waitForEvent('dialog').then(prompt => prompt.dismiss());
+      await page.keyboard.press('Escape');
+      await denied;
+      await expect(modal.locator('input[name="labor_hours"]')).toHaveValue('0.25');
       await expect(modal).toBeVisible();
     },
   },
@@ -152,7 +424,46 @@ const scenarios = [
     slug: 'print-jobs-add-narrow', route: 'print-jobs', viewport: { width: 390, height: 844 }, prepare: async (page) => {
       await ready.printJobs(page);
       await page.getByRole('button', { name: 'Add Print Job' }).click();
-      await expect(page.getByRole('heading', { name: 'Add New Print Job' })).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: 'Add New Print Job' });
+      await dialog.getByRole('combobox', { name: 'Model' }).fill('modular');
+      await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await expect(dialog.getByLabel('Filament 2')).toHaveValue('Bambu Lab PETG — Ocean Blue');
+      await dialog.getByLabel('Filament 1').scrollIntoViewIfNeeded();
+      await expect(dialog.getByText(/Model values are estimates/)).toBeVisible();
+    },
+  },
+  {
+    slug: 'workflow-draft-recovery', route: 'print-jobs', viewport: { width: 390, height: 844 },
+    prepare: async (page) => {
+      const writes = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/v2/production/jobs') && request.method() !== 'GET') writes.push(request);
+      });
+      const open = page.getByRole('button', { name: 'Plan production' });
+      await open.click();
+      const dialog = page.getByRole('dialog', { name: 'Plan production' });
+      const date = dialog.locator('input[name="print_date"]');
+      await date.fill('2026-09-22');
+      await dialog.getByRole('button', { name: 'Keep a local draft' }).click();
+      await dialog.getByRole('button', { name: 'Keep on this device' }).click();
+      await expect(dialog.getByText('Local draft kept on this device.')).toBeVisible();
+      page.once('dialog', prompt => prompt.dismiss());
+      await page.keyboard.press('Escape');
+      await expect(date).toHaveValue('2026-09-22');
+      page.once('dialog', prompt => prompt.accept());
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await page.reload();
+      await open.click();
+      await expect(date).not.toHaveValue('2026-09-22');
+      await expect(dialog.getByRole('button', { name: 'Restore draft' })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Restore draft' }).click();
+      await expect(date).toHaveValue('2026-09-22');
+      page.once('dialog', prompt => prompt.accept());
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await open.click();
+      await expect(dialog.getByRole('button', { name: 'Restore draft' })).toBeVisible();
+      expect(writes).toHaveLength(0);
     },
   },
   { slug: 'printers', route: 'printers', prepare: ready.printers },
@@ -167,7 +478,8 @@ const scenarios = [
     slug: 'printers-add-preset', route: 'printers', prepare: async (page) => {
       await ready.printers(page);
       await page.getByRole('button', { name: 'Add Printer' }).click();
-      await page.getByLabel('Choose a printer preset').selectOption('bambu-lab-a1-v1');
+      await page.getByLabel('Choose a printer preset').fill('Bambu Lab A1');
+      await page.getByLabel('Choose a printer preset').press('Enter');
       await page.getByRole('button', { name: 'Apply preset values' }).click();
       await expect(page.getByLabel('Review and edit preset values')).toBeVisible();
     },
@@ -187,6 +499,26 @@ const scenarios = [
     },
   },
   {
+    slug: 'print-job-actual-costs', route: 'print-jobs', fullPage: true,
+    setup: async (page) => {
+      const actual = { state: 'calculated', basis: 'actual', total_cents: 1842 };
+      await page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+        items: [{ ...printJobs[0], workflow_version: 2, actual_printer_id: 'p2', actual_printer_name: 'P1S – Enclosure', cost: actual }, printJobs[1]],
+        total: 2, page: 1, page_size: 25,
+      } }));
+      await page.route('**/api/print-jobs/j1/cost', route => route.fulfill({ json: {
+        ...actual, components_cents: { material_cents: 245, energy_cents: 27, wear_cents: 70, labor_cents: 1500, total_cents: 1842 },
+      } }));
+    },
+    prepare: async (page) => {
+      const card = page.getByRole('article', { name: /Modular Enclosure print job/i });
+      await expect(card.getByText('Accepted units: 4')).toBeVisible();
+      await expect(card.getByText(/Actual printer: P1S/)).toBeVisible();
+      await card.getByRole('button', { name: 'Cost breakdown' }).click();
+      await expect(card.getByRole('heading', { name: 'Actual production cost' })).toBeVisible();
+    },
+  },
+  {
     slug: 'print-jobs-production-only', route: 'print-jobs',
     setup: async (page) => {
       await page.route('http://127.0.0.1:4173/api/features', (route) => route.fulfill({ status: 200, json: { sales_orders: false } }));
@@ -196,7 +528,11 @@ const scenarios = [
       await expect(page.getByText('Units allocated')).toHaveCount(0);
     },
   },
-  { slug: 'purchases', route: 'purchases', prepare: ready.purchases },
+  { slug: 'purchases', route: 'purchases', prepare: async (page) => {
+    await ready.purchases(page);
+    await expect(page.getByText('Workshop Supply · PLA-MB-1')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Reorder' })).toHaveAttribute('href', 'https://shop.example.test/pla-mb-1');
+  } },
   { slug: 'reports', route: 'reports', fullPage: true, prepare: async (page) => {
     await expect(page.getByRole('heading', { name: 'Reports & Data Export' })).toBeVisible();
     await page.getByRole('radio', { name: 'Period report' }).check();
@@ -207,6 +543,258 @@ const scenarios = [
     await page.getByRole('radio', { name: 'PDF report' }).check();
     await expect(page.getByRole('button', { name: 'Generate PDF' })).toBeVisible();
   } },
+  {
+    slug: 'business-overview', route: 'business', fullPage: true,
+    prepare: async (page) => {
+      await expect(page.getByRole('link', { name: 'Quick Sale', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Business Operations' })).toBeVisible();
+      await expect(page.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Review production' }).and(page.locator('a[href="#/business/orders/so1?section=production"]'))).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-quick-sale', route: 'business/orders/quick-sale', fullPage: true,
+    prepare: async (page) => {
+      await page.getByLabel('Sale reference').fill('Workshop counter sale');
+      await page.getByLabel('Model', { exact: true }).fill('Workshop Bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await page.getByLabel('Model', { exact: true }).press('Enter');
+      await page.getByLabel('Quantity', { exact: true }).fill('2');
+      await page.getByLabel('Unit price (EUR)').fill('12.99');
+      await page.getByLabel('Fulfilment', { exact: true }).selectOption('stock');
+      await page.getByLabel('Finished stock lot').fill('55555555');
+      await page.getByLabel('Finished stock lot').press('Enter');
+      const confirm = page.getByRole('button', { name: 'Confirm and dispatch' });
+      await expect(confirm).toBeEnabled();
+      await page.getByLabel('Quantity', { exact: true }).fill('3');
+      const lot = page.getByRole('combobox', { name: 'Finished stock lot' });
+      await expect(lot).toHaveValue(/55555555/);
+      await expect(confirm).toBeEnabled();
+      await page.getByLabel('Quantity', { exact: true }).fill('9');
+      await expect(confirm).toBeDisabled();
+      const model = page.getByRole('combobox', { name: 'Model', exact: true });
+      await model.fill('Modular Enclosure');
+      await expect(page.getByRole('option', { name: 'Modular Enclosure' })).toBeVisible();
+      await model.press('Enter');
+      await expect(confirm).toBeDisabled();
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await model.press('Enter');
+      await page.getByLabel('Quantity', { exact: true }).fill('2');
+      await expect(confirm).toBeDisabled();
+      await lot.fill('55555555');
+      await lot.press('Enter');
+      await expect(page.getByText('Sale total €25.98', { exact: true })).toBeVisible();
+      await page.route('**/api/v2/business/quick-sales/estimate', async route => {
+        expect(route.request().postDataJSON()).toMatchObject({
+          quantity: 2, cost: { source: 'manual', manual_unit_cents: 500, target: { mode: 'margin', value: 4000 } },
+        });
+        await route.fulfill({ json: { token: 'synthetic-estimate', source: 'manual', unit_cost_cents: 500,
+          total_cost_cents: 1000, suggested_unit_price_cents: 833 } });
+      });
+      await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
+      await page.getByLabel('Cost per unit (EUR)').fill('5.00');
+      await page.getByLabel('Target (%)').fill('40');
+      await page.getByRole('button', { name: 'Calculate estimate' }).click();
+      await page.getByRole('button', { name: 'Apply suggested price' }).click();
+      await expect(page.getByText('Sale total €16.66', { exact: true })).toBeVisible();
+      await expect(page.getByText(/Estimated profit at final price €6.66/)).toBeVisible();
+      await expect(confirm).toBeEnabled();
+      await page.getByLabel('Quantity', { exact: true }).fill('3');
+      await expect(page.getByLabel('Cost per unit (EUR)')).toHaveValue('5.00');
+      await expect(page.getByLabel('Target (%)')).toHaveValue('40');
+      await expect(page.getByText(/applied price came from an earlier estimate/)).toBeVisible();
+      await expect(confirm).toBeDisabled();
+    },
+  },
+  {
+    slug: 'business-budget-model-defaults', route: 'business/budgets/new', fullPage: true,
+    prepare: async page => {
+      await page.getByLabel('Title', { exact: true }).fill('Workshop enclosure estimate');
+      await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
+      await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('3');
+      await expect(page.getByLabel('Print minutes per unit')).toHaveValue('245');
+      await expect(page.getByLabel('Grams per unit').first()).toHaveValue('74.6');
+      await expect(page.getByLabel('Grams per unit').last()).toHaveValue('16');
+      await page.getByLabel('Printer cost basis').selectOption('machine');
+      await page.getByRole('button', { name: 'Use default printer · A1 – Workshop' }).click();
+      await expect(page.getByRole('combobox', { name: 'Printer profile' })).toHaveValue('A1 – Workshop');
+    },
+  },
+  {
+    slug: 'business-quick-sale-model-pricing', route: 'business/orders/quick-sale', fullPage: true,
+    prepare: async (page) => {
+      await page.route('**/api/models/m1', route => route.fulfill({ json: models[0] }));
+      await page.route('**/api/filaments', route => route.fulfill({
+        json: [filaments[0], { ...filaments[1], color: 'Midnight Blue' }],
+      }));
+      let estimates = 0;
+      await page.route('**/api/v2/business/quick-sales/estimate', async route => {
+        expect(route.request().postDataJSON()).toMatchObject({
+          model_id: 'm1', quantity: 3, cost: {
+            source: 'model', printer_basis: 'global', minutes_per_unit: 245, filament_mapping: { req1: 'f1', req2: 'f2' }, allow_color_substitution: true,
+            target: { mode: 'markup', value: 4000 },
+          },
+        });
+        if (estimates++ === 0) {
+          await route.fulfill({ status: 409, json: { error: { code: 'cost_settings_unavailable' } } });
+          return;
+        }
+        await route.fulfill({ json: { token: 'sample-model-estimate', source: 'model', unit_cost_cents: 294,
+          total_cost_cents: 883, suggested_unit_price_cents: 412,
+          production: { sources: { calculator_version: 2 } } } });
+      });
+      await page.getByLabel('Sale reference').fill('Workshop enclosure');
+      await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
+      await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('3');
+      await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
+      await expect(page.getByText(/saved print time of 245 min per unit/)).toBeVisible();
+      await page.getByLabel('Printer cost basis').selectOption('global');
+      await expect(page.getByLabel('Print minutes per unit')).toBeHidden();
+      const calculate = page.getByRole('button', { name: 'Calculate estimate' });
+      await expect(calculate).toBeDisabled();
+      await page.getByRole('combobox', { name: 'Filament for PETG — Ocean Blue' }).fill('Midnight');
+      await page.getByRole('option', { name: /Midnight Blue.*€29.50/ }).click();
+      await expect(page.getByText('Uses the price of the selected color for this estimate.')).toBeVisible();
+      await page.getByLabel('Pricing method').selectOption('markup');
+      await page.getByLabel('Target (%)').fill('40');
+      await calculate.click();
+      await expect(page.getByRole('alert')).toContainText('Set the applicable rates in workspace settings');
+      await calculate.click();
+      await page.getByRole('button', { name: 'Apply suggested price' }).click();
+      await expect(page.getByText('Sale total €12.36', { exact: true })).toBeVisible();
+      await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
+      await page.getByLabel('Quantity').fill('4');
+      await expect(page.getByLabel('Target (%)')).toHaveValue('40');
+      await expect(page.getByRole('combobox', { name: 'Filament for PETG — Ocean Blue' })).toHaveValue(/Midnight Blue/);
+      await expect(page.getByRole('button', { name: 'Confirm sale' })).toBeDisabled();
+      await page.getByLabel('Quantity').fill('3');
+      await calculate.click();
+      await expect(page.getByText('Estimated cost €2.94 per unit (rounded) · €8.83 total')).toBeVisible();
+      await expect(page.getByText('Error: Error 409')).toHaveCount(0);
+    },
+  },
+  {
+    slug: 'business-quick-sale-weighted-printers', route: 'business/orders/quick-sale', fullPage: true,
+    prepare: async (page) => {
+      await page.route('**/api/models/m1', route => route.fulfill({ json: models[0] }));
+      await page.route('**/api/v2/business/quick-sales/estimate', async route => {
+        const { cost, quantity } = route.request().postDataJSON();
+        expect(quantity).toBe(100);
+        expect(cost).toMatchObject({ source: 'model', printer_basis: 'planned_mix', printer_mix: [
+          { printer_id: 'p1', compatible: true, mix_units: 60, minutes_per_attempt: 245, attempted: 1, accepted: 1 },
+          { printer_id: 'p2', compatible: true, mix_units: 40, minutes_per_attempt: 245, attempted: 1, accepted: 1 },
+        ] });
+        await route.fulfill({ json: { token: 'weighted-sample', source: 'model', unit_cost_cents: 142,
+          total_cost_cents: 14200, production: { sources: { calculator_version: 3 } } } });
+      });
+      await page.getByLabel('Sale reference').fill('Enclosure production quote');
+      await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
+      await page.getByRole('option', { name: 'Modular Enclosure' }).click();
+      await page.getByLabel('Quantity').fill('100');
+      await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
+      await page.getByLabel('Printer cost basis').selectOption('planned_mix');
+      await page.getByLabel('Pricing method').selectOption('');
+      const mix = page.getByRole('group', { name: 'Weighted printer reference', exact: true });
+      for (const [index, name, units] of [[0, 'A1 – Workshop', '60'], [1, 'P1S – Enclosure', '40']]) {
+        await mix.getByRole('button', { name: 'Add printer to mix' }).click();
+        await mix.getByRole('combobox', { name: 'Printer profile', exact: true }).nth(index).click();
+        await page.getByRole('option', { name }).click();
+        await mix.getByLabel('Expected accepted output in the mix').nth(index).fill(units);
+        await mix.getByRole('checkbox', { name: /verified that this printer/ }).nth(index).check();
+      }
+      await page.getByRole('button', { name: 'Calculate estimate' }).click();
+      await expect(page.getByText('Estimated cost €1.42 per unit (rounded) · €142.00 total')).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-quick-sale-search-pt', route: 'business/orders/quick-sale', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    prepare: async page => {
+      const model = page.getByRole('combobox', { name: 'Modelo', exact: true });
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+      await model.press('Escape');
+      await expect(model).toBeFocused();
+      await expect(model).toHaveAttribute('aria-expanded', 'false');
+      await expect(model).toHaveValue('');
+      await model.fill('bracket');
+      await expect(page.getByRole('option', { name: 'Workshop Bracket' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-proposals-mobile', route: 'business/proposals', viewport: { width: 390, height: 844 }, fullPage: true,
+    prepare: async (page) => await expect(page.getByRole('link', { name: 'Prototype batch' })).toBeVisible(),
+  },
+  {
+    slug: 'business-order-finance', route: 'business/orders/formal?section=financials', fullPage: true,
+    prepare: async (page) => {
+      await expect(page.getByText('Workshop deposit', { exact: false })).toBeVisible();
+      await expect(page.getByText('Actual cost at dispatch', { exact: true })).toBeVisible();
+      await expect(page.getByText('Returned stock cost', { exact: true })).toBeVisible();
+      await page.getByLabel('Entry date', { exact: true }).fill('2026-09-19');
+    },
+  },
+  {
+    slug: 'business-order-documents', route: 'business/orders/formal?section=documents', fullPage: true,
+    prepare: async (page) => {
+      await expect(page.getByRole('link', { name: 'View accepted proposal' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Download Sample purchase order.pdf' })).toBeVisible();
+      await page.getByLabel('Attachment file').setInputFiles({
+        name: 'Workshop collection.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF\n'),
+      });
+      await page.getByRole('button', { name: 'Add attachment' }).click();
+      await expect(page.getByRole('button', { name: 'Download Workshop collection.pdf' })).toBeVisible();
+      await expect(page.getByText('Attachment added.', { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Download Workshop collection.pdf' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-order-history', route: 'business/orders/formal?section=history', fullPage: true,
+    prepare: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Order activity' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Issued proposal, revision 2' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-issued-proposal', route: 'business/proposals/quote?document=2', fullPage: true,
+    prepare: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Prototype batch' })).toBeVisible();
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download proposal PDF' }).click();
+      expect((await download).suggestedFilename()).toBe('proposal-quote-r2.pdf');
+      await expect(page.getByRole('button', { name: 'Confirm customer acceptance' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Decline proposal' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-declined-proposal-pt', route: 'business/proposals/quote?document=2', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    prepare: async page => {
+      const open = page.getByRole('button', { name: 'Recusar proposta' });
+      await open.click();
+      const dialog = page.getByRole('dialog', { name: 'Recusar proposta' });
+      const reason = dialog.getByLabel('Motivo da recusa');
+      await expect(reason).toBeFocused();
+      await reason.press('Escape');
+      await expect(open).toBeFocused();
+      await open.click();
+      await dialog.getByRole('button', { name: 'Registar recusa' }).click();
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      await reason.fill('O cliente cancelou o projeto.');
+      await dialog.getByRole('button', { name: 'Registar recusa' }).click();
+      const declined = page.getByRole('heading', { name: 'Esta revisão da proposta foi recusada.' });
+      await expect(declined).toBeFocused();
+      await page.reload();
+      await expect(declined).toBeVisible();
+      await expect(page.getByText('O cliente cancelou o projeto.')).toBeVisible();
+      await expect(page.locator('time[datetime="2026-11-21T11:30:00Z"]')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Confirmar aceitação do cliente' })).toHaveCount(0);
+    },
+  },
   { slug: 'sales', route: 'sales', fullPage: true, prepare: ready.sales },
   { slug: 'sales-compact', route: 'sales', viewport: { width: 900, height: 900 }, fullPage: true, prepare: ready.sales },
   {
@@ -221,7 +809,8 @@ const scenarios = [
     slug: 'sales-new', route: 'sales/new', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'New order' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Order details' })).toBeVisible();
-      await page.getByLabel('Model').selectOption('m1');
+      await page.getByLabel('Model').fill('Modular Enclosure');
+      await page.getByLabel('Model').press('Enter');
       await page.getByRole('spinbutton', { name: 'Target profit (%)' }).fill('150');
       await expect(page.getByText('Suggested unit price: €11.50')).toBeVisible();
       await page.getByRole('button', { name: 'Help for Target profit (%)' }).hover();
@@ -241,20 +830,85 @@ const scenarios = [
     },
   },
   {
-    slug: 'sales-detail', route: 'sales/so1', fullPage: true, prepare: async (page) => {
+    slug: 'sales-detail', route: 'sales/so1?section=production', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'WEB-1042' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Production allocations' })).toBeVisible();
     },
   },
   {
-    slug: 'sales-order-completed', route: 'sales/so2', fullPage: true, prepare: async (page) => {
+    slug: 'sales-order-confirmed-proposal', route: 'sales/formal', fullPage: true, prepare: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Prototype batch' })).toBeVisible();
+      await expect(page.getByText('PO-104')).toBeVisible();
+      await expect(page.getByText(/78[.,]99/).first()).toBeVisible();
+      await page.getByRole('link', { name: 'Production', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Production plan' })).toBeVisible();
+      await expect(page.getByText('Order production: In progress')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Record event' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Refresh production' })).toBeEnabled();
+      await expect(page.getByText('Outstanding', { exact: true })).toBeVisible();
+      await expect(page.getByText(/Run cc9ab041/)).toBeVisible();
+      await expect(page.getByText(/Run 2d8e0b12/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save production plan' })).toBeDisabled();
+    },
+  },
+  ...[false, true].map(portuguese => ({
+    slug: portuguese ? 'sales-order-production-conflict-pt' : 'sales-order-create-production',
+    locale: portuguese ? 'pt-PT' : 'en', route: 'sales/formal?section=production', fullPage: true,
+    setup: async page => {
+      await page.route('**/api/v2/business/orders/formal/fulfilment', route => route.fulfill({ json: {
+        status: 'unfulfilled', cancelled: false, can_cancel: true, lines: [],
+      } }));
+      await page.route('**/api/v2/business/orders/formal/production', route => route.fulfill({ json: {
+        status: 'not_started', revision: 0, editable: true, items: [{
+          status: 'not_started', sales_order_item_id: 'soi1', model_name: 'Modular Enclosure', can_link: true,
+          units_required: 2, units_planned: 0, units_accepted: 0, units_allocated: 0, units_outstanding: 2, units_to_plan: 2, links: [],
+        }],
+      } }));
+      await page.route('**/api/v2/business/orders/formal/production/lines/soi1/plan', route => route.fulfill({ json: {
+        order_id: 'formal', line_id: 'soi1', model_id: 'm1', revision: 0, units_to_plan: 2,
+        assumptions: { printer_id: 'p2', print_time_minutes: 40, materials: [{ filament_id: 'f1', weight_g: 14, waste_g: 0 }] },
+      } }));
+    },
+    prepare: async page => {
+      if (portuguese) {
+        await page.route('**/production/lines/soi1/jobs', route => route.fulfill({
+          status: 409, json: { error: 'The production plan has changed' },
+        }));
+        await page.getByRole('button', { name: 'Criar produção' }).click();
+        const editor = page.getByRole('dialog', { name: 'Criar produção' });
+        await editor.getByRole('button', { name: 'Guardar produção' }).click();
+        await expect(editor.getByRole('alert')).toContainText('A encomenda ou uma referência de produção mudou.');
+        await expect(editor.getByRole('button', { name: 'Rever quantidade por planear' })).toBeVisible();
+        await expect(page.getByText('The production plan has changed')).toHaveCount(0);
+        await expect(editor.locator('[name="runs.0.items.0.planned"]')).toHaveValue('2');
+        return;
+      }
+      await page.getByRole('button', { name: 'Create production' }).click();
+      const editor = page.getByRole('dialog', { name: 'Create production' });
+      await expect(editor.getByText(/Modular Enclosure · 2 units to plan/)).toBeVisible();
+      await expect(editor.getByRole('combobox', { name: 'Printer' })).toHaveValue('P1S – Enclosure');
+      await expect(editor.locator('[name="runs.0.items.0.planned"]')).toHaveValue('2');
+      await expect(editor.locator('[name="runs.0.estimated_time_minutes"]')).toHaveValue('80');
+      await expect(editor.getByLabel('Total grams')).toHaveValue('28');
+      await editor.locator('[name="runs.0.items.0.planned"]').fill('1');
+      await editor.getByRole('button', { name: 'Add run' }).click();
+      await expect(editor.getByLabel('Total grams').first()).toHaveValue('14');
+      await expect(editor.getByLabel('Total grams').last()).toHaveValue('14');
+      await expect(editor.getByLabel('Included waste grams').last()).toHaveValue('0');
+      await expect(editor.locator('[name="runs.1.estimated_time_minutes"]')).toHaveValue('40');
+      await editor.getByRole('heading', { name: 'Create production' }).focus();
+      await editor.getByText(/Modular Enclosure · 2 units to plan/).scrollIntoViewIfNeeded();
+    },
+  })),
+  {
+    slug: 'sales-order-completed', route: 'sales/so2?section=financials', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'DIRECT-031' })).toBeVisible();
       await expect(page.getByText('Historical financial values are frozen.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
     },
   },
   {
-    slug: 'sales-order-production-allocation', route: 'sales/so1', fullPage: true, prepare: async (page) => {
+    slug: 'sales-order-production-allocation', route: 'sales/so1?section=production', fullPage: true, prepare: async (page) => {
       await expect(page.getByRole('heading', { name: 'WEB-1042' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Production allocations' })).toBeVisible();
       await expect(page.getByLabel('Units assigned to Print Job j1')).toHaveValue('1');
@@ -273,11 +927,14 @@ const scenarios = [
       await expect(page.getByRole('heading', { name: 'Nova encomenda' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Detalhes da encomenda' })).toBeVisible();
       await expect(page.getByLabel('Canal de venda')).toHaveValue('');
-      await expect(page.getByLabel('Canal de venda')).toContainText('Sem canal de venda');
+      await expect(page.getByLabel('Canal de venda')).toHaveAttribute('placeholder', 'Sem canal de venda');
     },
   },
-  {
-    slug: 'purchases-add', route: 'purchases', prepare: async (page) => {
+  ...[false, true].map(mobile => ({
+    slug: mobile ? 'purchases-add-mobile' : 'purchases-add',
+    route: 'purchases',
+    ...(mobile ? { viewport: { width: 390, height: 844 } } : {}),
+    prepare: async (page) => {
       await ready.purchases(page);
       await page.getByRole('button', { name: 'Record Purchase' }).click();
       await page.getByLabel('Purchase Date').fill('2026-09-18');
@@ -285,12 +942,72 @@ const scenarios = [
       const brand = page.getByRole('combobox', { name: 'Brand', exact: true });
       await brand.fill('bambu');
       await page.getByRole('option', { name: 'Bambu Lab' }).click();
-      await page.getByLabel('Type').selectOption('PLA');
+      await page.getByLabel('Type').fill('PLA');
+      await page.getByLabel('Type').press('Enter');
       await page.getByLabel('Color').fill('Jade White');
       await page.getByLabel('Price (€)').fill('24.99');
       await page.getByLabel('Amount (kg)').fill('1');
-      await brand.click();
-      await expect(page.getByText('Total: €24.99')).toBeVisible();
+      await page.getByLabel('Product URL (optional)').fill('https://catalog.example.test/jade');
+      await page.getByLabel('Supplier', { exact: true }).fill('Workshop Supply');
+      await page.getByLabel('Supplier reference', { exact: true }).fill('PLA-JW-1');
+      await page.getByLabel('Purchase URL', { exact: true }).fill('https://shop.example.test/pla-jw-1');
+      const dialog = page.getByRole('dialog');
+      const supplier = dialog.getByLabel('Supplier', { exact: true });
+      const reference = dialog.getByLabel('Supplier reference', { exact: true });
+      await expectEqualColumns(dialog.getByLabel('Price (€)'), dialog.getByLabel('Amount (kg)'));
+      if (mobile) {
+        await expectStackedFields(supplier, reference);
+      } else {
+        await expectEqualColumns(brand, dialog.getByLabel('Color'));
+        await expectEqualColumns(supplier, reference);
+      }
+      await expect(dialog.getByText('Total: €24.99')).toBeVisible();
+      const submit = dialog.getByRole('button', { name: 'Record Purchase' });
+      await submit.scrollIntoViewIfNeeded();
+      await expect(submit).toBeInViewport();
+      if (!mobile) await expect(dialog.getByLabel('Purchase Date')).toBeInViewport({ ratio: 1 });
+      expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 576);
+    },
+  })),
+  {
+    slug: 'purchases-validation-pt', route: 'purchases', locale: 'pt-PT', viewport: { width: 390, height: 844 },
+    prepare: async (page) => {
+      await ready.purchases(page);
+      await page.getByRole('button', { name: 'Registar compra' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Data da compra').fill('2026-09-18');
+      const filament = dialog.getByRole('combobox', { name: 'Filamento', exact: true });
+      await filament.fill('matte black');
+      await filament.press('Enter');
+      await expect(filament).toHaveValue('Bambu Lab PLA — Matte Black');
+      await expect(filament).toBeFocused();
+      await expect(dialog.getByText(/Última compra em .*24,99/)).toBeVisible();
+      await dialog.getByLabel('Quantidade (kg)').fill('1.125');
+      const submit = dialog.getByRole('button', { name: 'Registar compra' });
+      await submit.click();
+      const price = dialog.getByLabel('Preço (€)');
+      await expect(price).toBeFocused();
+      await expect(price).toHaveAttribute('placeholder', 'p. ex. 24,99');
+      await expect(price).toHaveAccessibleDescription('O preço tem de ser um número');
+      await expect(dialog.getByLabel('Quantidade (kg)')).toHaveValue('1.125');
+      await submit.scrollIntoViewIfNeeded();
+      await expect(price).toBeInViewport();
+      await expect(submit).toBeInViewport();
+    },
+  },
+  {
+    slug: 'purchases-edit', route: 'purchases', prepare: async (page) => {
+      await ready.purchases(page);
+      const row = page.getByRole('row').filter({ hasText: 'Workshop Supply' });
+      await row.getByRole('button', { name: 'Edit' }).click();
+      const dialog = page.getByRole('dialog');
+      const supplier = dialog.getByLabel('Supplier', { exact: true });
+      const reference = dialog.getByLabel('Supplier reference', { exact: true });
+      await expect(supplier).toHaveValue('Workshop Supply');
+      await expect(reference).toHaveValue('PLA-MB-1');
+      await expectEqualColumns(supplier, reference);
+      await expectEqualColumns(dialog.getByLabel('Price (€)'), dialog.getByLabel('Amount (kg)'));
+      await expect(dialog.getByRole('button', { name: 'Save changes' })).toBeInViewport();
     },
   },
   {
@@ -334,10 +1051,15 @@ const scenarios = [
     },
   },
   {
-    slug: 'settings-backups', route: 'settings?section=backups', prepare: async (page) => {
+    slug: 'settings-backups', route: 'settings?section=backups',
+    setup: async (page) => {
+      await page.route('**/api/desktop-data/import', (route) => route.fulfill({ status: 500, json: { code: 'BACKUP_SIZE_LIMIT' } }));
+    },
+    prepare: async (page) => {
       await expect(page.getByText('Restore desktop backup')).toBeVisible();
       await page.getByLabel('Desktop backup file').setInputFiles({ name: 'makertrack-backup.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') });
-      await expect(page.getByRole('button', { name: 'Import Backup' })).toBeEnabled();
+      await page.getByRole('button', { name: 'Import Backup' }).click();
+      await expect(page.getByRole('alert')).toContainText('offline copy');
     },
   },
   {
@@ -397,18 +1119,30 @@ for (const theme of ['light', 'dark']) {
         }
       }, { selectedTheme: theme, selectedLocale: scenario.locale ?? 'en' });
 
-      // Report defaults read the current month at module load. Keep the
-      // catalogue independent of the date on the developer or CI machine.
-      if (['reports', 'reports-pdf'].includes(scenario.slug)) {
-        await page.clock.setFixedTime(new Date('2026-10-15T12:00:00Z'));
-      }
+      // Keep browser date defaults independent of the runner's clock.
+      const fixtureTime = ['reports', 'reports-pdf'].includes(scenario.slug)
+        ? '2026-10-15T12:00:00Z'
+        : '2026-11-21T12:00:00Z';
+      await page.clock.setFixedTime(new Date(fixtureTime));
       if (scenario.viewport) await page.setViewportSize(scenario.viewport);
       if (scenario.setup) await scenario.setup(page);
-      await page.goto(`/#/${scenario.route}`);
+      await page.goto(`${scenario.desktop ? "http://127.0.0.1:4174" : ""}/#/${scenario.route}`);
       await scenario.prepare(page);
+      if (scenario.locale === 'pt-PT') {
+        await expect(page.locator('nav a[href="#/inventory"]')).toHaveText('Inventário');
+      }
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       if (scenario.fullPage) await expandScrollableAppForScreenshot(page);
       await waitForBundledFonts(page);
+      if (scenario.desktop) {
+        // Recreate native select layout with the bundled font already loaded.
+        // Chromium can retain a one-pixel baseline offset from its initial paint.
+        await page.locator('select').evaluateAll(selects => {
+          for (const select of selects) select.hidden = true;
+          document.body.getBoundingClientRect();
+          for (const select of selects) select.hidden = false;
+        });
+      }
 
       const screenshotOptions = {
         fullPage: Boolean(scenario.fullPage),

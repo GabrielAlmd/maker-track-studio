@@ -2,16 +2,16 @@ package handlers
 
 import (
 	"archive/zip"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/modules"
 	"github.com/gin-gonic/gin"
@@ -24,9 +24,13 @@ const (
 	desktopDataFormatVersion = 1
 	// RecoveryBackupDirectoryKey is supplied only by the owning runtime.
 	RecoveryBackupDirectoryKey = "maker-track-recovery-backup-directory"
-	desktopDataSchemaVersion   = 4
+	desktopDataSchemaVersion   = 27
 	desktopDataMaxImportSize   = 64 << 20
+	// Leave room for browser multipart framing under the 64 MiB LAN request cap.
+	desktopDataMaxExportSize = desktopDataMaxImportSize - (64 << 10)
 )
+
+var errBackupSize = errors.New("Backup exceeds the supported restore size")
 
 type desktopDataManifest struct {
 	FormatVersion    int       `json:"format_version"`
@@ -36,22 +40,22 @@ type desktopDataManifest struct {
 	MigrationEntries []string  `json:"migration_entries,omitempty"`
 }
 
-func GetDesktopDataExport(db *gorm.DB) gin.HandlerFunc {
+func GetDesktopDataExport(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !desktopDataAvailable(db) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Desktop data export is only available in desktop SQLite mode"})
 			return
 		}
 
-		archiveBytes, filename, err := buildDesktopDataArchive(db)
+		path, err := stageDesktopDataBackup(db, installed, "")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to export desktop data"})
+			backupCreationError(c, err)
 			return
 		}
-
+		defer os.Remove(path)
+		filename := fmt.Sprintf("3d-printing-cost-tracker-export-%s.zip", time.Now().UTC().Format("20060102-150405"))
 		c.Header("Content-Type", "application/zip")
-		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
-		c.Data(http.StatusOK, "application/zip", archiveBytes)
+		c.FileAttachment(path, filename)
 	}
 }
 
@@ -62,14 +66,20 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			return
 		}
 
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, desktopDataMaxImportSize+(1<<20))
 		fileHeader, err := c.FormFile("file")
 		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				c.JSON(400, gin.H{"code": "BACKUP_INPUT_SIZE_LIMIT", "error": "Backup upload is too large"})
+				return
+			}
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup file is required"})
 			return
 		}
 
 		if fileHeader.Size > desktopDataMaxImportSize {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup file is too large"})
+			c.JSON(http.StatusBadRequest, gin.H{"code": "BACKUP_INPUT_SIZE_LIMIT", "error": "Backup file is too large"})
 			return
 		}
 
@@ -80,19 +90,13 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 		}
 		defer file.Close()
 
-		payload, err := io.ReadAll(io.LimitReader(file, desktopDataMaxImportSize+1))
+		manifest, snapshotBytes, err := readDesktopDataArchive(file, fileHeader.Size)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to read backup file"})
-			return
-		}
-		if int64(len(payload)) > desktopDataMaxImportSize {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup file is too large"})
-			return
-		}
-
-		manifest, snapshotBytes, err := readDesktopDataArchive(payload)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			if errors.Is(err, errBackupSize) {
+				c.JSON(http.StatusBadRequest, gin.H{"code": "BACKUP_INPUT_SIZE_LIMIT", "error": err.Error()})
+			} else {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			}
 			return
 		}
 
@@ -121,12 +125,8 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 		}
 		// Close before removing the staged file, including on Windows.
 		defer sourceSQLDB.Close()
-		var integrity string
-		if err := sourceDB.Raw("PRAGMA quick_check").Scan(&integrity).Error; err != nil || integrity != "ok" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup database is invalid (integrity check failed)"})
-			return
-		}
-		if err := installed.CheckBackupTables(sourceDB); err != nil {
+		backupData, err := validateRestoreSource(sourceDB, installed, manifest)
+		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -135,35 +135,26 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 			return
 		}
 
-		if manifest.SchemaVersion >= 2 && !sourceDB.Migrator().HasTable(&models.Printer{}) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing printer data"})
-			return
-		}
-		if manifest.SchemaVersion >= 3 && (!sourceDB.Migrator().HasColumn(&models.Printer{}, "cost_config") ||
-			!sourceDB.Migrator().HasColumn(&models.PrintJob{}, "printer_id") ||
-			!sourceDB.Migrator().HasColumn(&models.PrintJob{}, "printer_cost")) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Backup is missing printer cost data"})
-			return
-		}
-		backupData, err := installed.ValidateBackups(sourceDB, manifest.SchemaVersion)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-
 		var recoveryErr error
 		beforeReplace := func() error {
-			if directory, ok := c.Get(RecoveryBackupDirectoryKey); ok {
-				_, recoveryErr = SaveDesktopDataBackup(db, directory.(string), 5)
-			}
+			directory := c.GetString(RecoveryBackupDirectoryKey)
+			_, recoveryErr = SaveDesktopDataBackup(db, installed, directory, 5)
 			return recoveryErr
 		}
-		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace); err != nil {
-			message := "Failed to import desktop data"
+		if err := importDesktopDataSnapshot(db, sourceDB, installed, backupData, beforeReplace, manifest.SchemaVersion); err != nil {
 			if recoveryErr != nil {
-				message = "Could not save recovery backup; restore cancelled"
+				backupCreationError(c, recoveryErr)
+				return
 			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": message})
+			if errors.Is(err, models.ErrInvalidModelMaterials) {
+				c.JSON(400, gin.H{"error": "Backup contains invalid model material requirements"})
+				return
+			}
+			if errors.Is(err, inventory.ErrInvalid) {
+				c.JSON(400, gin.H{"error": "Backup contains invalid inventory history"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to import desktop data"})
 			return
 		}
 
@@ -175,63 +166,174 @@ func ImportDesktopData(db *gorm.DB, installed *modules.Registry) gin.HandlerFunc
 	}
 }
 
+func backupCreationError(c *gin.Context, err error) {
+	if errors.Is(err, errBackupSize) {
+		c.Header("X-Backup-Error", "BACKUP_SIZE_LIMIT")
+		c.JSON(500, gin.H{"code": "BACKUP_SIZE_LIMIT", "error": "Workspace exceeds the portable backup size limit"})
+		return
+	}
+	c.Header("X-Backup-Error", "BACKUP_CREATION_FAILED")
+	c.JSON(500, gin.H{"code": "BACKUP_CREATION_FAILED", "error": "Could not create a verified recovery backup"})
+}
+
+func validateRestoreSource(sourceDB *gorm.DB, installed *modules.Registry, manifest *desktopDataManifest) (map[string]any, error) {
+	var integrity string
+	if err := sourceDB.Raw("PRAGMA integrity_check").Scan(&integrity).Error; err != nil || integrity != "ok" {
+		return nil, errors.New("Backup database is invalid (integrity check failed)")
+	}
+	if err := installed.CheckBackupTables(sourceDB); err != nil {
+		return nil, err
+	}
+	if manifest.SchemaVersion >= 2 && !sourceDB.Migrator().HasTable(&models.Printer{}) {
+		return nil, errors.New("Backup is missing printer data")
+	}
+	if manifest.SchemaVersion >= 3 && (!sourceDB.Migrator().HasColumn(&models.Printer{}, "cost_config") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintJob{}, "printer_id") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintJob{}, "printer_cost")) {
+		return nil, errors.New("Backup is missing printer cost data")
+	}
+	if manifest.SchemaVersion >= 5 && (!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "estimated_weight_g") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "waste_weight_g") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "measurement_state")) {
+		return nil, errors.New("Backup is missing material measurement data")
+	}
+	if manifest.SchemaVersion >= 6 && (!sourceDB.Migrator().HasTable(&models.PrintRun{}) || !sourceDB.Migrator().HasTable(&models.PrintRunItem{}) || !sourceDB.Migrator().HasTable(&models.ProductionOperation{}) || !sourceDB.Migrator().HasColumn(&models.PrintJob{}, "workflow_version") || !sourceDB.Migrator().HasColumn(&models.PrintJob{}, "revision") || !sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "print_run_id")) {
+		return nil, errors.New("Backup is missing production data")
+	}
+	if manifest.SchemaVersion >= 19 && !sourceDB.Migrator().HasColumn(&models.PrintRun{}, "estimated_time_minutes") {
+		return nil, errors.New("Backup is missing production estimates")
+	}
+	if manifest.SchemaVersion >= models.RunCostBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "cost") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "cost_weight")) {
+		return nil, errors.New("Backup is missing production cost evidence columns")
+	}
+	if manifest.SchemaVersion >= models.ProductionContextBackupSchema && (!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "source_label") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintRun{}, "estimated_time_basis") || !sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "source_model") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintRunItem{}, "model_minutes_per_unit") || !sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "source_tool") ||
+		!sourceDB.Migrator().HasColumn(&models.PrintJobFilament{}, "model_estimate_sources")) {
+		return nil, errors.New("Backup is missing production estimate provenance columns")
+	}
+	if manifest.SchemaVersion >= 23 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "product_url") ||
+		!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "purchase_url") ||
+		!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "supplier") ||
+		!sourceDB.Migrator().HasColumn(&models.FilamentPurchase{}, "supplier_reference")) {
+		return nil, errors.New("Backup is missing filament supplier fields")
+	}
+	if manifest.SchemaVersion >= 21 && (!sourceDB.Migrator().HasColumn(&models.Filament{}, "warnings_disabled") || !sourceDB.Migrator().HasColumn(&models.Filament{}, "archived")) {
+		return nil, errors.New("Backup is missing material lifecycle settings")
+	}
+	if manifest.SchemaVersion >= 20 && !sourceDB.Migrator().HasTable(&models.ModelMaterialRequirement{}) {
+		return nil, errors.New("Backup is missing model material requirements")
+	}
+	if manifest.SchemaVersion >= 7 && !sourceDB.Migrator().HasTable(&inventory.Movement{}) {
+		return nil, errors.New("Backup is missing inventory history")
+	}
+	if manifest.SchemaVersion >= 8 && !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "source_key") {
+		return nil, errors.New("Backup is missing inventory source references")
+	}
+	if manifest.SchemaVersion >= 9 && (!sourceDB.Migrator().HasColumn(&inventory.Movement{}, "counted_quantity") || !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "expected_revision")) {
+		return nil, errors.New("Backup is missing inventory count history")
+	}
+	if manifest.SchemaVersion >= 10 && !sourceDB.Migrator().HasColumn(&models.Filament{}, "stock_threshold_mg") {
+		return nil, errors.New("Backup is missing inventory thresholds")
+	}
+	if manifest.SchemaVersion >= 11 && (!sourceDB.Migrator().HasColumn(&inventory.Movement{}, "units") || !sourceDB.Migrator().HasColumn(&inventory.Movement{}, "reference")) {
+		return nil, errors.New("Backup is missing finished goods fields")
+	}
+	backupData, err := installed.ValidateBackups(sourceDB, manifest.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
+	return backupData, checkBackupForeignKeys(sourceDB)
+}
+
+func checkBackupForeignKeys(db *gorm.DB) error {
+	rows, err := db.Raw("PRAGMA foreign_key_check").Rows()
+	if err != nil {
+		return errors.New("Backup database foreign key check failed")
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return errors.New("Backup database has invalid foreign keys")
+	}
+	if rows.Err() != nil {
+		return errors.New("Backup database foreign key check failed")
+	}
+	return nil
+}
+
 func desktopDataAvailable(db *gorm.DB) bool {
 	return db.Dialector.Name() == "sqlite"
 }
 
-func buildDesktopDataArchive(db *gorm.DB) ([]byte, string, error) {
+func writeDesktopDataArchive(db *gorm.DB, destination io.Writer) error {
 	snapshotPath, err := createSQLiteSnapshot(db)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 	defer os.Remove(snapshotPath)
 
+	info, err := os.Stat(snapshotPath)
+	if err != nil {
+		return err
+	}
+	if info.Size() > desktopDataMaxImportSize {
+		return errBackupSize
+	}
 	snapshotDB, err := gorm.Open(sqlite.Open(snapshotPath), &gorm.Config{Logger: db.Logger})
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 
 	snapshotSQLDB, err := snapshotDB.DB()
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 	defer snapshotSQLDB.Close()
-	if err := removeUnmanagedAppConfig(snapshotDB); err != nil {
-		return nil, "", err
+	if err := snapshotDB.WithContext(db.Statement.Context).Connection(func(conn *gorm.DB) error {
+		// The exported file must exclude unmanaged settings even in free pages.
+		if err := conn.Exec("PRAGMA secure_delete = ON").Error; err != nil {
+			return err
+		}
+		return removeUnmanagedAppConfig(conn)
+	}); err != nil {
+		return err
 	}
 	if err := snapshotSQLDB.Close(); err != nil {
-		return nil, "", err
+		return err
 	}
 
-	snapshotBytes, err := os.ReadFile(snapshotPath)
+	snapshot, err := os.Open(snapshotPath)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 
+	defer snapshot.Close()
 	manifest, err := buildDesktopDataManifest(db)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 
 	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return nil, "", err
+		return err
 	}
 
-	var archive bytes.Buffer
-	writer := zip.NewWriter(&archive)
+	if len(manifestBytes) > desktopDataMaxImportSize {
+		return errBackupSize
+	}
+	writer := zip.NewWriter(destination)
 	if err := writeZipEntry(writer, "manifest.json", manifestBytes); err != nil {
-		return nil, "", err
+		return err
 	}
-	if err := writeZipEntry(writer, "app.db", snapshotBytes); err != nil {
-		return nil, "", err
+	entry, err := writer.Create("app.db")
+	if err != nil {
+		return err
 	}
-	if err := writer.Close(); err != nil {
-		return nil, "", err
+	if _, err := io.Copy(entry, snapshot); err != nil {
+		return err
 	}
-
-	filename := fmt.Sprintf("3d-printing-cost-tracker-export-%s.zip", time.Now().UTC().Format("20060102-150405"))
-	return archive.Bytes(), filename, nil
+	return writer.Close()
 }
 
 func writeZipEntry(writer *zip.Writer, name string, data []byte) error {
@@ -255,8 +357,7 @@ func createSQLiteSnapshot(db *gorm.DB) (string, error) {
 	}
 	// VACUUM INTO accepts an existing empty file. Keep its private 0600 mode.
 
-	escapedPath := strings.ReplaceAll(tempPath, "'", "''")
-	if err := db.Exec(fmt.Sprintf("VACUUM INTO '%s'", escapedPath)).Error; err != nil {
+	if err := db.Exec("VACUUM INTO ?", tempPath).Error; err != nil {
 		_ = os.Remove(tempPath)
 		return "", err
 	}
@@ -291,8 +392,11 @@ func loadMigrationEntries(db *gorm.DB) ([]string, error) {
 	return entries, nil
 }
 
-func readDesktopDataArchive(payload []byte) (*desktopDataManifest, []byte, error) {
-	reader, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+func readDesktopDataArchive(payload io.ReaderAt, size int64) (*desktopDataManifest, []byte, error) {
+	if size > desktopDataMaxImportSize {
+		return nil, nil, errBackupSize
+	}
+	reader, err := zip.NewReader(payload, size)
 	if err != nil {
 		return nil, nil, errors.New("Backup file must be a valid ZIP archive")
 	}
@@ -305,6 +409,9 @@ func readDesktopDataArchive(payload []byte) (*desktopDataManifest, []byte, error
 
 	seen := map[string]bool{}
 	for _, file := range reader.File {
+		if file.UncompressedSize64 > desktopDataMaxImportSize {
+			return nil, nil, errBackupSize
+		}
 		if seen[file.Name] {
 			return nil, nil, errors.New("Backup archive contains duplicate files")
 		}
@@ -352,7 +459,7 @@ func readZipFile(file *zip.File) ([]byte, error) {
 		return nil, err
 	}
 	if len(body) > desktopDataMaxImportSize {
-		return nil, errors.New("Backup entry is too large")
+		return nil, errBackupSize
 	}
 	return body, nil
 }
@@ -375,24 +482,34 @@ func writeImportedSnapshot(snapshotBytes []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer tempFile.Close()
-
-	if _, err := tempFile.Write(snapshotBytes); err != nil {
+	_, err = tempFile.Write(snapshotBytes)
+	closeErr := tempFile.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(tempFile.Name())
 		return "", err
 	}
 
 	return tempFile.Name(), nil
 }
 
-func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error) error {
+func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.Registry, backupData map[string]any, beforeReplace func() error, schemaVersion int) error {
 	var (
 		appConfigs        []models.AppConfig
 		filaments         []models.Filament
 		modelsList        []models.Model
+		modelMaterials    []models.ModelMaterialRequirement
 		filamentPurchases []models.FilamentPurchase
+		purchaseReceipts  []models.PurchaseBatchReceipt
 		printJobs         []models.PrintJob
 		printJobFilaments []models.PrintJobFilament
 		printers          []models.Printer
+		runs              []models.PrintRun
+		items             []models.PrintRunItem
+		operations        []models.ProductionOperation
+		movements         []inventory.Movement
 	)
 
 	// Version 1 snapshots have no printers table. They are upgraded inside the
@@ -433,11 +550,44 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	if err := sourceDB.Order("created_at asc").Find(&filaments).Error; err != nil {
 		return err
 	}
+	for i := range filaments {
+		filament := &filaments[i]
+		if !optionalPurchaseURL(&filament.ProductURL) {
+			return errors.New("Backup contains an invalid filament product URL")
+		}
+		if filament.StockThresholdMG < 0 || filament.StockThresholdMG > inventory.MaxQuantity {
+			return fmt.Errorf("invalid inventory threshold")
+		}
+	}
 	if err := sourceDB.Order("created_at asc").Find(&modelsList).Error; err != nil {
 		return err
 	}
+	if sourceDB.Migrator().HasTable(&models.ModelMaterialRequirement{}) {
+		if err := readModelMaterialBackup(sourceDB, modelsList, filaments, &modelMaterials); err != nil {
+			return err
+		}
+	}
 	if err := sourceDB.Order("created_at asc").Find(&filamentPurchases).Error; err != nil {
 		return err
+	}
+	for i := range filamentPurchases {
+		purchase := &filamentPurchases[i]
+		details := purchaseDetailsInput{Supplier: &purchase.Supplier, SupplierRef: &purchase.SupplierReference, PurchaseURL: &purchase.PurchaseURL}
+		if !details.valid() {
+			return errors.New("Backup contains invalid purchase details")
+		}
+	}
+	// The receipt table was added without changing the underlying business data
+	// format. Backups made before receipts existed are still valid.
+	if sourceDB.Migrator().HasTable(&models.PurchaseBatchReceipt{}) {
+		if err := sourceDB.Find(&purchaseReceipts).Error; err != nil {
+			return err
+		}
+		for _, receipt := range purchaseReceipts {
+			if err := models.ValidatePurchaseBatchReceipt(receipt); err != nil {
+				return err
+			}
+		}
 	}
 	if err := sourceDB.Order("created_at asc").Find(&printJobs).Error; err != nil {
 		return err
@@ -463,7 +613,56 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 	if err := sourceDB.Order("created_at asc").Find(&printJobFilaments).Error; err != nil {
 		return err
 	}
+	for i := range printJobFilaments {
+		row := &printJobFilaments[i]
+		if row.MeasurementState == "" {
+			row.MeasurementState = "legacy_unverified"
+		}
+		if row.MeasurementState != "legacy_unverified" && row.MeasurementState != "estimated" && row.MeasurementState != "verified" {
+			return errors.New("Backup has an invalid material measurement state")
+		}
+		if row.MeasurementState != "legacy_unverified" && (row.WeightUsed <= 0 || math.IsNaN(row.WeightUsed) || math.IsInf(row.WeightUsed, 0)) ||
+			row.EstimatedWeightG != nil && (*row.EstimatedWeightG <= 0 || math.IsNaN(*row.EstimatedWeightG) || math.IsInf(*row.EstimatedWeightG, 0)) ||
+			row.WasteWeightG != nil && (*row.WasteWeightG < 0 || *row.WasteWeightG > row.WeightUsed || math.IsNaN(*row.WasteWeightG) || math.IsInf(*row.WasteWeightG, 0)) {
+			return errors.New("Backup has invalid material grams")
+		}
+	}
 
+	if sourceDB.Migrator().HasTable(&models.PrintRun{}) {
+		if err := sourceDB.Find(&runs).Error; err != nil {
+			return err
+		}
+		if err := sourceDB.Find(&items).Error; err != nil {
+			return err
+		}
+		if err := sourceDB.Find(&operations).Error; err != nil {
+			return err
+		}
+		if err := validateProductionBackup(printJobs, runs, items, printJobFilaments, operations, printerIDs, schemaVersion); err != nil {
+			return err
+		}
+	}
+	if sourceDB.Migrator().HasTable(&inventory.Movement{}) {
+		columns := "sequence, operation_id, source_id, item_type, item_id, kind, quantity, reason, actor, created_at"
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "source_key") {
+			columns += ", source_key"
+		}
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "counted_quantity") {
+			columns += ", counted_quantity, expected_revision"
+		}
+		if sourceDB.Migrator().HasColumn(&inventory.Movement{}, "units") {
+			columns += ", units, reference"
+		}
+		if err := sourceDB.Select(columns).Order("sequence").Find(&movements).Error; err != nil {
+			return err
+		}
+		if err := inventory.ValidateOutputSources(movements, runs, items); err != nil {
+			return err
+		}
+		if err := inventory.ValidateHistory(movements, filaments, modelsList); err != nil {
+			return err
+		}
+	}
 	// All source rows have been read and validated; take the recovery snapshot
 	// immediately before the first destructive operation.
 	if err := beforeReplace(); err != nil {
@@ -489,8 +688,9 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		return err
 	}
 	for _, model := range []any{
-		&models.PrintJobFilament{},
-		&models.FilamentPurchase{},
+		&models.PrintJobFilament{}, &models.ModelMaterialRequirement{},
+		&inventory.Movement{}, &models.PrintRunItem{}, &models.PrintRun{}, &models.ProductionOperation{},
+		&models.FilamentPurchase{}, &models.PurchaseBatchReceipt{},
 		&models.PrintJob{},
 		&models.Printer{},
 		&models.Model{},
@@ -515,6 +715,18 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		tx.Rollback()
 		return err
 	}
+	if err := createBatch(tx, &modelMaterials); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &movements); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &purchaseReceipts); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := createBatch(tx, &filamentPurchases); err != nil {
 		tx.Rollback()
 		return err
@@ -525,11 +737,24 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		tx.Rollback()
 		return err
 	}
+	if err := createBatch(tx, &runs); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &items); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := createBatch(tx, &operations); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := installed.RestoreBackups(tx, backupData); err != nil {
 		tx.Rollback()
 		return err
 	}
-	if err := createBatch(tx, &printJobFilaments); err != nil {
+	// Material estimate/waste nulls require the same SQLite-safe row batches.
+	if err := createBatch(tx.Session(&gorm.Session{CreateBatchSize: 1}), &printJobFilaments); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -551,6 +776,21 @@ func importDesktopDataSnapshot(targetDB, sourceDB *gorm.DB, installed *modules.R
 		}
 	}
 
+	if err := models.NormalizeLegacyProduction(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	// Restored data may have identical IDs and revisions but different history.
+	// Rotate the local draft scope in the same transaction as replacement.
+	scope := models.NewDraftScope()
+	if err := tx.Create(&scope).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := checkBackupForeignKeys(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
 	return tx.Commit().Error
 }
 

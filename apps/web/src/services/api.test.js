@@ -32,3 +32,14 @@ it('does not report cancellation as a network failure', async () => {
   expect(reportFrontendFailure).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+it('lets an opted-in inline handler show a localized business error without a duplicate toast', async () => {
+  const adapter = config => Promise.reject(new axios.AxiosError(
+    'request failed', null, config, null, { status: 409, data: { error: 'The production plan has changed' } },
+  ));
+  await expect(api.get('/estimate', { adapter, localizedError: true })).rejects.toThrow('request failed');
+  expect(toast.error).not.toHaveBeenCalled();
+
+  await expect(api.get('/estimate', { adapter })).rejects.toThrow('request failed');
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Error: The production plan has changed');
+});

@@ -31,8 +31,8 @@ function Modal({ title, onClose, children, size = 'default' }) {
     const previousFocus = document.activeElement;
     document.body.style.overflow = 'hidden';
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
         onCloseRef.current();
       }
       if (event.key !== 'Tab') return;

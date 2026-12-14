@@ -21,5 +21,5 @@ it('preserves browser downloads during frontend development', async () => {
   const blob = new Blob(['backup']);
   api.get.mockResolvedValue({ data: blob, headers: { 'content-disposition': 'attachment; filename="backup.zip"' } });
   expect(await exportDesktopData()).toEqual({ blob, filename: 'backup.zip' });
-  expect(api.get).toHaveBeenCalledWith('/desktop-data/export', { responseType: 'blob' });
+  expect(api.get).toHaveBeenCalledWith('/desktop-data/export', { responseType: 'blob', localizedError: true });
 });

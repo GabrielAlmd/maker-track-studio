@@ -6,6 +6,8 @@ export default function SalesFinancialSummary({ profitability, fulfilmentStatus,
   const values = profitability ?? preview ?? {};
   const calculated = values.state === 'calculated';
   const frozen = fulfilmentStatus === 'completed';
+  const actual = values.cost_basis === 'actual_frozen' ? 'business.dispatchedProductionCost'
+    : values.cost_basis === 'actual' ? 'business.actual_production_cents' : '';
   const money = (value, fallback = VALUE_FALLBACKS.notCalculated) => formatCurrencyFromCents(value, { fallback });
 
   return (
@@ -14,11 +16,11 @@ export default function SalesFinancialSummary({ profitability, fulfilmentStatus,
         <div>
           <h2 id="sales-financial-summary" className="text-lg font-semibold ui-text-primary">{t('sales.summary')}</h2>
           <p className="mt-1 text-sm ui-text-muted">
-            {t(frozen ? 'sales.frozenSummaryHelp' : calculated ? 'sales.liveSummaryHelp' : 'sales.unavailableSummaryHelp')}
+            {t(actual || (frozen ? 'sales.frozenSummaryHelp' : calculated ? 'sales.liveSummaryHelp' : 'sales.unavailableSummaryHelp'))}
           </p>
         </div>
         <span className={`status-badge ${frozen ? 'status-badge-success' : calculated ? 'status-badge-primary' : ''}`}>
-          {t(frozen ? 'sales.frozenCost' : calculated ? 'sales.liveCost' : 'sales.unavailableCost')}
+          {t(actual || (frozen ? 'sales.frozenCost' : calculated ? 'sales.liveCost' : 'sales.unavailableCost'))}
         </span>
       </div>
       {values.reason && <p className="mt-3 text-sm ui-text-secondary" role="note">{values.reason}</p>}

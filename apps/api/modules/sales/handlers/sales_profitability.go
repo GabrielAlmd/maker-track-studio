@@ -3,22 +3,54 @@ package saleshandlers
 import (
 	"errors"
 	"fmt"
-	corehandlers "github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"math"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/costing"
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/internal/productioncost"
 	salesdto "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/api"
 	salesmodels "github.com/GabrielAlmd/maker-track-studio/apps/api/modules/sales/storage"
-	"math"
-	"math/big"
-
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 var errSalesMoneyOverflow = errors.New("Sales monetary calculation exceeds supported range")
 
-func calculateSalesOrderProfitability(order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
+func calculateSalesOrderProfitability(db *gorm.DB, order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
 	if order.FulfilmentStatus == salesmodels.SalesOrderFulfilmentCompleted {
 		return calculateFrozenSalesOrderProfitability(order)
 	}
+	if order.IsV2() {
+		return businessProfitability(db, order)
+	}
 	return calculateLiveSalesOrderProfitability(order, cfg)
+}
+
+func businessProfitability(db *gorm.DB, order salesmodels.SalesOrder) (salesdto.SalesOrderProfitabilityDTO, error) {
+	revenue, err := salesOrderRevenueCents(order)
+	if err != nil {
+		return salesdto.SalesOrderProfitabilityDTO{}, err
+	}
+	additional, err := salesOrderAdditionalCostsCents(order)
+	if err != nil {
+		return salesdto.SalesOrderProfitabilityDTO{}, err
+	}
+	result := salesdto.SalesOrderProfitabilityDTO{
+		State: "calculated", RevenueCents: revenue, AdditionalCostsCents: additional,
+		Margin: salesdto.SalesMarginDTO{State: "not_calculated", Reason: "Revenue is zero"},
+	}
+	if order.ProductionCostCents != nil {
+		result.CostBasis = "actual_frozen"
+		return setLiveSalesTotals(result, *order.ProductionCostCents)
+	}
+	actual, err := salesmodels.ActualOrderCost(db, order)
+	if err != nil {
+		return result, err
+	}
+	if !actual.Covered {
+		return unavailableSalesProfitability(result, "Production costs for Business orders are unavailable"), nil
+	}
+	result.CostBasis = "actual"
+	return setLiveSalesTotals(result, actual.Cents)
 }
 
 func calculateLiveSalesOrderProfitability(order salesmodels.SalesOrder, cfg map[string]float64) (salesdto.SalesOrderProfitabilityDTO, error) {
@@ -45,6 +77,9 @@ func resolveLiveSalesOrderProfitability(
 		AdditionalCostsCents: additional,
 		Margin:               salesdto.SalesMarginDTO{State: "not_calculated", Reason: "Revenue is zero"},
 	}
+	if order.IsV2() {
+		return unavailableSalesProfitability(result, "Production costs for Business orders are unavailable"), nil, nil
+	}
 	allocationCosts := make(map[uuid.UUID]int64)
 
 	var production int64
@@ -61,25 +96,11 @@ func resolveLiveSalesOrderProfitability(
 
 			jobCostCents, exists := jobCosts[job.ID]
 			if !exists {
-				costState := corehandlers.CalculateProductionPrintJobCostState(job, cfg)
-				if costState.State != "calculated" || costState.Total == nil {
-					reason := costState.Reason
-					if reason == "" {
-						reason = "Production cost is unavailable"
-					}
-					return unavailableSalesProfitability(
-						result,
-						fmt.Sprintf("Print Job %s: %s", job.ID, reason),
-					), nil, nil
+				cost, err := productioncost.Job(job, cfg)
+				if err != nil {
+					return unavailableSalesProfitability(result, fmt.Sprintf("Print Job %s: %s", job.ID, err)), nil, nil
 				}
-				var ok bool
-				jobCostCents, ok = eurosToCents(*costState.Total)
-				if !ok || jobCostCents < 0 {
-					return unavailableSalesProfitability(
-						result,
-						fmt.Sprintf("Print Job %s: Production cost is unavailable", job.ID),
-					), nil, nil
-				}
+				jobCostCents = cost.Total
 				jobCosts[job.ID] = jobCostCents
 			}
 
@@ -99,26 +120,32 @@ func resolveLiveSalesOrderProfitability(
 		}
 	}
 
-	total, ok := checkedAddInt64(production, additional)
+	result, err = setLiveSalesTotals(result, production)
+	return result, allocationCosts, err
+}
+
+func setLiveSalesTotals(result salesdto.SalesOrderProfitabilityDTO, production int64) (salesdto.SalesOrderProfitabilityDTO, error) {
+	total, ok := checkedAddInt64(production, result.AdditionalCostsCents)
 	if !ok {
-		return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+		return salesdto.SalesOrderProfitabilityDTO{}, errSalesMoneyOverflow
 	}
-	netProfit, ok := checkedSubtractInt64(revenue, total)
+	netProfit, ok := checkedSubtractInt64(result.RevenueCents, total)
 	if !ok {
-		return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+		return salesdto.SalesOrderProfitabilityDTO{}, errSalesMoneyOverflow
 	}
 	result.ProductionCostCents = int64Pointer(production)
 	result.TotalCostCents = int64Pointer(total)
 	result.NetProfitCents = int64Pointer(netProfit)
-	if revenue > 0 {
-		basisPoints, ok := salesMarginBasisPoints(netProfit, revenue)
+	if result.RevenueCents > 0 {
+		basisPoints, ok := costing.DisplayPercent(netProfit, result.RevenueCents)
 		if !ok {
-			return salesdto.SalesOrderProfitabilityDTO{}, nil, errSalesMoneyOverflow
+			result.Margin = salesdto.SalesMarginDTO{State: "not_calculated", Reason: "Margin exceeds the supported range"}
+			return result, nil
 		}
 		margin := float64(basisPoints) / 100
 		result.Margin = salesdto.SalesMarginDTO{State: "calculated", Percent: &margin}
 	}
-	return result, allocationCosts, nil
+	return result, nil
 }
 
 func calculateFrozenSalesOrderProfitability(order salesmodels.SalesOrder) (salesdto.SalesOrderProfitabilityDTO, error) {
@@ -152,30 +179,6 @@ func calculateFrozenSalesOrderProfitability(order salesmodels.SalesOrder) (sales
 	return result, nil
 }
 
-func salesMarginBasisPoints(netProfitCents, revenueCents int64) (int64, bool) {
-	if revenueCents <= 0 {
-		return 0, false
-	}
-	numerator := new(big.Int).Mul(big.NewInt(netProfitCents), big.NewInt(10000))
-	denominator := big.NewInt(revenueCents)
-	quotient := new(big.Int)
-	remainder := new(big.Int)
-	quotient.QuoRem(numerator, denominator, remainder)
-
-	twiceRemainder := new(big.Int).Lsh(new(big.Int).Abs(remainder), 1)
-	if twiceRemainder.Cmp(denominator) >= 0 {
-		if numerator.Sign() < 0 {
-			quotient.Sub(quotient, big.NewInt(1))
-		} else {
-			quotient.Add(quotient, big.NewInt(1))
-		}
-	}
-	if !quotient.IsInt64() {
-		return 0, false
-	}
-	return quotient.Int64(), true
-}
-
 func unavailableSalesProfitability(
 	base salesdto.SalesOrderProfitabilityDTO,
 	reason string,
@@ -193,7 +196,10 @@ func salesOrderRevenueCents(order salesmodels.SalesOrder) (int64, error) {
 		if !ok {
 			return 0, errSalesMoneyOverflow
 		}
-		revenue, ok = checkedAddInt64(revenue, line)
+		if item.DiscountCents < 0 || item.DiscountCents > line {
+			return 0, errSalesMoneyOverflow
+		}
+		revenue, ok = checkedAddInt64(revenue, line-item.DiscountCents)
 		if !ok {
 			return 0, errSalesMoneyOverflow
 		}
@@ -218,29 +224,9 @@ func salesOrderAdditionalCostsCents(order salesmodels.SalesOrder) (int64, error)
 	return total, nil
 }
 
-func eurosToCents(value float64) (int64, bool) {
-	if math.IsNaN(value) || math.IsInf(value, 0) ||
-		value >= float64(math.MaxInt64)/100 ||
-		value < float64(math.MinInt64)/100 {
-		return 0, false
-	}
-	return int64(math.Round(value * 100)), true
-}
-
-// proportionalCostCents rounds half-up to the nearest cent without converting
-// persisted Sales money through floating point or overflowing intermediate
-// multiplication.
+// Legacy Sales rounds each allocation independently for compatibility.
 func proportionalCostCents(totalCostCents, allocatedUnits, unitsPrinted int64) (int64, bool) {
-	if totalCostCents < 0 || allocatedUnits < 0 || unitsPrinted <= 0 {
-		return 0, false
-	}
-	numerator := new(big.Int).Mul(big.NewInt(totalCostCents), big.NewInt(allocatedUnits))
-	numerator.Add(numerator, new(big.Int).Quo(big.NewInt(unitsPrinted), big.NewInt(2)))
-	numerator.Quo(numerator, big.NewInt(unitsPrinted))
-	if !numerator.IsInt64() {
-		return 0, false
-	}
-	return numerator.Int64(), true
+	return costing.RoundPortion(totalCostCents, allocatedUnits, unitsPrinted)
 }
 
 func checkedMultiplyNonnegative(left, right int64) (int64, bool) {

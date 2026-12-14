@@ -97,10 +97,3 @@ func assignPrintJobPrinter(tx *gorm.DB, job *models.PrintJob, requested *uuid.UU
 	}
 	return nil
 }
-
-func printJobEffectiveConfig(job models.PrintJob, legacyConfig map[string]float64) map[string]float64 {
-	if job.PrinterCost == nil {
-		return legacyConfig
-	}
-	return normalizeCostConfig(job.PrinterCost.Config)
-}

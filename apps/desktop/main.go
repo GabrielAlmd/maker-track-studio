@@ -49,6 +49,7 @@ func run() int {
 			Assets: assets,
 		},
 		OnStartup:          app.startup,
+		OnBeforeClose:      app.beforeClose,
 		OnShutdown:         app.shutdown,
 		Logger:             &desktopLogger{app: app},
 		LogLevelProduction: wailslogger.WARNING,

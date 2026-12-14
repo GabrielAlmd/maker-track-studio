@@ -6,9 +6,10 @@ MakerTrack Studio groups preferences under one compact, horizontal Settings navi
 - **Costs & Calculations** loads configuration only when opened and retains its existing Save/Discard workflow.
 - **Features** controls optional local workflows.
 - **Data Migration** imports CSV/XLSX records through mapping, validation and preview before one transactional write.
+- **Software Updates** appears in Desktop when the native updater bridge is available. It owns channel, frequency, consent, release notes, progress and the manual backup handoff. Preferences are per user, outside the business database. See the [desktop update contract](architecture/DESKTOP_UPDATES.md).
 - **Data & Backups** provides ZIP export and restore.
 
-Each section is addressable at `/settings?section=<appearance|calculations|features|migration|backups>`. Only the selected section loads its data, so a calculation-settings failure cannot prevent access to migration or backups.
+Each section is addressable at `/settings?section=<appearance|calculations|features|migration|backups|updates>`. Only the selected section loads its data, so a calculation-settings failure cannot prevent access to migration or backups.
 
 ## Compatibility and recovery
 

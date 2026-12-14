@@ -74,6 +74,11 @@ if (info.product !== "Maker Track Studio" ||
 }
 ' "$metadata"
 
+export XDG_CONFIG_HOME="$runtime_dir/config"
+export XDG_STATE_HOME="$runtime_dir/state"
+update_dir="$XDG_CONFIG_HOME/3d-printing-cost-tracker/updates"
+mkdir -p -m 700 "$update_dir"
+echo '{"Preferences":{"channel":"stable","mode":"manual","frequency":"daily"}}' > "$update_dir/settings.json"
 export SQLITE_PATH="$runtime_dir/app.db"
 
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
@@ -111,3 +116,5 @@ node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$resp
 
 echo "Packaged application responded with valid app configuration"
 cat "$response_file"
+
+node "$(dirname "${BASH_SOURCE[0]}")/smoke-test-business.mjs"

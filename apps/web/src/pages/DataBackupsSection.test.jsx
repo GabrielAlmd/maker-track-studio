@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import DataBackupsSection from './DataBackupsSection';
-import { importDesktopData } from '../services/appConfigService';
+import i18n from '../i18n';
+import { exportDesktopData, importDesktopData } from '../services/appConfigService';
 import { deferred } from '../test/apiFixtures';
 
 vi.mock('../services/appConfigService', () => ({ exportDesktopData: vi.fn(), importDesktopData: vi.fn() }));
@@ -30,17 +31,30 @@ describe('Backup restore UI (D01)', () => {
   });
 
   it('shows a failed restore and allows retry with the same file', async () => {
-    importDesktopData.mockRejectedValueOnce(new Error('Invalid archive')).mockResolvedValueOnce();
+    importDesktopData.mockRejectedValueOnce({ response: { data: { code: 'BACKUP_SIZE_LIMIT' } } }).mockResolvedValueOnce();
     const user = userEvent.setup();
     render(<DataBackupsSection />);
     const file = new File(['synthetic archive'], 'fixture.zip', { type: 'application/zip' });
     await user.upload(screen.getByLabelText('Desktop backup file'), file);
     await user.click(screen.getByRole('button', { name: 'Import Backup' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid archive');
+    expect(await screen.findByRole('alert')).toHaveTextContent('make an offline copy');
     await user.click(screen.getByRole('button', { name: 'Import Backup' }));
     await waitFor(() => expect(importDesktopData).toHaveBeenCalledTimes(2));
     expect(importDesktopData.mock.calls).toEqual([[file], [file]]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['native save', 'BACKUP_CREATION_FAILED'],
+    ['browser download', { response: { headers: { 'x-backup-error': 'BACKUP_CREATION_FAILED' } } }],
+  ])('shows localized offline recovery guidance after failed %s verification', async (_, rejection) => {
+    await i18n.changeLanguage('pt-PT');
+    exportDesktopData.mockRejectedValueOnce(rejection);
+    const user = userEvent.setup();
+    render(<DataBackupsSection />);
+    await user.click(screen.getByRole('button', { name: i18n.t('backups.export') }));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('numa instalação separada'));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('clears the visible file input after a successful restore so the same file can be selected again', async () => {

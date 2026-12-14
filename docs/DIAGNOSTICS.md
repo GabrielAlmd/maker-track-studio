@@ -222,6 +222,17 @@ This is the target serialized contract, not an unsanitized producer DTO.
 | truncated | Optional boolean |
 | details | Optional event-specific allowlist below; never arbitrary attributes |
 
+`app_version` preserves the linker-supplied Desktop version when it matches the
+allowlist. The formats are bare `dev`, stable `X.Y.Z`, development `X.Y.Z-dev`,
+and previews `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, or `X.Y.Z-rc.N`, optionally
+ending in `.dev` for development packages based on a preview. The release tag
+validator and Desktop packager use core components from 0 to 65535. Core
+components and preview numbers use decimal digits without leading zeros.
+The diagnostic value is limited to 100 bytes. Missing or unsupported values
+become `unknown`, including a leading `v`, SemVer `+metadata` and the unversioned
+Self-Hosted server's startup identity. Build ID and commit remain independently
+validated.
+
 Allowed `error.type` values: `initialization`, `filesystem`, `timeout`, `database`,
 `panic`, `frontend`, `unsafe_state`, `unexpected_termination`, `unknown`.
 Frames: at most 64 objects containing validated function, source-relative file

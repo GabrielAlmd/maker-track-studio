@@ -17,6 +17,9 @@ npm test
 npm run build
 ```
 
+Use the [shared UI catalogue and UX standards](../../docs/architecture/SHARED_UI_CATALOGUE.md)
+when changing a screen or workflow.
+
 Customer-facing screenshots are generated with deterministic fixture data and are
 stored in `../../docs/screenshots`. Install Chromium once and regenerate both theme
 variants after visible UI changes:

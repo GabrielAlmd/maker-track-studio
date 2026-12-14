@@ -21,7 +21,7 @@ function loadConfig(t, { prebuilt, artifact = false }) {
   delete env.NODE_TEST_CONTEXT;
   if (prebuilt !== undefined) env.MAKER_TRACK_PREBUILT_WEB = prebuilt;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e',
-    'const {default: config} = await import(process.argv[1]); const {writeFileSync} = await import("node:fs"); writeFileSync(process.argv[2], config.webServer.command);',
+    'const {default: config} = await import(process.argv[1]); const {writeFileSync} = await import("node:fs"); writeFileSync(process.argv[2], config.webServer[0].command);',
     pathToFileURL(config).href, join(root, 'command.txt')], { env, encoding: 'utf8' });
   const command = existsSync(join(root, 'command.txt')) ? readFileSync(join(root, 'command.txt'), 'utf8') : '';
   return { result, root, command };

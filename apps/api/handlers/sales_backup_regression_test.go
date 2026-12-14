@@ -11,7 +11,7 @@ import (
 )
 
 func TestSchemaTwoBackupPreservesProductionAndInitializesSalesEmpty(t *testing.T) {
-	source, sourceDB := setupDesktopTestRouter(t)
+	_, sourceDB := setupDesktopTestRouter(t)
 	filament := models.Filament{Brand: "Schema two", Type: "PLA", Color: "Green", AvgPrice: 21}
 	if err := sourceDB.Create(&filament).Error; err != nil {
 		t.Fatal(err)
@@ -26,11 +26,8 @@ func TestSchemaTwoBackupPreservesProductionAndInitializesSalesEmpty(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-	if backup.Code != http.StatusOK {
-		t.Fatalf("export: %d %s", backup.Code, backup.Body.String())
-	}
-	legacyBackup := rewriteBackupSchemaVersion(t, backup.Body.Bytes(), 2)
+	backup := importFixtureArchive(t, sourceDB)
+	legacyBackup := rewriteBackupSchemaVersion(t, backup, 2)
 
 	target, targetDB := setupDesktopTestRouter(t)
 	if err := targetDB.Create(&salesmodels.SalesChannel{Name: "Replace me"}).Error; err != nil {
@@ -93,17 +90,14 @@ func TestSalesBackupRejectsInvalidSnapshotsBeforeReplacingTarget(t *testing.T) {
 			if err := sourceDB.Exec("PRAGMA ignore_check_constraints = OFF").Error; err != nil {
 				t.Fatal(err)
 			}
-			backup := performRequest(t, source, http.MethodGet, "/desktop-data/export", nil)
-			if backup.Code != http.StatusOK {
-				t.Fatalf("export: %d %s", backup.Code, backup.Body.String())
-			}
+			backup := importFixtureArchive(t, sourceDB)
 
 			target, targetDB := setupDesktopTestRouter(t)
 			kept := salesmodels.SalesChannel{Name: "Keep after invalid snapshot"}
 			if err := targetDB.Create(&kept).Error; err != nil {
 				t.Fatal(err)
 			}
-			result := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "invalid-snapshot.zip", backup.Body.Bytes())
+			result := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "invalid-snapshot.zip", backup)
 			if result.Code != http.StatusBadRequest || !strings.Contains(result.Body.String(), "is invalid") {
 				t.Fatalf("invalid snapshot response: %d %s", result.Code, result.Body.String())
 			}

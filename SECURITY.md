@@ -2,9 +2,11 @@
 
 ## Supported versions
 
-Security fixes target the latest supported release. `v1.0.0` is published;
-`v1.0.1` is in preparation. Consult [release qualification](docs/PUBLIC_RELEASE.md)
-for patch-release security gates.
+Security fixes target the latest supported release. Find the latest published
+stable version in the [official releases](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
+See [release qualification](docs/PUBLIC_RELEASE.md) for security gates and the
+[v1.1.0 qualification record](docs/RELEASE_READINESS_1.1.0.md) for reviewed
+evidence and maintainer decisions.
 
 ## Reporting a vulnerability
 

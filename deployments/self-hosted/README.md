@@ -1,7 +1,9 @@
 # Manual LAN installation
 
 Follow the [installation and recovery guide](../../docs/SELF_HOSTED.md).
-Copy `compose.yml`, `.env.example`, `setup-secrets.sh` and `reset-password.sh`
+Use the image reference and digest from the [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+and deployment files from that release’s source. Copy `compose.yml`,
+`.env.example`, `setup-secrets.sh` and `reset-password.sh`
 into a private directory on your server. Rename `.env.example` to `.env`, select
 an actually published version, configure the LAN address and exact HTTPS origin,
 and run `sh setup-secrets.sh` before starting Compose.

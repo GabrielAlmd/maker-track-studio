@@ -43,11 +43,13 @@ will review scope, compatibility, security and validation evidence.
 
 ## Branches and local checks
 
-Fork the repository, fetch upstream, and create `feature/name` or `fix/name`
-from `upstream/develop`. Open your PR against `develop`, not `main`. Use clear,
-focused commit messages (for example, `fix: validate input`) and explain behavior
-and verification in the PR. CI must pass and review conversations must be
-resolved; maintainers squash merge. See the [branch and release guide](docs/development/branching-and-releases.md).
+Internal contributors create short-lived feature, fix or documentation branches
+from current `develop`. External contributors fork the repository, fetch
+upstream and branch from `upstream/develop`. Open the PR against the official
+`develop`. Use focused commit messages and describe the motivation and checks.
+After CI and conversation resolution, maintainers choose **Squash and merge**.
+Release promotion and post-release synchronization use reviewed merge commits
+as described in the [branch guide](docs/development/branching-and-releases.md).
 
 Run relevant checks locally: `cd apps/api && go vet ./... && go test ./...`,
 then `cd apps/web && npm ci && npm run lint && npm test && npm run build`.

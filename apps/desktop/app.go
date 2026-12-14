@@ -11,19 +11,23 @@ import (
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/desktopruntime"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/diagnostics"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/handlers"
+	"github.com/GabrielAlmd/maker-track-studio/apps/desktop/updater"
 )
 
 type App struct {
-	mu              sync.Mutex
-	ctx             context.Context
-	httpServer      *http.Server
-	apiRuntime      *desktopruntime.Runtime
-	events          *diagnostics.Logger
-	failureCode     string
-	logsFailureCode string
-	stopping        bool
-	shutdownOnce    sync.Once
-	frontendLast    [4]time.Time
+	updates            *updater.Manager
+	manualQuit         bool
+	mu                 sync.Mutex
+	ctx                context.Context
+	httpServer         *http.Server
+	apiRuntime         *desktopruntime.Runtime
+	events             *diagnostics.Logger
+	failureCode        string
+	logsFailureCode    string
+	stopping           bool
+	shutdownOnce       sync.Once
+	frontendLast       [4]time.Time
+	workflowDraftDirty bool
 }
 
 func NewApp() *App {
@@ -63,6 +67,7 @@ func (a *App) startup(ctx context.Context) {
 		_ = runtime.Shutdown(context.Background())
 		return
 	}
+	a.updates = a.openUpdates(ctx, runtime)
 	a.httpServer = server
 	a.apiRuntime = runtime
 	a.emit(diagnostics.Input{Event: diagnostics.AppReady})
@@ -103,6 +108,10 @@ func (a *App) shutdown(_ context.Context) {
 				clean = false
 				_ = server.Close()
 			}
+		}
+		if a.updates != nil {
+			a.updates.FinishShutdown(clean)
+			a.updates.Close()
 		}
 		if clean {
 			a.emit(diagnostics.Input{Event: diagnostics.AppStopped})
