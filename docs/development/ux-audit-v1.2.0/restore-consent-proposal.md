@@ -1,10 +1,9 @@
 # Proposed issue · Confirm replacement before restoring a backup
 
-**Proposed title** · `[v1.2.0][UX] Confirm workspace replacement before restoring a backup`
+**Proposed title** · `[v1.2.0][UX-12] Confirm workspace replacement before restoring a backup`
 **Target** · v1.2.0 · **Suggested priority** · P1 / High
 **Owner for review** · Settings and SQLite recovery maintainers
-**Status** · Draft for maintainer approval. Assign an issue number and any
-native relationships after approval. No new issue has been published.
+**Status** · Approved and published as [#145](https://github.com/GabrielAlmd/maker-track-studio/issues/145). The live issue is authoritative.
 
 ## Goal and implementation plan
 
@@ -24,7 +23,7 @@ Retain existing archive validation, fail-closed recovery and compatibility.
 ## Dependencies and order
 
 Use #89 evidence and the existing [recovery contract](../../SQLITE_RECOVERY.md).
-Coordinate localized recovery help with #98. Propose no new mandatory dependency.
+Coordinate localized recovery help with #98. Issue #145 has no mandatory blockers and is a prerequisite for #99.
 
 ## Acceptance criteria
 

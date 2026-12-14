@@ -11,7 +11,7 @@ findings and ten task cards. Hosted CI is tracked on PR #144.
 - [Findings, acceptance tests and roadmap mapping](findings.md)
 - [Reproducible task paths and measures for #90 and #99](tasks.md)
 - [Validation and consistency review](validation.md)
-- [Draft independent restore-consent issue](restore-consent-proposal.md)
+- [Restore-consent remediation #145](https://github.com/GabrielAlmd/maker-track-studio/issues/145)
 
 ## Coverage and observations
 
@@ -82,4 +82,4 @@ task selection. Further study should use consenting participants.
 | #99 | Reuse exact task starts and fixture inputs. Validate final accessibility, locale and packaged runtimes and compare outcomes with actual #90 observations when available. |
 
 The #90 protocol can be prepared from this audit. Execution remains gated by
-integration of #89 under its native dependency. The proposed restore-consent issue and any changes to the approved roadmap remain with the maintainer.
+integration of #89 under its native dependency. The approved restore-consent remediation is tracked in #145 and is a prerequisite for #99.
