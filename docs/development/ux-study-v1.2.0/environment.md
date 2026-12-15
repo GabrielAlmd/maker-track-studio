@@ -97,7 +97,7 @@ different seeded values and check their effects before handing over.
 
 | Start ID | Runtime and moderator preparation |
 | --- | --- |
-| A01 | Packaged Desktop fresh language choice and empty Dashboard for discovery. Use separate fresh browser start with Business disabled and no Bench A1, starting on Printers for the measured preset segment. Do not copy printer settings from Desktop. |
+| A01 | Packaged Desktop fresh language choice and empty Dashboard for discovery. In a separate fresh browser workspace with Business disabled, seed only `Proxy fixture` (manufacturer `Test`, model `Fixture`) as in UX-01. Start on Printers for the measured preset segment. |
 | A02a / b / c | LAN. Create only Copper with brand Synthetic, PLA, average €20/kg. Pause then resume tracking for a, with no count yet. For b, record the 12.5 g count if not carried from a. For c, also seed the first 1 kg / €22.50 purchase (20 November 2026, COPPER-2, Synthetic supplier). Start a on Inventory, b and c on Purchases, and use 390×844 for c. |
 | A03a / b | LAN at 900×900. Start a on Models with Copper in catalogue, without the imported model. Give the participant plate-b. Start b on Print Jobs with the common seeds, no unfinished planning draft, and no existing study job. Supply both original G-code files individually from `apps/web/visual/fixtures/` at the pinned commit. At planner-open verify one blank run before import. |
 | A04 | LAN Business enabled on the orders list. Seed both printers and `Synthetic PLA Forest` at €50/kg. `Synthetic clamp` uses 30 min and one PLA Deep Green requirement of 100 g and known zero waste. No existing counter sale. Use Forest as the intentional substitution and keep catalogue price €50/kg. |
@@ -106,7 +106,7 @@ different seeded values and check their effects before handing over.
 | A07 | LAN. Seed three plainly named synthetic filament records in an otherwise disposable workspace. Export a backup ZIP and copy it to a disposable file folder as `earlier-workspace.zip`. Add a fourth filament, `Synthetic recovery marker`. Create a plain text file containing `synthetic invalid archive` and name it `second-copy.zip`. Give the participant only these files and start at Dashboard, or use the backup tab as a separately logged segment start. |
 | A08 | Packaged Desktop from Dashboard, Stable and no prior check. Pick regular or offline variant before the session and record which. |
 | A09 | Fresh LAN with Business disabled, PT-PT and light at 390×844 by default, Dashboard and no prior nav scroll. Start at Dashboard again for each standalone destination probe. |
-| A10 | LAN with Business enabled. Create a confirmed Quick Sale titled `Synthetic finance sample` for two units at €12 each, with no prior invoice, receipt or refund. A synthetic free-text line is sufficient. Start on its Summary. Use the same day for all three events and retain the date on the moderator brief. |
+| A10 | LAN with Business enabled. Create a catalogue model named `Synthetic finance part` and select it for a made-to-order Quick Sale. Use `Synthetic finance sample` as the sale reference, two units at €12 each and no cost estimate. Confirm the sale with no prior invoice, receipt or refund. Start on its Summary. Use the same day for all three events and retain the date on the moderator brief. |
 
 Use the [moderator outcome checks](moderator.md) to verify each staged start
 and distinguish intended setup from participant actions. For T05 and T06
@@ -116,6 +116,11 @@ checksums and seed revisions. Keep checkpoint ZIPs private with the lab files.
 Backups are workspace data. Browser locale, theme and workflow drafts are
 separate. Reapply locale/viewport and start with a new browser session even
 when reusing a checkpoint.
+
+For T07, verify the pre-replacement archive while the launcher is still
+running. It is in `test.db.recovery` inside the private temporary directory
+named in the launcher's Nginx configuration check. The launcher removes that
+directory at shutdown.
 
 ## Reset and record
 
