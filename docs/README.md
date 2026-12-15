@@ -22,6 +22,7 @@ for published packages.
 | Change or add an API resource | [API README](../apps/api/README.md), then [data migration](DATA_MIGRATION.md) or [SQLite recovery](SQLITE_RECOVERY.md) for persisted data |
 | Change a screen, form, or frontend service | [Shared UI catalogue](architecture/SHARED_UI_CATALOGUE.md) and [web README](../apps/web/README.md) |
 | Plan or retest a v1.2.0 product experience change | [UX-01 audit and task baselines](development/ux-audit-v1.2.0/README.md) |
+| Run moderated v1.2.0 usability sessions | [UX-02 study materials](development/ux-study-v1.2.0/README.md) |
 | Add or change a built-in module | [Module architecture](MODULE_ARCHITECTURE.md) |
 | Change cost calculations or printer data | [Advanced cost settings](ADVANCED_COST_SETTINGS.md) and [printer profiles](PRINTER_PROFILES.md) |
 | Change backup, import, or persisted data | [Data migration](DATA_MIGRATION.md) and [SQLite recovery](SQLITE_RECOVERY.md) |
