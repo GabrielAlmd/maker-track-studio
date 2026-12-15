@@ -13,7 +13,7 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
-import { Loader2, Plus, Printer, Trash2 } from 'lucide-react';
+import { ClipboardList, Loader2, Plus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import Modal from '../components/ui/Modal';
 import PrintJobCard from '../components/PrintJobCard';
@@ -524,7 +524,7 @@ function PrintJobs() {
         />
       )}
 
-      <PageHeader title={t('printJobs.title')} description={t('printJobs.description')}>
+      <PageHeader icon={ClipboardList} title={t('printJobs.title')} description={t('printJobs.description')}>
         <button className="page-action page-action-secondary" disabled={!activePrinters.length} onClick={() => { setEditingJob(null); setProductionOpen(true); }}>{t('production.plan')}</button>
         <button
           onClick={handleAdd}
@@ -559,7 +559,7 @@ function PrintJobs() {
       <div className="space-y-4">
         {error && <InlineError title={t('printJobs.loadError')} message={printJobs ? t('common.existingDataSafe') : error} onRetry={refetch} />}
         {loading && !printJobs ? <div className="page-panel"><TableSkeleton columns={4} label={t('printJobs.loading')} /></div> : !printJobs || printJobs.length === 0 ? (
-          !error && (list.hasFilters ? <div className="page-panel"><EmptyState filtered title={t('common.noResults')} description={t('printJobs.differentFilter')} action={<button onClick={list.clear} className="page-action page-action-secondary">{t('printJobs.clearSearch')}</button>} /></div> : <div className="page-panel"><EmptyState icon={Printer} title={t('dashboard.noJobs')} description={t('dashboard.noJobsHelp')} action={activePrinters.length ? <button onClick={handleAdd} className="page-action">{t('printJobs.addFirst')}</button> : <a href="#/printers" className="page-action">{t('printJobs.addPrinterFirst')}</a>} /></div>)
+          !error && (list.hasFilters ? <div className="page-panel"><EmptyState filtered title={t('common.noResults')} description={t('printJobs.differentFilter')} action={<button onClick={list.clear} className="page-action page-action-secondary">{t('printJobs.clearSearch')}</button>} /></div> : <div className="page-panel"><EmptyState icon={ClipboardList} title={t('dashboard.noJobs')} description={t('dashboard.noJobsHelp')} action={activePrinters.length ? <button onClick={handleAdd} className="page-action">{t('printJobs.addFirst')}</button> : <a href="#/printers" className="page-action">{t('printJobs.addPrinterFirst')}</a>} /></div>)
         ) : (
           <div className="space-y-4">
             {visibleJobs.length ? visibleJobs.map((job) => (

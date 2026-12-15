@@ -7,6 +7,8 @@ calculations and recovery. The examples below describe existing entry points
 and fixtures. The interaction standards also guide future changes to screens
 that have yet to adopt them.
 
+Use the [approved visual foundation](VISUAL_FOUNDATION.md) for spacing, typography, semantic tokens, icons and visual data patterns.
+
 ## Component ownership and reuse
 
 Start with the closest screen and its tests. Reuse a component as it is when
@@ -21,6 +23,9 @@ fields, commands and rules stay in Business.
 | Owner and component | When to use it | Existing example |
 | --- | --- | --- |
 | Shared UI · [PageHeader](../../apps/web/src/components/ui/PageHeader.jsx), [KpiCard](../../apps/web/src/components/ui/KpiCard.jsx) | Use the header for the title, description and page actions. Use KPI cards for summary values and related drill-down links. | Inventory and Dashboard |
+| Shared UI · [SectionHeader](../../apps/web/src/components/ui/SectionHeader.jsx) | Use the shared section heading with optional supporting text, action and divider. Set the heading level for the page hierarchy. | Dashboard and Order Activity |
+| Shared UI · [RecordedProgress](../../apps/web/src/components/ui/RecordedProgress.jsx) | Show recorded progress with an accessible scope and adjacent exact values. Supply a positive denominator for the same record. | Accepted units on the Business production plan |
+| Shared UI · [DomainIcons](../../apps/web/src/components/ui/DomainIcons.jsx) | Use the FDM printer for equipment and the filament spool for filament. Use Lucide ClipboardList for job records. | Navigation, Printers, Filaments and Print Jobs |
 | Shared UI · [ListToolbar](../../apps/web/src/components/ui/ListToolbar.jsx), [BulkActions](../../apps/web/src/components/ui/BulkActions.jsx) | Reuse search, sort, pagination and selection controls when their list contract matches. Keep resource-specific filters and cursor handling with the page. | Models actions and Print Jobs filters |
 | Shared UI · [PageState](../../apps/web/src/components/ui/PageState.jsx) | Reuse `LoadingState`, `TableSkeleton`, `InlineError`, `EmptyState`, `StatusBadge` and `MetricValue` for consistent state and value presentation. | Print Jobs and Inventory |
 | Shared UI · [Modal](../../apps/web/src/components/ui/Modal.jsx), [HelpTooltip](../../apps/web/src/components/ui/HelpTooltip.jsx), [CostDetailModal](../../apps/web/src/components/ui/CostDetailModal.jsx) | Use `Modal` for a focused dialog and `HelpTooltip` for supplementary help. `CostDetailModal` is an existing Print Job cost presentation with its own dialog markup. Use the shared shell for new dialogs and verify focus after changes to existing ones. | Print Job editor, New Order profit help and Print Job cost detail |

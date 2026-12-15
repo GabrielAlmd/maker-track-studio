@@ -4,13 +4,14 @@ import { FormError } from '../components/ui/FormFeedback';
 import { PurchaseDetailField, PurchasePriceField } from '../components/PurchaseDetailsFields';
 import ReorderLink from '../components/ReorderLink';
 import { purchasePriceSchema, purchaseURLSchema } from '../utils/purchaseDetails';
+import { FilamentSpool } from '../components/ui/DomainIcons';
 import PageHeader from '../components/ui/PageHeader';
 import { useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
-import { Loader2, Plus, Package, Star } from 'lucide-react';
+import { Loader2, Plus, Star } from 'lucide-react';
 import Modal from '../components/ui/Modal';
 import { useApi } from '../hooks/useApi';
 import { usePaginatedList } from '../hooks/usePaginatedList';
@@ -271,7 +272,7 @@ function Filaments() {
         />
       )}
 
-      <PageHeader title={t('filaments.title')} description={t('filaments.description')}>
+      <PageHeader icon={FilamentSpool} title={t('filaments.title')} description={t('filaments.description')}>
         <button
           onClick={handleAdd}
           className="page-action"
@@ -294,14 +295,14 @@ function Filaments() {
         <BulkActions bulk={bulk} />
         {error && <InlineError title={t('filaments.loadError')} message={filaments ? t('common.existingDataSafe') : error} onRetry={refetch} />}
         {loading && !filaments ? <div className="page-panel"><TableSkeleton columns={7} label={t('filaments.loading')} /></div> : !filaments || filaments.length === 0 ? (
-          !error && <div className="page-panel"><EmptyState icon={Package} title={list.hasFilters ? t('common.noResults') : t('common.noRecords')} description={list.hasFilters ? t('common.changeSearch') : t('filaments.emptyHelp')} action={list.hasFilters ? <button onClick={list.clear} className="page-action">{t('common.clearFilters')}</button> : <button onClick={handleAdd} className="page-action">{t('filaments.addFirst')}</button>} /></div>
+          !error && <div className="page-panel"><EmptyState icon={FilamentSpool} title={list.hasFilters ? t('common.noResults') : t('common.noRecords')} description={list.hasFilters ? t('common.changeSearch') : t('filaments.emptyHelp')} action={list.hasFilters ? <button onClick={list.clear} className="page-action">{t('common.clearFilters')}</button> : <button onClick={handleAdd} className="page-action">{t('filaments.addFirst')}</button>} /></div>
         ) : (
           <div className="space-y-8">
             {filamentGroups.map(({ brand, items }, index) => (
               <section key={brand} aria-labelledby={`filament-brand-${index}`}>
                 <div className="mb-4 flex items-center gap-3 border-b ui-border-subtle pb-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ui-tone-primary ui-text-primary-action">
-                    <Package className="h-5 w-5" aria-hidden="true" />
+                    <FilamentSpool className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <button type="button" onClick={() => setCollapsedBrands((current) => ({ ...current, [brand]: !current[brand] }))} aria-expanded={!collapsedBrands[brand]} className="text-lg font-semibold ui-text-primary">
                     {brand}

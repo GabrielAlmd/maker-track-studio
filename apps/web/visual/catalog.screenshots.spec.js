@@ -481,6 +481,7 @@ const scenarios = [
       await page.getByLabel('Choose a printer preset').fill('Bambu Lab A1');
       await page.getByLabel('Choose a printer preset').press('Enter');
       await page.getByRole('button', { name: 'Apply preset values' }).click();
+      await expect(page.getByRole('combobox', { name: 'Machine cost calculation' })).toHaveValue('1');
       await expect(page.getByLabel('Review and edit preset values')).toBeVisible();
     },
   },
@@ -846,6 +847,9 @@ const scenarios = [
       await expect(page.getByRole('button', { name: 'Record event' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Refresh production' })).toBeEnabled();
       await expect(page.getByText('Outstanding', { exact: true })).toBeVisible();
+      const progress = page.getByRole('progressbar', { name: /1 of 2 required units accepted/ });
+      await expect(progress).toHaveAttribute('value', '1');
+      await expect(progress).toHaveAttribute('max', '2');
       await expect(page.getByText(/Run cc9ab041/)).toBeVisible();
       await expect(page.getByText(/Run 2d8e0b12/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Save production plan' })).toBeDisabled();
@@ -1096,6 +1100,44 @@ const scenarios = [
 
 test.beforeEach(async ({ page }) => {
   await installApiFixtures(page);
+});
+
+test('narrow purchase notices leave the next dialog heading and dismissal visible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'en'));
+  let writes = 0;
+  await page.route('**/api/filament-purchases/batch', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    writes += 1;
+    return route.fulfill({ json: { id: 'synthetic-purchase-' + writes } });
+  });
+  await page.goto('/#/purchases');
+  await ready.purchases(page);
+  const dialog = page.getByRole('dialog');
+  for (let index = 0; index < 3; index += 1) {
+    await page.getByRole('button', { name: 'Record Purchase' }).click();
+    const filament = dialog.getByRole('combobox', { name: 'Filament', exact: true });
+    await filament.fill('matte black');
+    await filament.press('Enter');
+    await dialog.getByLabel('Purchase Date').fill('2026-09-18');
+    await dialog.getByLabel('Price (€)').fill('24.99');
+    await dialog.getByLabel('Amount (kg)').fill('1');
+    await dialog.getByRole('button', { name: 'Record Purchase' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(writes).toBe(3);
+  const notice = page.locator('.purchase-success-notice').last();
+  await expect(notice).toBeVisible();
+  await page.getByRole('button', { name: 'Record Purchase' }).click();
+  await expect(dialog.getByRole('heading')).toBeInViewport();
+  await expect(notice).toHaveCSS('opacity', '0');
+  await expect(notice.getByRole('status')).toHaveText('Purchase recorded successfully');
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await close.click({ trial: true });
+  await close.focus();
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(dialog).toHaveCount(0);
 });
 
 for (const theme of ['light', 'dark']) {

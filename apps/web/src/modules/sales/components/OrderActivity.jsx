@@ -1,23 +1,25 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../../hooks/useApi';
+import SectionHeader from '../../../components/ui/SectionHeader';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { activeIntlLocale } from '../../../utils/formatters';
 import { listRecords } from '../services/businessService';
 
 export default function OrderActivity({ orderId }) {
   const { t } = useTranslation();
+  const heading = useId();
   const [page, setPage] = useState(1);
   const fetchActivity = useCallback(() => listRecords(`orders/${orderId}/activity`, page), [orderId, page]);
   const { data, loading, error, refetch } = useApi(fetchActivity);
   const timestamp = new Intl.DateTimeFormat(activeIntlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
-  return <section className="page-panel p-5 sm:p-6">
-    <h2 className="text-lg font-semibold">{t('business.orderActivity')}</h2>
+  return <section className="page-panel section-padding" aria-labelledby={heading}>
+    <SectionHeader id={heading} title={t('business.orderActivity')} />
     {loading ? <LoadingState /> : error ? <InlineError title={t('business.loadError')} onRetry={refetch} /> :
-      data?.items.length ? <ol className="mt-3 divide-y ui-divide-subtle">
-        {data.items.map((event) => <li key={event.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto]">
+      data?.items.length ? <ol role="list" className="activity-list">
+        {data.items.map((event) => <li key={event.id} className="activity-entry">
           <div className="min-w-0">
             <p className="font-medium">{t(`business.activityKinds.${event.kind}`, { revision: event.revision, count: event.units })}</p>
             {event.proposal_revision && <Link className="text-sm underline" to={`/business/proposals/${event.reference_id}?document=${event.proposal_revision}`}>

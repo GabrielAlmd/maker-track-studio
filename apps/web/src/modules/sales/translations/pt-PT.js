@@ -337,6 +337,7 @@ export default {
       orderStatus: 'Produção da encomenda: {{status}}', refresh: 'Atualizar produção',
       states: { not_started: 'Por iniciar', planned: 'Planeada', in_progress: 'Em curso', complete: 'Concluída', cancelled: 'Cancelada' },
       title: 'Plano de produção', required: 'Necessárias', planned: 'Planeadas', accepted: 'Aceites', allocated: 'Atribuídas', outstanding: 'Em falta',
+      acceptedProgress: '{{model}}, {{accepted}} de {{required}} unidades necessárias aceites',
       find: 'Procurar itens de execução', more: 'Carregar mais itens', select: 'Itens de execução compatíveis', choose: 'Selecionar um item', add: 'Adicionar item',
       source: '{{date}} · Execução {{run}} · Item {{item}} · {{status}}', sourceCapacity: 'Capacidade do item: {{planned}} planeadas · {{accepted}} aceites · {{available}} disponíveis para atribuir',
       empty: 'Não há mais itens de execução compatíveis.', modelRequired: 'Associe um modelo do catálogo no orçamento de origem para planear a produção desta linha.',

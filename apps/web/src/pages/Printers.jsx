@@ -4,12 +4,13 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
-import { Archive, Check, Loader2, Pencil, Plus, Printer, RotateCcw, Star } from 'lucide-react';
+import { Archive, Check, Loader2, Pencil, Plus, RotateCcw, Star } from 'lucide-react';
+import { FdmPrinter } from '../components/ui/DomainIcons';
 import PageHeader from '../components/ui/PageHeader';
 import Modal from '../components/ui/Modal';
 import { EmptyState, InlineError, TableSkeleton } from '../components/ui/PageState';
 import { useApi } from '../hooks/useApi';
-import { COST_SETTINGS, valueError } from './costSettings';
+import { COST_SETTINGS, MACHINE_COST_MODES, translatedCostSetting, valueError } from './costSettings';
 import CostConfigFields from './CostConfigFields';
 import {
   archivePrinter, createPrinter, getPrinters, restorePrinter,
@@ -91,10 +92,27 @@ function PrinterModal({ printer, onClose, onSaved }) {
       }} />}
       {appliedConfig && <section className="rounded-xl border ui-border-subtle p-4" aria-label={t('printers.editPresetValues')}>
         <h3 className="font-semibold">{t('printers.editPresetValues')}</h3><p className="mb-3 text-sm ui-text-secondary">{t('printers.hardwareOnlyNote')}</p>
-        {Object.entries(appliedConfig).map(([key, value]) => <label key={key} className="mb-2 grid grid-cols-[1fr_8rem] items-center gap-3 text-sm">{COST_SETTINGS[key]?.[0] ?? key}
-          <input type="number" step="any" value={value} aria-invalid={!!presetErrors[key]} onChange={event => { setAppliedConfig(current => ({ ...current, [key]: event.target.value })); setPresetErrors(current => ({ ...current, [key]: undefined })); }} className="rounded-md border ui-border-default px-2 py-1" />
-          {presetErrors[key] && <span role="alert" className="col-span-2 text-xs ui-text-danger">{presetErrors[key]}</span>}
-        </label>)}
+        {Object.entries(appliedConfig).map(([key, value]) => {
+          const field = {
+            value,
+            'aria-invalid': Boolean(presetErrors[key]),
+            onChange: event => {
+              setAppliedConfig(current => ({ ...current, [key]: event.target.value }));
+              setPresetErrors(current => ({ ...current, [key]: undefined }));
+            },
+            className: 'rounded-md border ui-border-default px-2 py-1',
+          };
+          return <label key={key} className="preset-field">
+            {key === 'machine_cost_mode' ? <>
+              {t('costSettings.machineCalculation')}
+              <select {...field}>{MACHINE_COST_MODES.map(([mode, label]) => <option key={mode} value={mode}>{t(label)}</option>)}</select>
+            </> : <>
+              {COST_SETTINGS[key]?.[0] ?? key}
+              <input type="number" step="any" {...field} />
+            </>}
+            {presetErrors[key] && <span role="alert" className="col-span-2 text-xs ui-text-danger">{presetErrors[key]}</span>}
+          </label>;
+        })}
       </section>}
       {[
         ['name', t('printers.name'), 'e.g. A1 – Workshop'],
@@ -156,7 +174,14 @@ function CostEditor({ printer, onClose, onSaved }) {
       }} />
       {pendingConfig && <div className="my-4 rounded-md border ui-border-primary p-3" role="dialog" aria-label={t('printers.presetDiff')}>
         <p className="font-semibold">{t('printers.presetDiff')}</p>
-        <ul className="mt-2 max-h-40 overflow-auto text-sm">{Object.entries(pendingConfig.diff).map(([key, value]) => <li key={key}>{COST_SETTINGS[key]?.[0] ?? key}: {defaults[key] ?? '—'} → {value}</li>)}</ul>
+        <ul className="mt-2 max-h-40 overflow-auto text-sm">{Object.entries(pendingConfig.diff).map(([key, value]) => {
+          if (key !== 'machine_cost_mode') return <li key={key}>{COST_SETTINGS[key]?.[0] ?? key}: {defaults[key] ?? '—'} → {value}</li>;
+          const modeLabel = mode => {
+            const option = MACHINE_COST_MODES.find(([entry]) => entry === String(mode));
+            return option ? t(option[1]) : t('common.dataUnavailable');
+          };
+          return <li key={key}>{translatedCostSetting(key, t)[0]}: {modeLabel(defaults[key])} → {modeLabel(value)}</li>;
+        })}</ul>
         <button type="button" className="page-action mt-3" onClick={() => { Object.entries(pendingConfig.next).forEach(([key, value]) => setValue(key, String(value), { shouldDirty: true })); setPendingConfig(null); }}>{t('printers.confirmApplyPreset')}</button>
       </div>}
       <fieldset disabled={isSubmitting}>
@@ -185,12 +210,12 @@ export default function Printers() {
   const saved = async () => { setModalOpen(false); setEditing(null); await refetch(); };
   return <div>
     {modalOpen && <PrinterModal printer={editing} onClose={() => { setModalOpen(false); setEditing(null); }} onSaved={saved} />}
-    <PageHeader title={t('printers.title')} description={t('printers.description')}>
+    <PageHeader icon={FdmPrinter} title={t('printers.title')} description={t('printers.description')}>
       <button onClick={() => { setEditing(null); setModalOpen(true); }} className="page-action"><Plus className="h-4 w-4" />{t('printers.add')}</button>
     </PageHeader>
     {error && <InlineError title={t('printers.loadError')} message={error} onRetry={refetch} />}
     {loading && !printers ? <div className="page-panel"><TableSkeleton columns={4} label={t('printers.loading')} /></div> : printers?.length === 0 ?
-      <div className="page-panel"><EmptyState icon={Printer} title={t('printers.empty')} description={t('printers.emptyHelp')} action={<button onClick={() => setModalOpen(true)} className="page-action">{t('printers.addFirst')}</button>} /></div> :
+      <div className="page-panel"><EmptyState icon={FdmPrinter} title={t('printers.empty')} description={t('printers.emptyHelp')} action={<button onClick={() => setModalOpen(true)} className="page-action">{t('printers.addFirst')}</button>} /></div> :
       <div className="grid gap-4 lg:grid-cols-2">
         {(printers ?? []).map((printer) => <article key={printer.id} className={`page-panel p-5 ${printer.is_archived ? 'opacity-70' : ''}`}>
           <div className="flex items-start justify-between gap-3">
@@ -199,7 +224,7 @@ export default function Printers() {
               {printer.is_archived && <span className="rounded-full ui-surface-input px-2 py-0.5 text-xs ui-text-muted">{t('printers.archived')}</span>}</div>
               <p className="mt-1 text-sm ui-text-secondary">{printer.manufacturer} · {printer.model}</p>
               {printer.notes && <p className="mt-3 text-sm ui-text-muted whitespace-pre-wrap">{printer.notes}</p>}</div>
-            <Printer className="h-5 w-5 ui-text-primary-action" aria-hidden="true" />
+            <FdmPrinter className="h-5 w-5 ui-text-primary-action" aria-hidden="true" />
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             {!printer.is_archived && <button onClick={() => setCostPrinter(printer)} className="page-action page-action-secondary">{t('printers.editCosts')}</button>}

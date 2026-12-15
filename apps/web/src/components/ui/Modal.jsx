@@ -70,12 +70,12 @@ function Modal({ title, onClose, children, size = 'default' }) {
       {/* Panel — sits above the backdrop via relative positioning + same z-index layer */}
       <div ref={dialogRef} className={`ui-modal relative z-10 my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col ${size === 'wide' ? 'max-w-xl' : 'max-w-md'}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         {/* Header */}
-        <div className="ui-modal-header flex items-center justify-between border-b px-6 py-4">
-          <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+        <div className="ui-modal-header modal-section-header">
+          <h2 id={titleId} className="modal-section-title">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="ui-icon-button p-1 transition-colors"
+            className="ui-icon-button modal-close"
             aria-label={t('common.close')}
           >
             <X className="h-5 w-5" />
@@ -83,7 +83,7 @@ function Modal({ title, onClose, children, size = 'default' }) {
         </div>
 
         {/* Body — form content goes here */}
-        <div className="ui-modal-body min-h-0 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="ui-modal-body modal-section-body">{children}</div>
       </div>
     </div>,
     document.body,

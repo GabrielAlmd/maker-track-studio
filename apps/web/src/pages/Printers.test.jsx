@@ -63,6 +63,9 @@ describe('Printers page', () => {
     expect(screen.getByText(/Example purchase price: 299 EUR/)).toBeInTheDocument();
     expect(printerService.createPrinter).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Apply preset values' }));
+    const mode = screen.getByRole('combobox', { name: 'Machine cost calculation' });
+    expect(mode).toHaveValue('1');
+    expect(mode.selectedOptions[0]).toHaveTextContent('Advanced');
     const purchase = screen.getByLabelText('Printer Purchase Cost (€)');
     await user.clear(purchase);
     await user.type(purchase, '320');

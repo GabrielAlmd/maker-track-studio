@@ -8,6 +8,7 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
+import RecordedProgress from '../../../components/ui/RecordedProgress';
 import { useTranslation } from 'react-i18next';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { formatDate, formatNumber } from '../../../utils/formatters';
@@ -196,7 +197,10 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
                   <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
                     {metrics.map((metric) => <div key={metric} className="rounded-md ui-surface-nested px-3 py-2">
                       <dt className="text-xs ui-text-muted">{t(`sales.production.${metric}`)}</dt>
-                      <dd className="font-semibold tabular-nums">{formatNumber(item[`units_${metric}`])}</dd>
+                      <dd className="metric-number">{formatNumber(item[`units_${metric}`])}
+                        {metric === 'accepted' && <RecordedProgress value={item.units_accepted} total={item.units_required}
+                          label={t('sales.production.acceptedProgress', { model: item.model_name, accepted: formatNumber(item.units_accepted), required: formatNumber(item.units_required) })} />}
+                      </dd>
                     </div>)}
                   </dl>
                   {linked.map(({ link, index }) => {

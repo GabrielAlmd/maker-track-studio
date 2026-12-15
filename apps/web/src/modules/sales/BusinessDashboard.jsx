@@ -6,6 +6,7 @@ import { Euro, Percent, ReceiptText, TrendingUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getSalesSummary } from './services/salesService';
 import { VALUE_FALLBACKS, formatCurrencyFromCents, formatDate, formatNumber, formatPercentage } from '../../utils/formatters';
+import SectionHeader from '../../components/ui/SectionHeader';
 import { EmptyState, InlineError, TableSkeleton, StatusBadge } from '../../components/ui/PageState';
 
 const fulfilmentTones = {
@@ -70,10 +71,9 @@ export default function BusinessDashboard({ DashboardSectionHeading } = {}) {
           </li>)}</ul> : <p className="mt-2 ui-text-muted">{t('business.noPending')}</p>}
       </section>}
       <section className="page-panel" aria-labelledby="recent-orders-title">
-        <div className="flex items-center justify-between border-b ui-border-subtle px-6 py-4">
-          <h3 id="recent-orders-title" className="text-lg font-semibold ui-text-primary">{t('dashboard.recentOrders')}</h3>
+        <SectionHeader as="h3" divided id="recent-orders-title" title={t('dashboard.recentOrders')}>
           <Link to="/business/orders" className="text-sm ui-text-primary-action hover:ui-text-primary-action">{t('dashboard.viewOrders')}</Link>
-        </div>
+        </SectionHeader>
         {recentOrders.length === 0 ? <EmptyState icon={ReceiptText} title={t('dashboard.noRecentOrders')} description={t('dashboard.noRecentOrdersHelp')} action={<Link to="/business/orders/new" className="page-action">{t('dashboard.createOrder')}</Link>} /> : <div className="overflow-x-auto">
           <table className="dashboard-responsive-table min-w-full divide-y ui-divide-subtle">
             <thead className="ui-surface-nested"><tr>
