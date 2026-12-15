@@ -1206,6 +1206,8 @@ const scenarios = [
       const settings = nav.getByRole('link', { name: 'Definições' });
       const reports = nav.getByRole('link', { name: 'Relatórios e exportação' });
       const business = nav.getByRole('link', { name: 'Operações comerciais' });
+      await expect(business).toBeVisible();
+      await waitForBundledFonts(page);
       await settings.focus();
       await expect(settings).toBeFocused();
       await expect(settings).toBeInViewport({ ratio: 0.99 });
