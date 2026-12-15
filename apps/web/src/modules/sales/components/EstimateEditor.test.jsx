@@ -115,12 +115,15 @@ it('preserves zero minutes for an ad hoc line and leaves missing model time blan
   await user.type(await screen.findByLabelText('Title'), 'Workshop quote');
   await user.type(screen.getByLabelText('Name'), 'Housing');
   await user.selectOptions(screen.getByLabelText('Printer cost basis'), 'global');
-  await user.type(screen.getByLabelText('Post-processing per unit (EUR cents)'), '25');
+  const postProcess = screen.getByLabelText('Post-processing per unit (EUR)');
+  await user.clear(postProcess);
+  await user.type(postProcess, '0.25');
   const minutes = screen.getByLabelText('Print minutes per unit');
   expect(minutes).toHaveValue(0);
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
   expect(onSave.mock.calls[0][0].items[0].assumptions.print_time_minutes).toBe(0);
+  expect(onSave.mock.calls[0][0].items[0].assumptions.post_process_cents).toBe(25);
 
   await user.type(screen.getByRole('combobox', { name: 'Model', exact: true }), 'Untimed');
   await user.click(screen.getByRole('option', { name: 'Untimed housing' }));

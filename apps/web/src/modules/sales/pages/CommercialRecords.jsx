@@ -174,8 +174,12 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
       {!revision && !record.issued_at && !record.terms.valid_until && <p className="text-sm ui-text-muted">{t('business.validityRequired')}</p>}
     </section>}
     {!revision && <ProposalEditor key={record?.revision ?? budget.id} record={record} budget={budget} customers={customers} command={command} onSave={save} onReload={refetch} onRetryCommit={retry}
-      onIssue={record && !record.issued_at ? async requestOptions => {
-        if (await command.run(`${path}/issue`, { expected_revision: record.revision }, undefined, { requestOptions })) await refetch();
+      onIssue={record && !record.issued_at ? async draft => {
+        const issued = await command.run(`${path}/issue`, { expected_revision: record.revision }, undefined, { requestOptions: draft.requestOptions });
+        if (issued) {
+          draft.saved();
+          navigate(`?document=${issued.revision}`, { replace: true });
+        }
       } : undefined} />}
     {!revision && record && <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('business.history')}</h2>

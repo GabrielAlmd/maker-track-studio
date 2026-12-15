@@ -1,15 +1,13 @@
-import { useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
-import { useApi } from '../../../hooks/useApi';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { formatCurrencyFromCents as money, formatPercentage } from '../../../utils/formatters';
 import { EntityField, Field } from './BusinessFields';
 import useBusinessCommand from './useBusinessCommand';
-import { getRecord } from '../services/businessService';
 import { textField } from '../utils/businessValidation';
+import { parseHundredths } from '../utils/moneyInput';
 
 const kinds = ['invoice', 'payment', 'refund', 'void'];
 const schema = yup.object({
@@ -17,18 +15,16 @@ const schema = yup.object({
   reference: textField(160, true),
   date: yup.string().required(),
   due_date: yup.string(),
-  amount: yup.string().matches(/^\d{1,12}(\.\d{1,2})?$/).test('positive', 'amount', value => Number(value) > 0).required(),
+  amount: yup.number().transform((_, input) => parseHundredths(input)).min(1).max(99_999_999_999_999).required(),
   original_revision: yup.string().when('kind', { is: kind => ['refund', 'void'].includes(kind), then: field => field.required() }),
 });
 
-export default function OrderFinance({ orderId, onSaved, quickSale = false }) {
+export default function OrderFinance({ orderId, finance: { data, loading, error, refetch }, quickSale = false }) {
   const { t } = useTranslation();
   const path = `orders/${orderId}/finance`;
-  const fetchFinance = useCallback(() => getRecord(path), [path]);
-  const { data, loading, error, refetch } = useApi(fetchFinance);
   const command = useBusinessCommand();
-  const { control, register, watch, handleSubmit, formState: { errors } } = useForm({
-    resolver: yupResolver(schema), defaultValues: { kind: 'invoice', date: new Date().toISOString().slice(0, 10) },
+  const { control, register, reset, watch, handleSubmit, formState: { errors } } = useForm({
+    resolver: yupResolver(schema), defaultValues: { kind: 'invoice', date: new Date().toISOString().slice(0, 10), original_revision: '' },
   });
   const kind = watch('kind');
   const reversing = kind === 'refund' || kind === 'void';
@@ -37,14 +33,16 @@ export default function OrderFinance({ orderId, onSaved, quickSale = false }) {
   const entries = data.entries;
   const kindLabel = value => t(`business.activityKinds.${value}`);
   async function record(values) {
-    const [euros, fraction = ''] = values.amount.split('.');
     const result = await command.run(path, {
-      kind, reference: values.reference, date: values.date, amount_cents: Number(euros) * 100 + Number(fraction.padEnd(2, '0')),
+      kind, reference: values.reference, date: values.date, amount_cents: values.amount,
       due_date: kind === 'invoice' ? values.due_date || '' : '',
       original_revision: reversing ? Number(values.original_revision) : 0,
       expected_revision: entries.length,
     });
-    if (result) await onSaved();
+    if (result) {
+      reset();
+      await refetch();
+    }
   }
   return <section className="page-panel mt-4 space-y-4 p-5 sm:p-6">
     <h2 className="text-lg font-semibold">{t('business.financeTitle')}</h2>
@@ -73,7 +71,7 @@ export default function OrderFinance({ orderId, onSaved, quickSale = false }) {
         <Field label="financeDate" type="date" required {...register('date')} error={errors.date} />
         {kind === 'invoice' && <Field label="financeDue" type="date" {...register('due_date')} />}
         {reversing && <EntityField control={control} label="financeOriginal" required options={[['', '—'], ...entries.filter(e => e.kind === (kind === 'void' ? 'invoice' : 'payment')).map(e => [e.revision, `#${e.revision} · ${e.reference} · ${money(e.amount_cents)}`])]} name="original_revision" error={errors.original_revision} />}
-        <Field label="financeAmount" type="number" min="0.01" max="999999999999.99" step="0.01" required {...register('amount')} error={errors.amount} />
+        <Field label="financeAmount" inputMode="decimal" maxLength={24} required {...register('amount')} error={errors.amount} />
         <button className="page-action self-end justify-self-start" type="submit">{t('business.recordFinance')}</button>
       </fieldset>
       {command.error && <div className="mt-2">

@@ -1,4 +1,4 @@
-import { readAttempt } from '../drafts/storage';
+import { readAttempt, serialize } from '../drafts/storage';
 import DraftControls from '../drafts/DraftControls';
 import { useFormDraft } from '../drafts/useWorkflowDraft';
 import FormSelect from './ui/FormSelect';
@@ -19,6 +19,7 @@ import { formatCurrencyFromCents, formatNumber } from '../utils/formatters';
 import { nullableNumber } from '../utils/numberValidation';
 
 const MAX_RUNS = 100;
+const actualCounts = ['attempted', 'accepted', 'rejected'];
 const count = yup.number().integer().min(0).max(1000000000).required();
 const schema = (t, plan) => yup.object({
   printer_id: yup.string().required(t('production.selectPrinter')),
@@ -78,6 +79,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
   const base = `runs.${index}`;
   const items = useFieldArray({ control, name: `${base}.items`, keyName: 'formKey' });
   const materials = useFieldArray({ control, name: `${base}.materials`, keyName: 'formKey' });
+  const [focusedActual, setFocusedActual] = useState('');
   const status = watch(`${base}.status`);
   const sourceLabel = watch(`${base}.source_label`);
   const materialRows = watch(`${base}.materials`) ?? [];
@@ -158,9 +160,24 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
   }
   const terminal = isTerminal(initial?.status);
   const statuses = terminal ? [initial.status] : initial?.status === 'in_progress' ? ['in_progress', 'completed', 'failed', 'cancelled'] : initial ? ['planned', 'in_progress', 'cancelled'] : ['planned'];
+  const planning = status === 'planned';
+  const reviewCounts = !plan && planning && selectedItems?.some(item =>
+    actualCounts.some(name => item[name] !== 0 && item[name] !== '0'));
+  const reviewMeasurements = planning && materialRows.some(row => row.measurement_state === 'verified');
+  const needsMapping = materialRows.some(row => !row.filament_id);
+  const needsQuantity = selectedItems?.some(item => !(Number(item.planned) > 0));
+  const importReview = needsQuantity ? 'slicer.quantityNeeded' : needsMapping ? 'slicer.mappingNeeded'
+    : conflict ? 'slicer.reviewNeeded' : 'slicer.plateReviewed';
+  const addMaterial = <button type="button" className="page-action page-action-secondary" onClick={() => {
+    markOverride();
+    materials.append({ filament_id: '', weight_used: 1, measurement_state: 'estimated' });
+  }}>{t('production.addMaterial')}</button>;
   return <fieldset className="rounded-xl border ui-border-subtle p-4 space-y-4" disabled={terminal}>
     <legend className="px-2 font-semibold">{t('production.run')} {index + 1}</legend>
-    {sourceLabel && <p className="text-sm ui-text-muted">{t('slicer.imported')}: {sourceLabel}</p>}
+    {sourceLabel && <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+      <p className="break-all font-medium">{sourceLabel}</p>
+      {planning && <p className="ui-text-secondary">{t(importReview)}</p>}
+    </div>}
     <label className="block">{t('slicer.minutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" readOnly={status !== 'planned'} {...register(`${base}.estimated_time_minutes`, {
       onChange: () => { if (status === 'planned') setValue(`${base}.estimated_time_basis`, 'manual'); },
     })} /></label>
@@ -178,11 +195,14 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
         {t('production.zeroOutputExpense')}: {formatCurrencyFromCents(initial.actual_cost.zero_output_expense_cents)}
       </p>}
     </div>}
+    {(reviewCounts || reviewMeasurements) && <p className="text-sm ui-text-secondary" role="status">{t('production.reviewPlannedActuals')}</p>}
     {items.fields.map((item, n) => <div key={item.formKey} className="grid grid-cols-2 gap-3">
       {item.source_model && <p className="col-span-2 text-sm ui-text-muted">{t('slicer.imported')}: {item.source_model}</p>}
       <div className="col-span-2"><FormSelect label={t('production.model')} control={control} disabled={Boolean(plan) || status !== 'planned' || filamentsLoading} name={`${base}.items.${n}.model_id`}
         options={models} onSelect={value => selectModel(n, value)} clearLabel={t('production.uncatalogued')} /></div>
-      {(plan ? ['planned'] : ['planned', 'attempted', 'accepted', 'rejected']).map(name => <label key={name} className="capitalize">{t(`production.${name}`)}<input className={fieldClass} readOnly={name === 'planned' && status !== 'planned'} type="number" min={name === 'planned' ? 1 : 0} max={1000000000} step="1" {...register(`${base}.items.${n}.${name}`, name === 'planned' ? { onChange: event => {
+      {(planning && !reviewCounts && focusedActual !== 'counts' ? ['planned'] : ['planned', ...actualCounts]).map(name => <label key={name} className="capitalize"
+        onFocus={() => { if (planning && name !== 'planned') setFocusedActual('counts'); }}
+        onBlur={() => setFocusedActual('')}>{t(`production.${name}`)}<input className={fieldClass} readOnly={name === 'planned' && status !== 'planned'} type="number" min={name === 'planned' ? 1 : 0} max={1000000000} step="1" {...register(`${base}.items.${n}.${name}`, name === 'planned' ? { onChange: event => {
         const quantity = Number(event.target.value);
         if (Number.isSafeInteger(quantity) && quantity > 0) {
           const previous = plannedAmounts.current.get(n);
@@ -194,7 +214,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
         min="0" max="1000000000" step="1" {...register(`${base}.items.${n}.cost_weight`)} /></label>}
     </div>)}
     {!plan && (!initial || initial.status === 'planned') && <button type="button" className="page-action page-action-secondary" onClick={() => { items.append(newItem()); updateEstimates(); }}>{t('production.addModel')}</button>}
-    {!plan && <p className="text-sm ui-text-muted">{t('production.quantities')}</p>}
+    {!planning && <p className="text-sm ui-text-muted">{t('production.quantities')}</p>}
     {status !== 'planned' && <div className="grid grid-cols-2 gap-3">
       <label>{t('production.actualMinutes')}<input className={fieldClass} type="number" min="0" max="1000000000" step="1" {...register(`${base}.print_time_minutes`)} /></label>
       <label>{t('production.actualLabor')}<input className={fieldClass} type="number" min="0" max="1000000" step="0.01" {...register(`${base}.labor_hours`)} /></label>
@@ -232,7 +252,9 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
           {...register(`${name}.weight_used`, { onChange: pinWeight })} /></label>
         <label>{t('production.waste')}<input className={fieldClass} type="number" min="0" max="1000000000" step="0.001"
           {...register(`${name}.waste_weight_g`, { onChange: pinWeight })} /></label>
-        <label>{t('production.measurement')}<select className={fieldClass} {...register(`${name}.measurement_state`, {
+        {(!planning || materialRows[n]?.measurement_state === 'verified' || focusedActual === name) && <label
+          onFocus={() => { if (planning) setFocusedActual(name); }} onBlur={() => setFocusedActual('')}>
+          {t('production.measurement')}<select className={fieldClass} {...register(`${name}.measurement_state`, {
           onChange: event => {
             markOverride();
             if (event.target.value === 'verified') {
@@ -242,7 +264,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
               setValue(`${name}.waste_weight_g`, '');
             }
           },
-        })}><option value="estimated">{t('production.estimate')}</option>{status !== 'planned' && <option value="verified">{t('production.actual')}</option>}</select></label>
+        })}><option value="estimated">{t('production.estimate')}</option><option value="verified">{t('production.actual')}</option></select></label>}
         {!terminal && !material.id && <button type="button" className="page-action page-action-secondary self-end" onClick={() => {
           markOverride();
           materials.remove(n);
@@ -251,11 +273,11 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
         <MaterialEstimateDetails row={materialRows[n] ?? material} rows={materialRows} filaments={filaments} stock={stock} showStock={Boolean(plan || sourceLabel || initial?.materials?.length)} />
       </div>;
     })}
-    <button type="button" className="page-action page-action-secondary" onClick={() => {
-      markOverride();
-      materials.append({ filament_id: '', weight_used: 1, measurement_state: 'estimated' });
-    }}>{t('production.addMaterial')}</button>
-    <p className="text-sm ui-text-muted">{t('production.weights')}</p>
+    {planning && sourceLabel ? <details className="text-sm">
+      <summary className="cursor-pointer ui-text-secondary">{t('slicer.extraMaterials')}</summary>
+      <div className="mt-2">{addMaterial}</div>
+    </details> : addMaterial}
+    {!planning && <p className="text-sm ui-text-muted">{t('production.weights')}</p>}
     {onRemove && <button type="button" className="page-action page-action-secondary" onClick={onRemove}>{t('slicer.remove')}</button>}
   </fieldset>;
 }
@@ -264,7 +286,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const { t } = useTranslation();
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
-  const [imported, setImported] = useState(false);
+  const [imported, setImported] = useState(0);
   const [loading, setLoading] = useState(Boolean(job));
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
@@ -331,12 +353,23 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
     setImportError('');
     try {
       const parsed = await readSlicerFiles(files);
-      if (getValues('runs').length + parsed.length > MAX_RUNS) {
+      if (!parsed.length) {
+        setImportError('slicer.invalid');
+        return;
+      }
+      const current = getValues('runs');
+      const replaceStarter = !job && !plan && serialize(current) === serialize(defaults.runs);
+      if ((replaceStarter ? 0 : current.length) + parsed.length > MAX_RUNS) {
         setImportError('slicer.runLimit');
         return;
       }
-      runs.append(parsed.map(plate => ({ ...newRun(), ...plate, estimated_time_basis: plate.estimated_time_minutes == null ? undefined : 'slicer', items: plate.items?.map(item => ({ ...newItem(), ...item })) || [{ ...newItem(), planned: '' }] })));
-      setImported(true);
+      const importedRuns = parsed.map(plate => ({
+        ...newRun(), ...plate, estimated_time_basis: plate.estimated_time_minutes == null ? undefined : 'slicer',
+        items: plate.items?.map(item => ({ ...newItem(), ...item })) || [{ ...newItem(), planned: '' }],
+      }));
+      if (replaceStarter) runs.replace(importedRuns);
+      else runs.append(importedRuns, { shouldFocus: false });
+      setImported(importedRuns.length);
     } catch (error) {
       const response = error?.response;
       if (response?.data?.code === 'APP_STATE_UNSAFE') setImportError('slicer.restart');
@@ -452,7 +485,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
   const plannedPrinter = watch('printer_id');
   const unitsLeft = plan && plan.units_to_plan - currentRuns.reduce((sum, run) => sum + Number(run.items?.[0]?.planned || 0), 0);
   const startsFirst = !started && currentRuns.some((run, index) => initial[index]?.status === 'planned' && run.status === 'in_progress');
-  return <Modal title={t(plan ? 'sales.production.create' : job ? 'production.runs' : 'production.plan')} onClose={close} size="wide">
+  return <Modal title={t(plan ? 'sales.production.create' : job ? 'production.runs' : 'production.plan')} onClose={close} size="wide" focusTitle>
     <DraftControls draft={draft} onRetryCommit={previous?.args[1] && !draft.waiting ? retryCommit : undefined} />
     {(error || loadFailed) && <div className="mb-4"><FormError>{loadFailed ? t('production.loadError') : error}</FormError>
       {(conflict || (job && loading)) && <button type="button" className="page-action page-action-secondary mt-2"
@@ -473,7 +506,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
         <p className="text-sm ui-text-muted">{t('slicer.help')}</p>
         {importing && <p role="status">{t('slicer.reading')}</p>}
         <FormError>{importError && t(importError, { limit: MAX_RUNS })}</FormError>
-        {imported && <p role="status" className="text-sm ui-text-muted">{t('slicer.review')}</p>}
+        {imported > 0 && <p role="status" className="text-sm ui-text-secondary">{t('slicer.reviewPlates', { count: imported })}</p>}
       </section>}
       {plan?.mixedPlate && <p className="text-sm ui-text-secondary">{t('sales.production.planMixedPlate')}</p>}
       {!job && printers.length === 0 && <p role="status" className="text-sm ui-text-secondary">{t('printJobs.needPrinter')}</p>}
@@ -488,6 +521,7 @@ export default function ProductionModal({ job, plan, savePlan, reviewPlan, estim
         <input type="checkbox" required />{t('production.confirmActualPrinter')}
       </label>}
       <label className="block">{t('production.date')}<input className={fieldClass} type="date" {...register('print_date')} /></label>
+      {!job && <p className="text-sm ui-text-muted">{t('production.planEstimates')}</p>}
       {filamentsLoading && <p role="status" className="text-sm ui-text-muted">{t('materialEstimates.loading')}</p>}
       {runs.fields.map((run, index) => <RunFields key={run.formKey} plan={plan} index={index} control={control} register={register} watch={watch} getValues={getValues} setValue={setValue} stock={stock} errors={errors.runs?.[index]} models={models} filaments={filaments} filamentsLoading={filamentsLoading} initial={initial[index]} onRemove={index >= initial.length && runs.fields.length > 1 ? () => runs.remove(index) : undefined} />)}
       <button type="button" className="page-action page-action-secondary" disabled={currentRuns.length >= MAX_RUNS || Boolean(plan && !(unitsLeft > 0))}

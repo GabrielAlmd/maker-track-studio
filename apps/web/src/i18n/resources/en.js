@@ -177,7 +177,13 @@ export default {
     "imported": "Imported estimate",
     "tool": "Imported tool {{number}} — map to a filament",
     "reading": "Reading slicer summaries…",
-    "review": "Runs appended; existing entries preserved. Review model quantities and filament mappings before save. Enter missing quantities and included waste manually. Estimates do not deduct stock.",
+    reviewPlates_one: '{{count}} plate imported. Review quantities and filament mappings before saving.',
+    reviewPlates_other: '{{count}} plates imported. Review quantities and filament mappings before saving.',
+    mappingNeeded: 'Needs filament mapping',
+    quantityNeeded: 'Needs planned quantity',
+    reviewNeeded: 'Needs estimate review',
+    plateReviewed: 'Imported estimates',
+    extraMaterials: 'Additional materials',
     "invalid": "Could not import the selected files. Re-export a PrusaSlicer-style text .gcode file with weight or time estimates, or a Bambu .3mf plate layout. Check the file limits above and try again. No runs were added.",
     "inspectionUnavailable": "Could not inspect the 3MF files. Check your connection to the application and try again. No runs were added.",
     "restart": "Restart the application before importing. Backup recovery remains available. No runs were added.",
@@ -276,6 +282,8 @@ export default {
     "terminal": "This execution is retained as recorded. Add a new run for a reprint.",
     "quantities": "On completion, accepted + rejected must equal attempted. Failed and cancelled runs accept zero units.",
     "weights": "Total measured grams include physical waste. Estimates do not represent recorded consumption.",
+    planEstimates: 'Estimates do not represent recorded consumption.',
+    reviewPlannedActuals: 'For a planned run, set actual counts to zero and keep material amounts as estimates.',
     "validation": "Check the printer, quantities, time and material weights. Counts must be whole numbers and weights must be positive."
   },
   common: {
@@ -294,7 +302,7 @@ export default {
     saveError: 'Could not save the language preference. Try again.',
   },
   nav: {
-    primary: 'Primary navigation', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
+    primary: 'Primary navigation', sections: 'All sections', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
     models: 'Models', inventory: 'Inventory', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
   },
   reports: {

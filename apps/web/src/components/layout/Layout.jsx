@@ -1,5 +1,5 @@
 // components/layout/Layout.jsx
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -9,6 +9,7 @@ import {
   Boxes,
   Settings,
   FileArchive,
+  ChevronDown,
 } from 'lucide-react';
 import { FdmPrinter, FilamentSpool } from '../ui/DomainIcons';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +23,8 @@ function Layout() {
   const { t } = useTranslation();
   const { features, loading: featuresLoading } = useFeatures();
   const [version, setVersion] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const navId = useId();
 
   useEffect(() => {
     let active = true;
@@ -60,7 +63,13 @@ function Layout() {
       {/* Sidebar Navigation */}
       <aside className="app-sidebar app-sidebar-compact w-64 shrink-0 border-r">
         <div className="app-sidebar-brand border-b">
-          <span className="app-compact-title">Maker Track Studio</span>
+          <div className="app-compact-brand">
+            <span className="app-compact-title">Maker Track Studio</span>
+            <button type="button" className="app-nav-toggle" aria-controls={navId} aria-expanded={expanded}
+              onClick={() => setExpanded(value => !value)}>
+              {t('nav.sections')} <ChevronDown size={16} aria-hidden="true" />
+            </button>
+          </div>
           <div className="app-sidebar-logo-viewport">
             <img
               src="/MakerTrackerStudio-MiniLogoHorizontal.png"
@@ -71,10 +80,14 @@ function Layout() {
           <p className="app-sidebar-tagline text-xs tracking-[0.22em] uppercase ui-text-muted">{t('nav.tagline')}</p>
           {version && <p className="app-sidebar-version">v{version}</p>}
         </div>
-        <nav className="app-sidebar-nav" aria-label={t('nav.primary')}>
+        <nav id={navId} className="app-sidebar-nav" aria-label={t('nav.primary')} data-expanded={expanded}
+          onFocus={event => {
+            const nav = event.currentTarget;
+            if (nav.scrollWidth > nav.clientWidth) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}>
           {navigation.map((item) => (
             <NavLink
-              key={item.name}
+              key={item.href}
               to={item.href}
               className={({ isActive }) =>
                 `app-nav-item flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors duration-200 ${

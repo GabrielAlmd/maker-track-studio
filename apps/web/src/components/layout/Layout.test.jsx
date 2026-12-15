@@ -59,6 +59,10 @@ describe('compact sidebar', () => {
     renderLayout();
 
     await user.tab();
+    expect(screen.getByRole('button', { name: 'All sections' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'All sections' })).toHaveAttribute('aria-expanded', 'true');
+    await user.tab();
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveFocus();
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveClass('app-nav-item');
     expect(document.querySelector('.app-sidebar')).toHaveClass('app-sidebar-compact');
