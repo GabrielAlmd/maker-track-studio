@@ -1,7 +1,7 @@
 # UX-02 moderated usability study
 
-**READY FOR HUMAN TESTING.** Human sessions pending. Participants and
-observation records received: 0.
+**Study preparation complete. Human research deferred and unverified.**
+Participants and observation records received: 0.
 [#90](https://github.com/GabrielAlmd/maker-track-studio/issues/90) follows the
 [UX-01 audit](../ux-audit-v1.2.0/README.md) under Epic #88. UX-01 supplies
 [10 task baselines](../ux-audit-v1.2.0/tasks.md),
@@ -9,7 +9,13 @@ observation records received: 0.
 [48 captures](../../screenshots/ux-01/README.md). Use these for preparation and
 analysis. Keep them out of the participant packet.
 
-## Run a session
+The maintainer approved proceeding with v1.2.0 using UX-01 evidence and this
+study preparation. Maker Track Studio is in early adoption and has not yet
+been publicly promoted. Representative external participants are unavailable.
+Recruitment, observation and analysis are tracked in [#147](https://github.com/GabrielAlmd/maker-track-studio/issues/147)
+after public promotion, without a release milestone or a v1.2.0 dependency.
+
+## Run a session after recruitment
 
 1. Use [recruitment, screening and consent](participants.md) to invite about
    three to five adults and aim to cover all three profiles. Assign P01, P02,
@@ -23,7 +29,7 @@ analysis. Keep them out of the participant packet.
 4. Share de-identified notes and task records privately with the study lead.
    Use the [results and roadmap handover template](results.md) after real
    observations are available. Keep the environment manifest and task card
-   revision for #99.
+   revision for comparison with the #99 technical baseline.
 
 Measure discovery, independent completion, navigation, terminology, duplicate
 entry, cost and profit interpretation, recovery, workflow handoffs, perceived
@@ -37,10 +43,14 @@ See the [technical checks and coverage](validation.md).
 | Criterion | Evidence or gate |
 | --- | --- |
 | Recruitment, consent, synthetic scenarios, success criteria and observation sheet | Prepared in this packet. |
-| Actual anonymized results and separation of observations, interpretations and proposals | Pending human sessions. |
-| Ranked findings and agreed remediation scope | Pending observations, analysis and maintainer agreement. |
-| Qualitative feedback and baseline retained for retest, with no statistical generalization | Baseline pinned. Human feedback and final retest file pending. |
+| Baseline and technical repeatability | Pinned v1.1.0, disposable Desktop and LAN starts, reset and proportional checks. |
+| Measurement methodology and handover | UX-01 action boundaries, role-based starts, observation and results sheets, and a technical comparison baseline for #99. |
+| Human research disposition | Deferred with zero participants. Actual results, prioritization and retained feedback remain open in #147. |
 
-The #91 design direction remains gated by #90. Retain the verified
-restore-consent risk under #145 and the existing keyboard finding for #99
-regardless of the number of participants who encounter them.
+[#91](https://github.com/GabrielAlmd/maker-track-studio/issues/91) uses the verified
+#89 audit and the #90 materials. [#99](https://github.com/GabrielAlmd/maker-track-studio/issues/99)
+uses the task and environment baseline for technical, functional, visual
+and accessibility validation. Retain the verified restore-consent risk under
+#145 and the existing keyboard finding for #99. Human discoverability,
+independent completion, terminology comprehension and confidence remain
+unvalidated until #147 supplies participant evidence.

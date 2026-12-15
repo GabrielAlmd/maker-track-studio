@@ -1,6 +1,7 @@
 # Consolidated results and roadmap handover
 
-**Research record:** 0 participants and 0 task observations received.
+**Research record:** 0 participants and 0 task observations received. Human
+research is deferred to [#147](https://github.com/GabrielAlmd/maker-track-studio/issues/147).
 Populate this record from consented, de-identified notes when sessions happen.
 
 ## Coverage and comparable outcomes
@@ -43,7 +44,9 @@ risk. Record rationale and factor uncertainty into the proposal.
 ## Roadmap review
 
 These are UX-01 research inputs. Observations, scope sufficiency and accepted
-changes are pending for each issue. For each row after testing, enter
+changes from participant research are pending for each issue. #91 may use the
+verified audit and preparation now. #99 applies the technical comparisons to
+the release candidate. For each row after human testing, enter
 supporting finding IDs, whether the current scope covers them, the exact
 change proposed if needed, a reproducible acceptance test and the
 maintainer’s decision. Scope changes require approval.
@@ -58,7 +61,7 @@ maintainer’s decision. Scope changes require approval.
 | #96 Help Center | Which tasks require guidance longer than an inline explanation? T01, T03, T07, T08. | Start from the same problem, find offline help and return to the workflow. |
 | #97 Onboarding | Where do first-time makers stall before first setup or planning? T01, T03. | Keep workspace state and previous experience comparable; verify optional steps can be skipped. |
 | #98 User documentation | Which gaps persist in EN/PT-PT for reporting, quotes, recovery or releases? T05–T08. | Reuse goal wording and test whether the guide resolves the same question. |
-| #99 Final usability validation | Which tasks, risk checks and variant starts must be repeated? | Retain packet revision, manifests, checkpoint recipes, sanitized feedback, and comparable human evidence. Keep accessibility, packaged-runtime and release checks traceable to their own evidence. |
+| #99 Final usability validation | Which tasks, risk checks and variant starts must be repeated? | Retain packet revision, manifests, checkpoint recipes and technical outcomes. Run functional, visual, accessibility and packaged-runtime checks. Record human evidence as deferred and unverified until #147 supplies it. |
 
 **Approval record:** Findings reviewed by ___ on ___; issue scope decisions ___;
 deferred findings and owner ___; #99 packet revision ___.

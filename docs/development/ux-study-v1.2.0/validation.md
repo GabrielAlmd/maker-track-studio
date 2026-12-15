@@ -37,11 +37,12 @@ sessions was run.
 
 ## Consistency review
 
-**PASS WITH WARNINGS for preparation.** Primary-agent review of the study
-packet and the isolated test harness changes against
-`88636c6e159fc5b3fca80d009d995244c25302d3`. The open study gate is actual
-participant research. The PR records the final reviewed head and hosted
-checks.
+**PASS for revised #90 preparation scope.** Primary-agent review of the
+complete study packet and test-only harness diff against
+`88636c6e159fc5b3fca80d009d995244c25302d3`. The scope adjustment changes
+documentation only. Its Markdown links, task IDs and complete diff whitespace
+were checked again, and the launcher and runtime were byte-identical to the
+previous validated PR head. The PR records final-head hosted checks.
 
 - The new mode reuses the Nginx template, fresh temporary workspace and
   Playwright dependency. The existing browser test keeps its assertions
@@ -57,7 +58,7 @@ checks.
   is inapplicable under the repository consistency risk criteria for this
   test-only mode and documentation.
 - Role coverage, independent task success, terminology and confidence
-  judgments, frequencies, qualitative feedback and roadmap approval
-  require real sessions. The results template specifies what #99 will
-  need. Windows UI and exhaustive accessibility and platform qualification
-  are outside this preparation.
+  judgments, frequencies and qualitative feedback require real sessions.
+  The maintainer deferred those sessions to #147. #99 retains technical,
+  functional, visual, accessibility and packaged-runtime validation,
+  including the existing release quality and integrity gates.
