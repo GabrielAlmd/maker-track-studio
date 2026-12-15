@@ -6,7 +6,11 @@ Maker Track Studio v1.2.0 · Phase A · 15 December 2026 · Maintainer review
 
 Production operators need to compare jobs quickly. Makers setting up a workspace or fulfilling an order also need to know their next available action. The verified baseline shows a printer mode displayed as a number, narrow purchase feedback covering a dialog, and one order showing conflicting payment states. The two proposals use the same local design foundation to explore which information should appear first. [Issue #91](https://github.com/GabrielAlmd/maker-track-studio/issues/91) · [Epic #88](https://github.com/GabrielAlmd/maker-track-studio/issues/88) · [UX-01 findings](../ux-audit-v1.2.0/findings.md)
 
-## Review the prototypes
+## Revised proposal
+
+The maintainer requested a focused revision using A’s structure and B’s compact visual cues. [Direction C and its approval decision](direction-c.md) supersede the original A/B recommendation below. The A and B captures remain available as comparison evidence.
+
+## Review the original prototypes
 
 | Workspace | A · Operational workspace | B · Guided visual workspace |
 | --- | --- | --- |
@@ -81,7 +85,7 @@ All sources were accessed on **15 December 2026**. The prototypes use Maker Trac
 
 The pass through UX-01 used these findings and task cards as evidence. The [UX-02 study materials](../ux-study-v1.2.0/README.md) define comparable start states and measurements. [#147](https://github.com/GabrielAlmd/maker-track-studio/issues/147) remains the place to test discoverability, efficiency, confidence and preference with representative people. The research record has zero participants and zero observations.
 
-## Recommendation
+## Original Phase A recommendation
 
 Approve **A · Operational workspace** as the default foundation. It makes job identity, quantities, costs and statuses directly comparable and fits the existing shared catalogue with a smaller implementation surface. Capture B’s progress, labelled cost composition and clear next-action examples in the downstream brief. Apply those patterns where the current workflow can supply the next permitted action and the data to explain it. Whether either direction improves task completion or reduces time remains unverified.
 
@@ -120,4 +124,4 @@ Approve **A · Operational workspace** as the default foundation. It makes job i
 
 ## Maintainer decision
 
-Approve **A**, approve **B**, or request a revision specifying the affected screen or pattern. Phase B begins with explicit maintainer approval. Its durable usage guidance belongs in the shared component catalogue. This folder and the preview entry are temporary evidence retained through #99.
+Review [Direction C](direction-c.md) and approve it or request a targeted revision. Phase B begins with explicit maintainer approval. Its durable usage guidance belongs in the shared component catalogue. This folder and the preview entry are temporary evidence retained through #99.

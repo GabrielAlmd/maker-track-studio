@@ -1,0 +1,108 @@
+/* Provisional foundation, scoped to the isolated Direction C workspace. */
+.preview-compact {
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --workspace-inset: var(--space-page);
+  --workspace-gap: var(--space-4);
+  --panel-inset: var(--space-4);
+  --row-inset: var(--space-2);
+  --text-meta: .75rem;
+  --text-body: .875rem;
+  --text-section: 1rem;
+}
+
+.preview-compact main { padding: var(--workspace-inset); }
+.preview-compact .preview-content { width: min(100%, var(--content-max-width)); gap: var(--workspace-gap); }
+.preview-compact .preview-content > header { gap: var(--space-3); min-height: auto; }
+.preview-compact .preview-content h1 { font-size: 2rem; line-height: 1.2; font-weight: 700; }
+.preview-compact .preview-content > header p { margin-top: var(--space-1); }
+.preview-compact .preview-breadcrumb { margin-bottom: calc(var(--space-2) - var(--workspace-gap)); }
+.preview-compact .preview-sidebar { gap: var(--space-6); padding: var(--space-4); }
+.preview-compact .preview-sidebar nav { gap: var(--space-1); }
+.preview-compact .preview-sidebar nav a,
+.preview-compact .preview-brand { gap: var(--space-2); padding: var(--space-2); }
+.preview-compact .preview-stack,
+.preview-compact .preview-dashboard-grid,
+.preview-compact .preview-order-grid { gap: var(--workspace-gap); }
+.preview-compact .preview-metrics { gap: var(--space-3); }
+.preview-compact .dashboard-kpi-card { padding: var(--space-3) var(--panel-inset); min-height: 6rem; }
+.preview-compact .dashboard-kpi-heading { gap: var(--space-2); }
+.preview-compact .dashboard-kpi-value { margin-top: var(--space-2); }
+.preview-compact .dashboard-kpi-note { margin-top: var(--space-1); }
+
+.preview-compact .preview-section-heading {
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--panel-inset);
+}
+.preview-compact .preview-section-heading h2 { font-size: var(--text-section); line-height: 1.35; }
+.preview-compact .preview-section-heading p { margin-top: var(--space-1); }
+.preview-compact :is(.preview-section-heading p, .preview-period, .preview-job-link span, .preview-stock small, .preview-stages dt, .preview-money dt, .preview-activity time) { font-size: var(--text-meta); }
+.preview-compact :is(.preview-table, .preview-link, .preview-order-action, .preview-activity, .preview-cost-summary) { font-size: var(--text-body); line-height: 1.45; }
+.preview-compact :is(.preview-order-action, .preview-detail) { padding: var(--space-2) var(--panel-inset); }
+.preview-compact .preview-filters { gap: var(--space-1); }
+.preview-compact .preview-filters .page-action { min-height: var(--space-8); padding: var(--space-1) var(--space-3); }
+.preview-compact .preview-table :is(th, td) { padding: var(--row-inset) var(--panel-inset); }
+.preview-compact .preview-table thead th { font-size: var(--text-meta); }
+.preview-compact :is(.preview-link, .preview-domain-label) { gap: var(--space-2); }
+.preview-compact :is(.preview-domain-label, .preview-stock li strong.preview-domain-label) { display: inline-flex; align-items: center; }
+.preview-compact .preview-domain-label svg { color: var(--text-secondary); }
+.preview-compact .preview-stock,
+.preview-compact .preview-money,
+.preview-compact .preview-activity { padding-inline: var(--panel-inset); }
+.preview-compact :is(.preview-stock li, .preview-money div, .preview-activity li) { padding-block: var(--space-3); gap: var(--space-2); }
+.preview-compact .preview-stages { padding: var(--space-3) var(--panel-inset); gap: var(--space-3); }
+.preview-compact .preview-stages > div { padding: 0; gap: var(--space-1); }
+.preview-job-quantity { display: inline-grid; justify-items: end; gap: .25rem; }
+.preview-compact .preview-stages dd { display: grid; justify-items: start; gap: var(--space-1); }
+.preview-recorded-bar {
+  display: block;
+  width: 4.5rem;
+  max-width: 100%;
+  height: .25rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-nested);
+  color: var(--color-primary-text);
+}
+.preview-recorded-bar::-webkit-progress-bar { background: var(--surface-nested); }
+.preview-recorded-bar::-webkit-progress-value { background: var(--color-primary-text); }
+.preview-recorded-bar::-moz-progress-bar { background: var(--color-primary-text); }
+.preview-cost-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3) var(--panel-inset);
+}
+.preview-cost-summary dt { color: var(--text-secondary); }
+.preview-cost-summary dd { margin-block: var(--space-1); }
+.preview-cost-summary .preview-bar-track { height: var(--space-1); }
+.preview-cost-disclosure { border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; }
+.preview-cost-disclosure summary { min-height: var(--space-8); padding: var(--space-2) var(--panel-inset); }
+.preview-cost-disclosure p, .preview-cost-unavailable { padding: var(--space-2) var(--panel-inset); color: var(--text-secondary); font-size: var(--text-body); }
+.preview-icon-sheet { max-width: 65rem; margin-inline: auto; padding: var(--space-page); }
+.preview-icon-sheet h1 { font-size: 1.65rem; font-weight: 700; margin-bottom: 1rem; }
+.preview-icon-sheet table { background: var(--surface-card); }
+.preview-icon-sheet th small { display: block; font-weight: 400; color: var(--text-secondary); margin-top: .2rem; }
+.preview-icon-sizes, .preview-icon-states { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.preview-icon-sizes span { min-width: 2rem; text-align: center; font-size: .75rem; }
+.preview-icon-sizes svg { display: block; margin: 0 auto .25rem; }
+.preview-icon-states { padding-top: 1rem; }
+.preview-icon-states .status-badge { gap: .5rem; }
+
+@media (max-width: 900px) {
+  .preview-compact { --workspace-inset: var(--space-6); }
+  .preview-compact .preview-sidebar { padding: var(--space-2) var(--workspace-inset); }
+}
+@media (max-width: 680px) {
+  .preview-compact { --workspace-inset: var(--space-3); --workspace-gap: var(--space-3); --panel-inset: var(--space-3); }
+  .preview-compact .preview-content h1 { font-size: 1.5rem; }
+  .preview-compact .preview-table tbody tr { padding: var(--space-3) var(--panel-inset); gap: var(--space-1) var(--space-2); }
+  .preview-compact .preview-table tbody :is(th, td) { padding: 0; }
+  .preview-compact .preview-job-quantity { justify-items: start; }
+  .preview-icon-sheet .preview-table :is(thead, tbody, tr, th, td) { display: revert; position: static; clip-path: none; width: auto; }
+}

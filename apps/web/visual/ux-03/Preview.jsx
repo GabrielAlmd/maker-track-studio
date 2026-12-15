@@ -13,15 +13,16 @@ import HelpTooltip from '../../src/components/ui/HelpTooltip';
 import { EmptyState, LoadingState, StatusBadge } from '../../src/components/ui/PageState';
 import { formatCurrencyFromCents, formatDate, formatDuration, formatWeight } from '../../src/utils/formatters';
 import { copy, materialNames, modelNames } from './copy';
+import { FdmPrinter, FilamentSpool, IconSheet } from './DomainIcons';
 import { costParts, jobs, order, stock } from './fixture';
 
 const pages = { dashboard: LayoutDashboard, production: Printer, business: ReceiptText };
 const tones = { complete: 'success', partial: 'warning', planned: 'neutral' };
 const choices = {
-  direction: ['a', 'b'],
+  direction: ['a', 'b', 'c'],
   theme: ['light', 'dark'],
   language: ['en', 'pt-PT'],
-  scenario: ['populated', 'empty', 'loading'],
+  scenario: ['populated', 'empty', 'loading', 'unavailable'],
   module: ['enabled', 'disabled'],
 };
 const labels = { en: 'English', 'pt-PT': 'Português' };
@@ -70,7 +71,12 @@ function Progress({ accepted, required }) {
   </div>;
 }
 
-function JobTable({ records, path, filter, dashboard = false }) {
+function RecordedBar({ value, max, label }) {
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0 || value < 0 || value > max) return null;
+  return <progress className="preview-recorded-bar" aria-label={label} value={value} max={max} />;
+}
+
+function JobTable({ records, path, filter, compact, dashboard = false }) {
   const { t, model } = usePreviewCopy();
   return <table role="table" className="preview-table" aria-labelledby={dashboard ? 'work' : 'runs'}>
     <thead role="rowgroup"><tr role="row">
@@ -86,20 +92,28 @@ function JobTable({ records, path, filter, dashboard = false }) {
           {model(job.model)} <span>{job.id}</span>
         </Link>
       </th>
-      <td role="cell"><span className="preview-cell-label" aria-hidden="true">{t('printer')}</span>{job.printer}</td>
+      <td role="cell"><span className="preview-cell-label" aria-hidden="true">{t('printer')}</span><span className={compact ? 'preview-domain-label' : undefined}>
+        {compact && <FdmPrinter size={16} aria-hidden="true" />}{job.printer}
+      </span></td>
       <td role="cell"><StatusBadge tone={tones[job.status]}>{t(job.status)}</StatusBadge></td>
-      <td role="cell" className="preview-number"><span className="preview-cell-label" aria-hidden="true">{t('accepted')}</span>{job.accepted} / {job.required}</td>
+      <td role="cell" className="preview-number"><span className="preview-cell-label" aria-hidden="true">{t('accepted')}</span><span className={compact ? 'preview-job-quantity' : undefined}>
+        {job.accepted == null ? `${t('unknownQuantity')} / ${job.required}` : `${job.accepted} / ${job.required}`}
+        {compact && job.accepted !== job.required && <RecordedBar value={job.accepted} max={job.required}
+          label={t('jobProgress', { id: job.id, accepted: job.accepted, required: job.required })} />}
+      </span></td>
       {!dashboard && <td role="cell" className="preview-number"><span className="preview-cell-label" aria-hidden="true">{t('cost')}</span>{money(job.cost)}</td>}
     </tr>)}</tbody>
   </table>;
 }
 
-function StockPanel() {
+function StockPanel({ compact }) {
   const { t, material } = usePreviewCopy();
   return <Panel id="stock" title={t('stock')} description={t('stockBasis')}>
     <ul className="preview-stock">
       {stock.map(({ material: id, balance, minimum }) => <li key={id}>
-        <div><strong>{material(id)}</strong>{minimum != null && <small>{t('threshold')} {formatWeight(minimum)}</small>}</div>
+        <div><strong className={compact ? 'preview-domain-label' : undefined}>
+          {compact && <FilamentSpool size={16} aria-hidden="true" />}{material(id)}
+        </strong>{minimum != null && <small>{t('threshold')} {formatWeight(minimum)}</small>}</div>
         <div className="preview-stock-value">
           {balance != null && <strong className="preview-number">{formatWeight(balance)}</strong>}
           <StatusBadge tone={balance == null ? 'neutral' : balance < minimum ? 'warning' : 'success'}>
@@ -123,12 +137,12 @@ function CostBreakdown({ bars = false }) {
   </div>;
 }
 
-function MetricStrip({ path }) {
+function MetricStrip({ path, unavailable }) {
   const { t } = usePreviewCopy();
   return <div className="preview-metrics">
     <KpiCard label={t('jobCount')} value={jobs.length} note={t('jobNote')} icon={ClipboardList} to={path('production')} />
     <KpiCard label={t('acceptedCount')} value={110} note={t('acceptedNote')} icon={Boxes} to={path('production')} />
-    <KpiCard label={t('cost')} value={money(14164)} note={t('costNote')} icon={Wallet} to={path('dashboard', null, '#costs')} />
+    <KpiCard label={t('cost')} value={money(unavailable ? null : 14164)} note={unavailable ? undefined : t('costNote')} icon={Wallet} to={path('dashboard', null, '#costs')} />
     <KpiCard label={t('lowStock')} value={1} note={t('lowStockNote')} icon={Package} to={path('dashboard', null, '#stock')} />
   </div>;
 }
@@ -147,7 +161,24 @@ function NextAction({ title, description, children, action }) {
   </section>;
 }
 
-function Dashboard({ guided, path }) {
+function CompactCosts({ unavailable }) {
+  const { t } = usePreviewCopy();
+  const total = Object.values(costParts).reduce((sum, amount) => sum + amount, 0);
+  return <Panel id="costs" title={t('costBreakdown')}>
+    {unavailable ? <p className="preview-cost-unavailable">{t('unavailable')}</p> : <dl className="preview-cost-summary">
+      {Object.entries(costParts).map(([label, amount]) => <div key={label}>
+        <dt>{t(label)}</dt><dd className="preview-number">{money(amount)}</dd>
+        <div className="preview-bar-track" aria-hidden="true"><span style={{ width: `${amount / total * 100}%` }} /></div>
+      </div>)}
+    </dl>}
+    <details className="preview-disclosure preview-cost-disclosure">
+      <summary>{t('costCoverage')} <ChevronDown size={16} aria-hidden="true" /></summary>
+      <p>{t(unavailable ? 'missingCostBasis' : 'costBasis')}</p>
+    </details>
+  </Panel>;
+}
+
+function Dashboard({ guided, compact, unavailable, path }) {
   const { t, model } = usePreviewCopy();
   const outstanding = jobs.filter(job => job.status !== 'complete');
   return <>
@@ -158,20 +189,20 @@ function Dashboard({ guided, path }) {
       action={<ArrowLink to={path('production', { filter: 'remaining' })} primary>{t('openJobs')}</ArrowLink>}>
       <Progress accepted={order.accepted} required={order.required} />
     </NextAction>}
-    <MetricStrip path={path} />
+    <MetricStrip path={path} unavailable={compact && unavailable} />
     <div className="preview-dashboard-grid">
       <div className="preview-stack">
-        <Panel id="work" title={t('work')} description={guided ? undefined : t('workHelp')}
-          action={<ArrowLink to={path('production', { filter: 'remaining' })}>{t('openJobs')}</ArrowLink>}>
-          <JobTable records={outstanding} path={path} dashboard />
+        <Panel id="work" title={t('work')} description={guided || compact ? undefined : t('workHelp')}
+          action={outstanding.length > 0 && <ArrowLink to={path('production', { filter: 'remaining' })}>{t(compact ? 'reviewJobs' : 'openJobs')}</ArrowLink>}>
+          <JobTable records={outstanding} path={path} compact={compact} dashboard />
         </Panel>
-        {guided ? <Panel id="costs" title={t('costBreakdown')}><CostBreakdown bars /></Panel>
+        {compact ? <CompactCosts unavailable={unavailable} /> : guided ? <Panel id="costs" title={t('costBreakdown')}><CostBreakdown bars /></Panel>
           : <details className="preview-disclosure" id="costs">
           <summary>{t('showCost')} <ChevronDown size={16} aria-hidden="true" /></summary>
           <CostBreakdown />
         </details>}
       </div>
-      <StockPanel />
+      <StockPanel compact={compact} />
     </div>
   </>;
 }
@@ -181,7 +212,7 @@ function JobDetail({ job }) {
   return <Panel id="job-detail" title={model(job.model)} description={`${job.id} · ${job.printer}`}>
     <div className="preview-detail">
       <StatusBadge tone={tones[job.status]}>{t(job.status)}</StatusBadge>
-      <Progress accepted={job.accepted} required={job.required} />
+      {job.accepted == null ? <p>{t('unknownQuantity')}</p> : <Progress accepted={job.accepted} required={job.required} />}
       <dl className="preview-values">
         <div><dt>{t('materialCost')}</dt><dd>{material(job.material)}</dd></div>
         <div><dt>{t('duration')}</dt><dd>{formatDuration(job.minutes)}</dd></div>
@@ -192,13 +223,14 @@ function JobDetail({ job }) {
   </Panel>;
 }
 
-function Production({ guided, path, params }) {
+function Production({ guided, compact, unavailable, path, params }) {
   const { t, model } = usePreviewCopy();
   const filter = params.get('filter') === 'remaining' ? 'remaining' : 'all';
-  const records = filter === 'all' ? jobs : jobs.filter(job => job.status !== 'complete');
-  const selected = jobs.find(job => job.id === params.get('job'));
+  const source = unavailable ? jobs.map(job => job.id === 'PJ-1047' ? { ...job, accepted: null, cost: null, status: 'jobUnknown' } : job) : jobs;
+  const records = filter === 'all' ? source : source.filter(job => job.status !== 'complete');
+  const selected = source.find(job => job.id === params.get('job'));
   return <>
-    <PageHeader title={t('production')} description={t('productionDescription')}>
+    <PageHeader icon={compact ? ClipboardList : undefined} title={t('production')} description={t('productionDescription')}>
       <span className="preview-period">{t('period')}</span>
     </PageHeader>
     {guided && <NextAction title={model(order.model)} description={t('runNote')}
@@ -222,19 +254,22 @@ function Production({ guided, path, params }) {
           <Progress accepted={job.accepted} required={job.required} />
           <div className="preview-job-cost"><small>{t('cost')}</small><strong className="preview-number">{money(job.cost)}</strong></div>
         </li>)}
-      </ul> : <JobTable records={records} path={path} filter={filter} />}
+      </ul> : <JobTable records={records} path={path} filter={filter} compact={compact} />}
     </Panel>
   </>;
 }
 
-function OrderProgress({ guided }) {
+function OrderProgress({ guided, compact, accepted }) {
   const { t } = usePreviewCopy();
   return <Panel id="fulfilment" title={t('orderProgress')} description={t('progressHelp')}
     action={<HelpTooltip label={t('orderProgress')}>{t('acceptedHelp')}</HelpTooltip>}>
     {guided && <div className="preview-detail"><Progress accepted={order.accepted} required={order.required} /></div>}
     <dl className="preview-stages">
-      {[['required', order.required], ['acceptedStage', order.accepted], ['reserved', order.reserved], ['shipped', order.shipped]].map(([label, count]) =>
-        <div key={label}><dt>{t(label)}</dt><dd className="preview-number">{t('quantity', { count })}</dd></div>)}
+      {[['required', order.required], ['acceptedStage', accepted], ['reserved', order.reserved], ['shipped', order.shipped]].map(([label, count]) =>
+        <div key={label}><dt>{t(compact && label === 'acceptedStage' ? 'acceptedAgainstOrdered' : label)}</dt><dd className="preview-number">{count == null ? t('unknownQuantity') : t('quantity', { count })}
+          {compact && label === 'acceptedStage' && <RecordedBar value={count} max={order.required}
+            label={t('orderAccepted', { id: order.id, accepted: count, required: order.required })} />}
+        </dd></div>)}
     </dl>
   </Panel>;
 }
@@ -249,12 +284,12 @@ function OrderFinance() {
   </Panel>;
 }
 
-function OrderActivity({ guided }) {
+function OrderActivity({ guided, unavailable }) {
   const { t } = usePreviewCopy();
   const events = [['eventReserved', 12], ['eventAccepted', 12], ['eventPaid', 10], ['eventConfirmed', 9]];
   return <Panel id="activity" title={t('activity')}>
     <ol role="list" className={guided ? 'preview-timeline' : 'preview-activity'}>
-      {events.map(([event, day]) => <li key={event}>
+      {events.filter(([event]) => !unavailable || event !== 'eventAccepted').map(([event, day]) => <li key={event}>
         <span>{t(event)}{event === 'eventPaid' && ` · ${money(order.received)}`}</span>
         <time dateTime={`2026-12-${String(day).padStart(2, '0')}`}>{date([day])}</time>
       </li>)}
@@ -262,8 +297,12 @@ function OrderActivity({ guided }) {
   </Panel>;
 }
 
-function Business({ guided, path }) {
+function Business({ guided, compact, unavailable, path }) {
   const { t, model } = usePreviewCopy();
+  const accepted = unavailable ? null : order.accepted;
+  const nextRun = compact && accepted != null && accepted < order.required
+    ? jobs.find(job => order.linkedJobs.includes(job.id) && job.status === 'planned')
+    : null;
   return <>
     <p className="preview-breadcrumb">{t('business')} <span aria-hidden="true">/</span> <b>{order.id}</b></p>
     <PageHeader title={model(order.model)} description={`${order.customer} · ${t('businessDescription')}`}>
@@ -271,12 +310,13 @@ function Business({ guided, path }) {
     </PageHeader>
     {guided ? <NextAction title={t('reviewProduction')} description={t('runNote')}
       action={<ArrowLink to={path('production', { filter: 'remaining' })} primary>{t('openJobs')}</ArrowLink>} />
-      : <section className="preview-order-action"><span><strong>{t('next')}</strong> {t('reviewProduction')}</span>
-        <ArrowLink to={path('production', { filter: 'remaining' })}>{t('openJobs')}</ArrowLink></section>}
+      : (!compact || nextRun) && <section className="preview-order-action"><span><strong>{t('next')}</strong> {t('reviewProduction')}</span>
+        <ArrowLink to={nextRun ? path('production', { job: nextRun.id, filter: 'remaining' }, '#job-detail') : path('production', { filter: 'remaining' })}>
+          {t(nextRun ? 'reviewJob' : 'openJobs')}</ArrowLink></section>}
     <div className="preview-order-grid">
-      <OrderProgress guided={guided} />
+      <OrderProgress guided={guided} compact={compact} accepted={accepted} />
       <OrderFinance />
-      <OrderActivity guided={guided} />
+      <OrderActivity guided={guided} unavailable={unavailable} />
     </div>
   </>;
 }
@@ -305,11 +345,11 @@ function PreviewState({ page, scenario }) {
   </>;
 }
 
-function Navigation({ page, businessEnabled, path }) {
+function Navigation({ page, businessEnabled, path, compact }) {
   const { t } = usePreviewCopy();
   const links = Object.entries(pages).filter(([key]) => businessEnabled || key !== 'business')
     .map(([key, icon]) => {
-      const Icon = icon;
+      const Icon = compact && key === 'production' ? ClipboardList : icon;
       return <Link key={key} to={path(key, null, '#workspace')} aria-current={key === page ? 'page' : undefined}>
         <Icon size={17} aria-hidden="true" />{t(key)}
       </Link>;
@@ -339,6 +379,8 @@ export default function Preview() {
   const requested = params.get('screen');
   const page = Object.hasOwn(pages, requested) && (requested !== 'business' || module === 'enabled') ? requested : 'dashboard';
   const guided = direction === 'b';
+  const compact = direction === 'c';
+  const unavailable = compact && scenario === 'unavailable';
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -367,6 +409,8 @@ export default function Preview() {
   const screen = { dashboard: Dashboard, production: Production, business: Business };
   const Screen = screen[page];
 
+  if (requested === 'icons') return <IconSheet />;
+
   return <>
     <div className="preview-controls">
       <strong><CircleAlert size={16} aria-hidden="true" />{t('preview')}</strong>
@@ -377,12 +421,13 @@ export default function Preview() {
         </select>
       </label>)}
     </div>
-    <div className={`preview-app ${guided ? 'preview-guided' : 'preview-operational'}`}>
+    <div className={`preview-app ${guided ? 'preview-guided' : compact ? 'preview-compact' : 'preview-operational'}`}>
       <a className="preview-skip" href="#workspace">{t('skip')}</a>
-      <Navigation page={page} businessEnabled={module === 'enabled'} path={path} />
+      <Navigation page={page} businessEnabled={module === 'enabled'} path={path} compact={compact} />
       <main id="workspace" tabIndex={-1}>
         <div className="preview-content">
-          {scenario === 'populated' ? <Screen guided={guided} path={path} params={params} /> : <PreviewState page={page} scenario={scenario} />}
+          {!['empty', 'loading'].includes(scenario) ?
+            <Screen guided={guided} compact={compact} unavailable={unavailable} path={path} params={params} /> : <PreviewState page={page} scenario={scenario} />}
         </div>
       </main>
     </div>

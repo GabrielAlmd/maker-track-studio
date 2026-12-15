@@ -1,4 +1,4 @@
-// Fixed presentation inputs for both directions. Counts represent recorded
+// Fixed presentation inputs for all directions. Counts represent recorded
 // production and ledger stock. They carry no machine telemetry or live data.
 export const jobs = [
   { id: 'PJ-1048', model: 0, printer: 'Workshop A1', material: 0, date: [12, 9, 20], status: 'complete', accepted: 24, required: 24, minutes: 248, cost: 1968 },
@@ -18,6 +18,7 @@ export const costParts = { materialCost: 7514, machineCost: 4500, energyCost: 21
 
 export const order = {
   id: 'SO-0216', customer: 'Atelier Vale', model: 1,
+  linkedJobs: ['PJ-1047', 'PJ-1046'],
   required: 60, accepted: 36, reserved: 24, shipped: 0,
   total: 24000, received: 9600, outstanding: 14400,
 };

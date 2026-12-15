@@ -58,7 +58,7 @@ try {
   }
 
   async function capture(name) {
-    if (update) {
+    if (update && name.startsWith('c-')) {
       // Capture the app only. Theme, locale and scenario controls belong to the review harness.
       await page.locator('.preview-app').screenshot({ path: join(gallery, name + '.png'), animations: 'disabled' });
     }
@@ -78,6 +78,7 @@ try {
         '.preview-content > header .ui-text-muted', '.preview-breadcrumb', '.preview-next-label',
         '.dashboard-kpi-note', '.preview-section-heading p', '.preview-link', '.preview-job-link',
         '.preview-stock-value .status-badge', '.preview-money dt', '.preview-app .page-action',
+        '.preview-cost-summary dt', '.preview-domain-label', '.preview-cost-unavailable',
       ].join(','))].flatMap(element => {
         ctx.clearRect(0, 0, 1, 1);
         const backgrounds = [];
@@ -103,7 +104,8 @@ try {
     en: { dashboard: 'Dashboard', production: 'Print jobs', business: 'Mounting brackets' },
     'pt-PT': { dashboard: 'Painel', production: 'Trabalhos de impressão', business: 'Suportes de fixação' },
   };
-  for (const direction of ['a', 'b']) {
+  const measurements = [];
+  for (const direction of ['a', 'b', 'c']) {
     for (const screen of ['dashboard', 'production', 'business']) {
       for (const theme of ['light', 'dark']) {
         for (const [width, language] of [[1440, 'en'], [390, 'pt-PT']]) {
@@ -113,6 +115,18 @@ try {
           if (screen === 'business') {
             await expect(page.getByText(language === 'en' ? 'Partially paid' : 'Parcialmente paga')).toBeVisible();
             await expect(page.getByText(language === 'en' ? '€144.00' : /144,00\s*€/)).toBeVisible();
+          }
+          if (theme === 'light') {
+            measurements.push(await page.locator('.preview-app').evaluate((app, direction) => {
+              const rows = [...app.querySelectorAll('tbody tr, .preview-job-list li')];
+              const completeRows = rows.filter(row => {
+                const { top, bottom } = row.getBoundingClientRect();
+                return top >= 0 && bottom <= innerHeight;
+              });
+              return { direction, width: innerWidth, screen: new URLSearchParams(location.search).get('screen'),
+                appHeight: Math.round(app.getBoundingClientRect().height),
+                contentHeight: Math.round(app.querySelector('.preview-content').getBoundingClientRect().height), fullyVisibleRows: completeRows.length };
+            }, direction));
           }
           await capture(`${direction}-${screen}-${theme}-${language}`);
         }
@@ -128,6 +142,54 @@ try {
     await expect(page.getByRole('status')).toHaveText('Loading workspace records…');
     assert.equal(await page.locator('.page-loading svg').evaluate(svg => getComputedStyle(svg).animationName), 'none');
     await capture(`${direction}-loading-dark-en`);
+  }
+
+  console.table(measurements);
+  const productionRows = direction => measurements.find(row => row.width === 1440 && row.direction === direction && row.screen === 'production').fullyVisibleRows;
+  assert.equal(productionRows('c'), productionRows('a'));
+  assert.equal(productionRows('c'), 5);
+
+  await open({ direction: 'c', screen: 'production' });
+  await expect(page.getByRole('progressbar', { name: 'Job PJ-1047, 36 of 40 units accepted' })).toHaveAttribute('max', '40');
+  await expect(page.getByRole('progressbar', { name: 'Job PJ-1046, 0 of 24 units accepted' })).toHaveAttribute('value', '0');
+  await expect(page.getByRole('progressbar', { name: /PJ-1048/ })).toHaveCount(0);
+  await open({ direction: 'c', screen: 'production', scenario: 'unavailable', theme: 'dark', language: 'pt-PT', width: 390 });
+  const unknownRow = page.getByRole('row').filter({ hasText: 'PJ-1047' });
+  await expect(unknownRow).toContainText('Por registar / 40');
+  await expect(unknownRow.getByRole('progressbar')).toHaveCount(0);
+  await capture('c-unavailable-production-dark-pt-PT');
+
+  await open({ direction: 'c', screen: 'business', scenario: 'unavailable' });
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(page.getByText('Not recorded', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review remaining run' })).toHaveCount(0);
+  await capture('c-unavailable-business-light-en');
+
+  await open({ direction: 'c', screen: 'dashboard', scenario: 'unavailable' });
+  await expect(page.locator('.preview-cost-unavailable')).toHaveText('Data unavailable');
+  await expect(page.locator('.preview-cost-summary')).toHaveCount(0);
+  await capture('c-unavailable-dashboard-light-en');
+
+  await open({ direction: 'c' });
+  await page.getByRole('link', { name: /Recorded cost/ }).click();
+  await expect(page.getByRole('heading', { name: 'Recorded cost breakdown' })).toBeFocused();
+  await expect(page.getByText('€75.14', { exact: true })).toBeVisible();
+  await page.getByText('Cost basis', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('4 jobs with recorded costs. Planned jobs have no recorded cost.')).toBeVisible();
+  await open({ direction: 'c', screen: 'business' });
+  await expect(page.getByRole('progressbar', { name: 'Order SO-0216, 36 of 60 ordered units accepted' })).toHaveAttribute('max', '60');
+  await page.getByRole('link', { name: 'Review remaining run' }).click();
+  await expect(page.getByRole('heading', { name: 'Mounting brackets', exact: true })).toBeFocused();
+
+  for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width: 1040, height: 620 });
+    await page.goto(origin + '/' + entry + '?direction=c&screen=icons&theme=' + theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('.preview-icon-sizes svg[width="16"]')).toHaveCount(6);
+    await expect(page.getByRole('button', { name: 'Unavailable material' })).toBeDisabled();
+    await page.evaluate(() => document.fonts.ready);
+    if (update) await page.locator('.preview-icon-sheet').screenshot({ path: join(gallery, 'c-icons-' + theme + '.png') });
   }
 
   await open({ direction: 'b', width: 390, module: 'disabled', screen: 'business', language: 'pt-PT' });
@@ -172,7 +234,7 @@ try {
 
   assert.deepEqual(blocked, [], 'Unsupported or external requests');
   assert.deepEqual(errors, [], 'Browser errors');
-  console.log('Passed 24 capture variants, 12 additional 900px and 320px layouts, four state fixtures and contrast, keyboard, navigation, localization and asset checks.');
+  console.log('Passed 36 screen variants, 18 additional reflow checks, nine state fixtures, two icon sheets and data semantics, contrast, keyboard, localization and asset checks.');
 } finally {
   await browser?.close();
   await rm(output, { recursive: true, force: true });
