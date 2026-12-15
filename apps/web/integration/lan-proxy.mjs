@@ -720,7 +720,8 @@ async function exerciseProposalDecline(page, budgetURL) {
   await discount.getByLabel('Discount', { exact: true }).selectOption('percent');
   await discount.getByLabel('Rate (%)').fill('12.5');
   await page.getByRole('button', { name: 'Save draft revision' }).click();
-  await expect(page.getByText('€21.00', { exact: true })).toBeVisible();
+  const netPrice = page.locator('dt').filter({ hasText: /^Net price$/ }).locator('..').getByRole('definition');
+  await expect(netPrice).toHaveText('€21.00');
   await expect(discount.getByLabel('Rate (%)')).toHaveValue('12.50');
   await page.getByRole('button', { name: 'Issue proposal' }).click();
   await expect(page.getByText('Proposal total €21.00')).toBeVisible();
