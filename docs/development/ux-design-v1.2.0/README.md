@@ -1,6 +1,6 @@
 # UX-03 visual direction review
 
-**AWAITING DESIGN APPROVAL**
+**Direction C approved · Phase A evidence**
 
 Maker Track Studio v1.2.0 · Phase A · 15 December 2026 · Maintainer review
 
@@ -124,4 +124,4 @@ Approve **A · Operational workspace** as the default foundation. It makes job i
 
 ## Maintainer decision
 
-Review [Direction C](direction-c.md) and approve it or request a targeted revision. Phase B begins with explicit maintainer approval. Its durable usage guidance belongs in the shared component catalogue. This folder and the preview entry are temporary evidence retained through #99.
+The maintainer approved [Direction C](direction-c.md) on 15 December 2026. Follow the [authoritative visual foundation](../../architecture/VISUAL_FOUNDATION.md) for v1.2.0 usage guidance. This folder and the preview entry are temporary evidence retained through #99.

@@ -4,12 +4,13 @@ import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
-  Printer,
+  ClipboardList,
   ShoppingCart,
   Boxes,
   Settings,
   FileArchive,
 } from 'lucide-react';
+import { FdmPrinter, FilamentSpool } from '../ui/DomainIcons';
 import { useTranslation } from 'react-i18next';
 import { useFeatures } from '../../contexts/featureState';
 import { navigationContributions } from '../../modules';
@@ -43,11 +44,11 @@ function Layout() {
 
   const navigation = [
     { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
-    { name: t('nav.printJobs'), href: '/print-jobs', icon: Printer },
-    { name: t('nav.printers'), href: '/printers', icon: Printer },
+    { name: t('nav.printJobs'), href: '/print-jobs', icon: ClipboardList },
+    { name: t('nav.printers'), href: '/printers', icon: FdmPrinter },
     { name: t('nav.models'), href: '/models', icon: Boxes },
     { name: t('nav.inventory'), href: '/inventory', icon: Package },
-    { name: t('nav.filaments'), href: '/filaments', icon: Package },
+    { name: t('nav.filaments'), href: '/filaments', icon: FilamentSpool },
     { name: t('nav.purchases'), href: '/purchases', icon: ShoppingCart },
     { name: t('nav.reports'), href: '/reports', icon: FileArchive },
     ...(!featuresLoading ? navigationContributions(features, t) : []),

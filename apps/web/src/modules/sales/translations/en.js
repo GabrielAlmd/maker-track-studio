@@ -337,6 +337,7 @@ export default {
       orderStatus: 'Order production: {{status}}', refresh: 'Refresh production',
       states: { not_started: 'Not started', planned: 'Planned', in_progress: 'In progress', complete: 'Complete', cancelled: 'Cancelled' },
       title: 'Production plan', required: 'Required', planned: 'Planned', accepted: 'Accepted', allocated: 'Allocated', outstanding: 'Outstanding',
+      acceptedProgress: '{{model}}, {{accepted}} of {{required}} required units accepted',
       find: 'Find run items', more: 'Load more run items', select: 'Compatible run items', choose: 'Select a run item', add: 'Add run item',
       source: '{{date}} · Run {{run}} · Item {{item}} · {{status}}', sourceCapacity: 'Run item capacity: {{planned}} planned · {{accepted}} accepted · {{available}} available to allocate',
       empty: 'No more compatible run items.', modelRequired: 'Link a catalog model in the source budget to plan production for this line.',

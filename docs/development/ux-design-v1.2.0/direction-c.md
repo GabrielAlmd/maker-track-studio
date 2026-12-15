@@ -1,6 +1,6 @@
 # Direction C · Compact visual workspace
 
-**AWAITING DESIGN APPROVAL · Issue #91 · Revised Phase A**
+**Approved by the maintainer · Issue #91 · Phase A evidence**
 
 Direction C keeps Direction A’s structure and uses small graphics where they help compare recorded quantities. [Shared spacing and visual foundation](foundation-proposal.md) · [Iconography review and comparison sheets](iconography.md) · [Original A and B evidence](README.md)
 
@@ -53,4 +53,4 @@ Approve Direction C as the shared foundation for #92–#99. Retaining the table 
 
 The Chromium harness exercised 36 screen variants across A, B and C, 18 additional reflow checks at 320 and 900 px, nine state fixtures, two icon sheets, keyboard focus, sampled contrast, localization, reduced motion and local asset requests. It checked scoped progress, known zero, unavailable values, expandable cost basis and the conditional order action. Frontend lint passed, and all 19 files in the default frontend build matched the `develop` build byte for byte. Packaged-runtime and screen-reader testing remain for the approved implementation.
 
-Approve C or request a targeted revision. The prototype screens, provisional icons and captures stay in the temporary review scope until a maintainer decision.
+The maintainer approved Direction C on 15 December 2026. The [authoritative production foundation](../../architecture/VISUAL_FOUNDATION.md) records the approval. This page retains the prototype evidence used for the decision.

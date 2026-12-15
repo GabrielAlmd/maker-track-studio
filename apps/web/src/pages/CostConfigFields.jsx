@@ -1,6 +1,6 @@
 import { LockKeyhole } from 'lucide-react';
 import HelpTooltip from '../components/ui/HelpTooltip';
-import { COST_SETTINGS, machineRates, normalizeCostValue, settingLockReason, translatedCostSetting, valueError } from './costSettings';
+import { COST_SETTINGS, MACHINE_COST_MODES, machineRates, normalizeCostValue, settingLockReason, translatedCostSetting, valueError } from './costSettings';
 import { VALUE_FALLBACKS, formatCurrency, formatNumber } from '../utils/formatters';
 import { useTranslation } from 'react-i18next';
 
@@ -46,12 +46,9 @@ export default function CostConfigFields({ values, availableKeys, register, erro
     {available.has('machine_cost_mode') && <fieldset className="mb-6">
       <legend className="mb-3 text-base font-semibold ui-text-primary">{t('costSettings.mode')} <HelpTooltip label={t('costSettings.machineCalculation')}>{translatedCostSetting('machine_cost_mode', t)[1]}</HelpTooltip></legend>
       <div className="grid gap-3 sm:grid-cols-2">
-        {[
-          ['0', t('costSettings.simple'), t('costSettings.simpleHelp')],
-          ['1', t('costSettings.advanced'), t('costSettings.advancedHelp')],
-        ].map(([value, label, description]) => <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${values.machine_cost_mode === value ? 'ui-border-primary ui-tone-primary ring-1 ui-focus-ring' : 'ui-border-subtle hover:ui-border-primary'}`}>
+        {MACHINE_COST_MODES.map(([value, label, description]) => <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${values.machine_cost_mode === value ? 'ui-border-primary ui-tone-primary ring-1 ui-focus-ring' : 'ui-border-subtle hover:ui-border-primary'}`}>
           <input {...register('machine_cost_mode')} type="radio" value={value} className="mt-1 accent-blue-600" />
-          <span><span className="block font-semibold ui-text-primary">{label}</span><span className="mt-1 block text-sm ui-text-secondary">{description}</span></span>
+          <span><span className="block font-semibold ui-text-primary">{t(label)}</span><span className="mt-1 block text-sm ui-text-secondary">{t(description)}</span></span>
         </label>)}
       </div>
     </fieldset>}

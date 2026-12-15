@@ -1,4 +1,4 @@
-export function FieldError({ id, children, className = 'ui-text-danger text-xs mt-1' }) {
+export function FieldError({ id, children, className = 'field-error' }) {
   return typeof children === 'string' && children ? <p id={id} role="alert" className={className}>{children}</p> : null;
 }
 

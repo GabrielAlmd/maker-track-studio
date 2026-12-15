@@ -18,6 +18,6 @@ These original A and B Chromium captures use the same synthetic workspace in bot
 | Empty setup, narrow PT-PT | [Light](screenshots/a-empty-light-pt-PT.png) | [Light](screenshots/b-empty-light-pt-PT.png) |
 | Loading jobs, desktop EN | [Dark](screenshots/a-loading-dark-en.png) | [Dark](screenshots/b-loading-dark-en.png) |
 
-Run `node apps/web/visual/ux-03/check.mjs` from the repository root to exercise the matrix using the installed Playwright Chromium. Add `--update` to regenerate the Direction C review images while preserving these original captures. The check builds a separate entry under a temporary directory, serves it through Playwright request interception, and checks for external requests. The regular application entry and permanent visual catalogue have their own checks.
+Run `node apps/web/visual/ux-03/check.mjs` from the repository root to exercise the matrix using the installed Playwright Chromium. Add `--update` to regenerate the Direction C review images while preserving these original captures. Run from Phase A commit `a6e1296` to reproduce the original layout and measurements. The check builds a separate entry under a temporary directory, serves it through Playwright request interception, and checks for external requests. The regular application entry and permanent visual catalogue have their own checks.
 
 [Return to the design comparison](README.md)
