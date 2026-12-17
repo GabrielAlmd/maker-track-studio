@@ -42,3 +42,6 @@ snapshot and does not establish permanent loss. See the [recovery contract](../.
 The Business finance owner should verify the intended header basis for UX01-14.
 The finance endpoint and posted amounts reconciled. The issue is the conflicting
 status presentation after a refund.
+
+The [UX-04 validation record](ux-04-validation.md) tracks the implementation
+and replays the affected checkpoints while retaining this audit baseline.

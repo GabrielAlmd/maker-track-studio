@@ -177,7 +177,13 @@ export default {
     "imported": "Estimativa importada",
     "tool": "Ferramenta importada {{number}} — associe um filamento",
     "reading": "A ler resumos do slicer…",
-    "review": "Execuções adicionadas; entradas existentes mantidas. Reveja quantidades e filamentos antes de guardar. Preencha quantidades e desperdício incluído em falta. Estimativas não deduzem stock.",
+    reviewPlates_one: '{{count}} placa importada. Reveja as quantidades e as associações de filamentos antes de guardar.',
+    reviewPlates_other: '{{count}} placas importadas. Reveja as quantidades e as associações de filamentos antes de guardar.',
+    mappingNeeded: 'Por associar filamentos',
+    quantityNeeded: 'Quantidade por indicar',
+    reviewNeeded: 'Estimativas por rever',
+    plateReviewed: 'Estimativas importadas',
+    extraMaterials: 'Materiais adicionais',
     "invalid": "Não foi possível importar os ficheiros selecionados. Volte a exportar um ficheiro de texto .gcode no formato PrusaSlicer com estimativas de peso ou tempo, ou um ficheiro Bambu .3mf com a disposição das placas. Verifique os limites indicados acima e tente novamente. Não foram adicionadas execuções.",
     "inspectionUnavailable": "Não foi possível analisar os ficheiros 3MF. Verifique a ligação à aplicação e tente novamente. Não foram adicionadas execuções.",
     "restart": "Reinicie a aplicação antes de importar. Continua a ser possível restaurar uma cópia de segurança. Não foram adicionadas execuções.",
@@ -276,6 +282,8 @@ export default {
     "terminal": "Esta execução mantém o registo original. Adicione uma execução para reimprimir.",
     "quantities": "Ao concluir, aceites + rejeitadas devem corresponder às tentadas. Execuções falhadas e canceladas não aceitam peças.",
     "weights": "Os gramas medidos incluem desperdício físico. Estimativas não representam consumo registado.",
+    planEstimates: 'As estimativas não representam consumo registado.',
+    reviewPlannedActuals: 'Numa execução planeada, coloque as contagens reais a zero e mantenha os materiais como estimativas.',
     "validation": "Verifique a impressora, quantidades, tempo e pesos. Quantidades devem ser inteiras e pesos positivos."
   },
   common: {
@@ -294,7 +302,7 @@ export default {
     saveError: 'Não foi possível guardar a preferência de idioma. Tente novamente.',
   },
   nav: {
-    primary: 'Navegação principal', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
+    primary: 'Navegação principal', sections: 'Todas as secções', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
     models: 'Modelos', inventory: 'Inventário', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
   },
   reports: {

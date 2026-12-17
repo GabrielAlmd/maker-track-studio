@@ -25,7 +25,7 @@ export default function OrderProductionEditor({ orderId, line, jobId, onClose, o
   const { data, loading, error, refetch } = useApi(load);
   const { rows, failed, stock } = useEstimateStock(!jobId);
 
-  if (loading || error || (!jobId && rows === null && !failed)) return <Modal title={t(jobId ? 'production.runs' : 'sales.production.create')} onClose={onClose} size="wide">
+  if (loading || error || (!jobId && rows === null && !failed)) return <Modal title={t(jobId ? 'production.runs' : 'sales.production.create')} onClose={onClose} size="wide" focusTitle>
     {error ? <InlineError title={t('sales.production.planLoadError')} onRetry={refetch} /> : <LoadingState />}
   </Modal>;
 

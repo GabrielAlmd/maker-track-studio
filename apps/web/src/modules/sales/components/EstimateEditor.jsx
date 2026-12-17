@@ -16,8 +16,8 @@ import { getModels } from '../../../services/modelService';
 import { formatCurrencyFromCents } from '../../../utils/formatters';
 import { nullableNumber } from '../../../utils/numberValidation';
 import { FormError } from '../../../components/ui/FormFeedback';
-import { numberField, textField } from '../utils/businessValidation';
-import { EntityField, Field } from './BusinessFields';
+import { hundredthsField, numberField, textField } from '../utils/businessValidation';
+import { EntityField, Field, HundredthsField } from './BusinessFields';
 import PrinterEstimateBasis from './PrinterEstimateBasis';
 import { printerEstimateFields, printerEstimatePayload } from '../utils/printerEstimateBasis';
 
@@ -27,6 +27,7 @@ const assumptions = {
   post_process_cents: [0, Number.MAX_SAFE_INTEGER],
   other_cents: [0, Number.MAX_SAFE_INTEGER],
 };
+const amountFields = new Set(['post_process_cents', 'other_cents']);
 const blankItem = { quantity: 1, name: '', model_id: '', assumptions: { ...Object.fromEntries(Object.keys(assumptions).map((key) => [key, 0])), printer_id: '', printer_basis: '', printer_mix: [], materials: [] } };
 const material = yup.object({
   filament_id: yup.string().required(),
@@ -43,7 +44,8 @@ const budgetSchema = yup.object({
     id: yup.string(), name: textField(200).when('model_id', { is: '', then: (field) => field.required() }),
     model_id: yup.string(), quantity: numberField(1, 1_000_000),
     assumptions: yup.object({
-      ...Object.fromEntries(Object.entries(assumptions).map(([key, bounds]) => [key, numberField(...bounds)])),
+      ...Object.fromEntries(Object.entries(assumptions).map(([key, bounds]) =>
+        [key, (amountFields.has(key) ? hundredthsField : numberField)(...bounds)])),
       ...printerEstimateFields,
       materials: yup.array().max(20).of(material).test('distinct', 'Choose distinct materials', (rows) =>
         !rows || new Set(rows.map((row) => row.filament_id)).size === rows.length),
@@ -189,7 +191,9 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
                 minutes={currentItems?.[index]?.assumptions?.print_time_minutes}
                 defaultPrinter={printers.find(p => p.is_default && !p.is_archived)} setValue={setValue}
                 retained={current && !current.assumptions.printer_id && !current.assumptions.printer_basis} allowPlate />
-              {Object.entries(assumptions).map(([key, [min, max, whole]]) => <Field key={key} label={key} type="number" min={min} max={max} step={whole === false ? 'any' : 1} {...register(`items.${index}.assumptions.${key}`, key === 'print_time_minutes' ? {
+              {Object.entries(assumptions).map(([key, [min, max, whole]]) => amountFields.has(key)
+                ? <HundredthsField key={key} label={key} control={control} name={`items.${index}.assumptions.${key}`} />
+                : <Field key={key} label={key} type="number" min={min} max={max} step={whole === false ? 'any' : 1} {...register(`items.${index}.assumptions.${key}`, key === 'print_time_minutes' ? {
                 onChange: () => setValue(`items.${index}.print_time_edited`, true),
               } : undefined)} error={errors.items?.[index]?.assumptions?.[key]} />)}
             </div>

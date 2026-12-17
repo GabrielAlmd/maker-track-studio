@@ -42,7 +42,7 @@ it('keeps a drafted fulfilment event tied to its lot after refresh failure and r
   saveRecord.mockResolvedValue({ sequence: 5 });
   const { rerender } = render(<OrderFulfilment id="order" allocationRevision={1} />);
   const user = userEvent.setup();
-  expect(await screen.findByRole('combobox')).toHaveValue('Reserve · First lot · allocati (2)');
+  expect(await screen.findByRole('combobox')).toHaveValue('Reserve · First lot · Lot run-a (2 eligible)');
   await user.type(screen.getByLabelText('Reason or shipment reference'), 'Order 101');
   rerender(<OrderFulfilment id="order" allocationRevision={2} />);
   const submit = screen.getByRole('button', { name: 'Record event' });

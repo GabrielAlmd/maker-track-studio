@@ -11,23 +11,23 @@ const fulfilmentTones = {
   cancelled: 'danger',
 };
 
-const paymentTones = { unpaid: 'warning', paid: 'success', refunded: 'neutral' };
+const paymentTones = { unpaid: 'warning', partially_paid: 'warning', paid: 'success', partially_refunded: 'warning', refunded: 'neutral' };
 
-export default function SalesOrderStatus({ fulfilmentStatus, paymentStatus, labelled = false }) {
+export default function SalesOrderStatus({ fulfilmentStatus, paymentStatus, ledgerPayment = false, labelled = false }) {
   const { t } = useTranslation();
   const statuses = [
     {
       key: 'fulfilment',
-      label: t('sales.fulfilmentStatus'),
+      label: t(ledgerPayment ? 'business.orderState' : 'sales.fulfilmentStatus'),
       value: t(`sales.fulfilment.${fulfilmentStatus}`),
       tone: fulfilmentTones[fulfilmentStatus],
     },
-    {
+    ...(paymentStatus ? [{
       key: 'payment',
       label: t('sales.paymentStatus'),
-      value: t(`sales.payment.${paymentStatus}`),
+      value: t(ledgerPayment ? `business.paymentStates.${paymentStatus}` : `sales.payment.${paymentStatus}`),
       tone: paymentTones[paymentStatus],
-    },
+    }] : []),
   ];
 
   return (

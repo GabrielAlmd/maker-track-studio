@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
-import { filaments, installApiFixtures, models, printJobs } from './catalog-fixtures';
+import { filaments, installApiFixtures, models, printJobs, salesOrders } from './catalog-fixtures';
 
 async function expandScrollableAppForScreenshot(page) {
   await page.addStyleTag({
@@ -306,8 +306,10 @@ const scenarios = [
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Date', { exact: true }).fill('2026-09-18');
     await dialog.getByLabel('Import slicer estimates').setInputFiles(['visual/fixtures/plate-a.gcode', 'visual/fixtures/plate-b.gcode']);
-    await expect(dialog.getByText('Imported estimate: plate-a.gcode')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Remove unsaved run' }).first().click();
+    await expect(dialog.getByText('plate-a.gcode', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('plate-b.gcode', { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel('planned', { exact: true })).toHaveCount(2);
+    await expect(dialog.getByLabel('accepted', { exact: true })).toHaveCount(0);
     const firstPlate = dialog.getByRole('group', { name: 'Run 1', exact: true });
     const model = firstPlate.getByRole('combobox', { name: 'Model', exact: true });
     await model.fill('Modular Enclosure');
@@ -316,6 +318,8 @@ const scenarios = [
     await expect(firstPlate.getByText('Imported tool 3 — map to a filament')).toBeVisible();
     await expect(firstPlate.getByRole('status')).toContainText('Material rows were kept.');
     await expect(firstPlate.getByText('Slicer time applies to this plate. Quantity changes do not resize it.')).toBeVisible();
+    const additional = firstPlate.locator('details').filter({ hasText: 'Additional materials' });
+    await expect(additional.getByRole('button', { name: 'Add material' })).toBeHidden();
   } },
   { slug: 'print-jobs-plan', route: 'print-jobs', prepare: async (page) => {
     await ready.printJobs(page);
@@ -621,6 +625,7 @@ const scenarios = [
       await page.getByLabel('Printer cost basis').selectOption('machine');
       await page.getByRole('button', { name: 'Use default printer · A1 – Workshop' }).click();
       await expect(page.getByRole('combobox', { name: 'Printer profile' })).toHaveValue('A1 – Workshop');
+      await page.getByLabel('Post-processing per unit (EUR)').fill('2.50');
     },
   },
   {
@@ -730,12 +735,116 @@ const scenarios = [
     prepare: async (page) => await expect(page.getByRole('link', { name: 'Prototype batch' })).toBeVisible(),
   },
   {
+    slug: 'business-proposal-draft-pt', route: 'business/proposals/new?budget=sample-budget',
+    locale: 'pt-PT', fullPage: true, viewport: { width: 390, height: 844 },
+    setup: page => page.route('**/api/v2/business/budgets/sample-budget', route => route.fulfill({ json: {
+      id: 'sample-budget', revision: 1, title: 'Série de teste', customer_id: '88888888-8888-4888-8888-888888888888',
+      items: [{ id: 'sample-line', name: 'Suporte', estimate: { unit_cents: 1200 } }],
+    } })),
+    prepare: async page => {
+      await expect(page.getByLabel('Montante (EUR)', { exact: true })).toHaveValue('12,00');
+      await page.getByLabel('Válida até').fill('2026-12-15');
+      const discount = page.getByRole('group', { name: 'Desconto da encomenda' });
+      await discount.getByLabel('Desconto', { exact: true }).selectOption('percent');
+      await discount.getByLabel('Taxa (%)').fill('12,5');
+      await expect(discount.getByLabel('Taxa (%)')).toHaveValue('12,5');
+    },
+  },
+  {
+    slug: 'business-order-summary', route: 'business/orders/formal', fullPage: true,
+    prepare: async page => {
+      await expect(page.getByText('2 planned · 1 of 2 accepted · 1 allocated')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Review stock to reserve' })).toBeVisible();
+      await page.getByRole('link', { name: 'Review production and allocations' }).click();
+      await expect(page.getByRole('region', { name: 'Production plan' })).toBeFocused();
+      await page.goBack();
+      await page.getByRole('link', { name: 'Review outstanding balance' }).click();
+      await expect(page.getByRole('region', { name: 'Invoices and payments' })).toBeFocused();
+      await page.goBack();
+      await expect(page.getByRole('link', { name: 'Review outstanding balance' })).toBeVisible();
+    },
+  },
+  {
+    slug: 'business-order-fulfilment', route: 'business/orders/formal', fullPage: true,
+    setup: async page => {
+      await page.route('**/api/v2/business/orders/formal/production', route => route.fulfill({ json: {
+        status: 'complete', revision: 2, editable: true,
+        items: [{
+          status: 'complete', sales_order_item_id: 'soi1', model_name: 'Modular Enclosure', can_link: true,
+          units_required: 2, units_planned: 2, units_accepted: 2, units_allocated: 2, units_outstanding: 0, units_to_plan: 0,
+          links: ['dfea6aa9', 'f031cd77'].map((lot, index) => ({
+            sales_order_item_id: 'soi1', print_run_item_id: lot, units_planned: 1, units_allocated: 1,
+            source: { print_job_id: `synthetic-job-${index + 1}`, print_run_id: ['cc9ab041', '2d8e0b12'][index], print_run_item_id: lot,
+              print_date: `2026-09-${18 + index}T09:30:00Z`, status: 'completed', units_planned: 1, units_accepted: 1, units_available: 0 },
+          })),
+        }],
+      } }));
+      await page.route('**/api/v2/business/orders/formal/fulfilment', route => route.fulfill({ json: {
+      status: 'unfulfilled', cancelled: false, can_cancel: true,
+      lines: [
+        { allocation_id: 'ax-1', run_item_id: 'dfea6aa9', name: 'Modular Enclosure', revision: 3, reservable: 0,
+          reserved: 1, shipped: 0, returned: 0, production: { printer_name: 'A1 – Workshop', print_date: '2026-09-18T09:30:00Z' },
+          events: [{ kind: 'reserve', operation_id: 'hold-1', units: 1, remaining: 1, reason: 'PO-104' }] },
+        { allocation_id: 'ax-2', run_item_id: 'f031cd77', name: 'Modular Enclosure', revision: 4, reservable: 0,
+          reserved: 1, shipped: 0, returned: 0, production: { printer_name: 'P1S – Enclosure', print_date: '2026-09-19T09:30:00Z' },
+          events: [{ kind: 'reserve', operation_id: 'hold-2', units: 1, remaining: 1, reason: 'PO-104' }] },
+      ],
+      } }));
+    },
+    prepare: async page => {
+      await page.getByRole('link', { name: 'Review stock to ship' }).click();
+      const region = page.getByRole('region', { name: 'Order fulfilment' });
+      await expect(region).toBeFocused();
+      const picker = region.getByRole('combobox', { name: 'Action' });
+      await picker.fill('Ship · Modular Enclosure · P1S');
+      await expect(page.getByRole('option', { name: /Ship .*P1S .*Lot f031cd77 \(1 eligible\)/ })).toBeVisible();
+      await picker.press('Enter');
+      await expect(picker).toHaveValue(/Ship .*P1S .*Lot f031cd77/);
+    },
+  },
+  {
     slug: 'business-order-finance', route: 'business/orders/formal?section=financials', fullPage: true,
     prepare: async (page) => {
+      await expect(page.getByLabel('Payment status: Partially paid')).toBeVisible();
       await expect(page.getByText('Workshop deposit', { exact: false })).toBeVisible();
       await expect(page.getByText('Actual cost at dispatch', { exact: true })).toBeVisible();
       await expect(page.getByText('Returned stock cost', { exact: true })).toBeVisible();
       await page.getByLabel('Entry date', { exact: true }).fill('2026-09-19');
+    },
+  },
+  {
+    slug: 'business-order-partial-refund', route: 'business/orders/refund-sample?section=financials', fullPage: true,
+    setup: async page => {
+      const base = salesOrders[0];
+      await page.route('**/api/sales-orders/refund-sample', route => route.fulfill({ json: {
+        ...base, id: 'refund-sample', reference: 'Synthetic finance sample', workflow_version: 2, legacy_write_supported: false,
+        source: 'quick_sale', fulfilment_status: 'confirmed', payment_status: 'unpaid',
+        packaging_cost_cents: 0, shipping_cost_cents: 0, platform_fee_cents: 0, other_cost_cents: 0,
+        items: [{ ...base.items[0], quantity: 2, unit_price_cents: 1200, net_cents: 2400 }],
+        profitability: { state: 'not_calculated', revenue_cents: 2400, additional_costs_cents: 0, margin: { state: 'not_calculated' } },
+      } }));
+      await page.route(/\/api\/v2\/business\/orders\/refund-sample(?:[/?]|$)/, async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/production')) return route.fulfill({ json: { status: 'not_started', revision: 0, editable: true, items: [] } });
+        if (path.endsWith('/fulfilment')) return route.fulfill({ json: { status: 'unfulfilled', cancelled: false, can_cancel: true, lines: [] } });
+        if (!path.endsWith('/finance')) return route.fulfill({ json: { id: 'refund-sample', revision: 1, confirmed_at: '2026-09-18T09:30:00Z' } });
+        return route.fulfill({ json: {
+          payable_cents: 2400, invoiced_cents: 2400, net_paid_cents: 1900, balance_cents: 500,
+          invoice_status: 'recorded', payment_status: 'partially_refunded', overdue: false,
+          entries: [
+            { revision: 1, kind: 'invoice', amount_cents: 2400, reference: 'SYNTH-INV-24', date: '2026-09-18' },
+            { revision: 2, kind: 'payment', amount_cents: 2400, reference: 'SYNTH-RECEIPT-24', date: '2026-09-18' },
+            { revision: 3, kind: 'refund', amount_cents: 500, reference: 'SYNTH-REFUND-5', original_revision: 2, date: '2026-09-19' },
+          ],
+        } });
+      });
+    },
+    prepare: async page => {
+      await expect(page.getByLabel('Payment status: Partially refunded')).toBeVisible();
+      await expect(page.getByText('Fully invoiced · Partially refunded')).toBeVisible();
+      for (const [label, amount] of [['Revenue', '€24.00'], ['Invoiced', '€24.00'], ['Net received', '€19.00'], ['Outstanding balance', '€5.00']]) {
+        await expect(page.getByText(label, { exact: true }).locator('..').getByRole('definition')).toHaveText(amount);
+      }
     },
   },
   {
@@ -1088,6 +1197,30 @@ const scenarios = [
       await ready.dashboard(page);
       await page.getByRole('link', { name: 'Print Jobs', exact: true }).focus();
       await expect(page.getByRole('link', { name: 'Print Jobs', exact: true })).toBeFocused();
+    },
+  },
+  {
+    slug: 'navigation-sections-narrow-pt', route: 'dashboard', locale: 'pt-PT', viewport: { width: 390, height: 844 },
+    prepare: async page => {
+      const nav = page.getByRole('navigation', { name: 'Navegação principal' });
+      const settings = nav.getByRole('link', { name: 'Definições' });
+      const reports = nav.getByRole('link', { name: 'Relatórios e exportação' });
+      const business = nav.getByRole('link', { name: 'Operações comerciais' });
+      await expect(business).toBeVisible();
+      await waitForBundledFonts(page);
+      await settings.focus();
+      await expect(settings).toBeFocused();
+      await expect(settings).toBeInViewport({ ratio: 0.99 });
+      await page.keyboard.press('Shift+Tab');
+      await expect(business).toBeFocused();
+      await expect(business).toBeInViewport({ ratio: 0.99 });
+      await page.keyboard.press('Shift+Tab');
+      await expect(reports).toBeFocused();
+      await expect(reports).toBeInViewport({ ratio: 0.99 });
+      const toggle = page.getByRole('button', { name: 'Todas as secções' });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      for (const link of [reports, business, settings]) await expect(link).toBeInViewport({ ratio: 0.99 });
     },
   },
   {
