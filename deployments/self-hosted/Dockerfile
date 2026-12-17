@@ -16,8 +16,11 @@ COPY apps/api/ ./
 RUN CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /server ./cmd/server
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /selfhostctl ./cmd/selfhostctl
 
-FROM alpine:3.23.7 AS runtime
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tini curl nginx && addgroup -g 10001 maker && adduser -D -u 10001 -G maker maker \
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
+# BusyBox r2 fixes CVE-2026-38754 on Alpine 3.25. Require the r9 security update or newer.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache 'busybox>=1.38.0-r9' 'busybox-binsh>=1.38.0-r9' 'ssl_client>=1.38.0-r9' \
+        ca-certificates tini curl nginx && addgroup -g 10001 maker && adduser -D -u 10001 -G maker maker \
     && mkdir -p /workspace /diagnostics /backups /data/tls \
     && chown -R maker:maker /workspace /diagnostics /backups /data/tls
 COPY --from=api /selfhostctl /usr/local/bin/selfhostctl
