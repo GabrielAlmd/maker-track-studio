@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import ComparisonBar from '../../../components/ui/ComparisonBar';
 import { formatCurrencyFromCents, formatNumber, formatPercentage } from '../../../utils/formatters';
 
 export default function FinancialReconciliation({ totals }) {
@@ -33,7 +34,9 @@ export default function FinancialReconciliation({ totals }) {
     <div className="mt-4 grid gap-5 lg:grid-cols-3">
       {groups.map(([group, metrics]) => <div key={group}>
         <h3 className="font-medium">{t(`reconciliation.${group}`)}</h3>
-        {group === 'profitability' && <p className="mt-1 text-sm ui-text-muted">{coverage}</p>}
+        {group === 'profitability' && <div className="comparison-value mt-1 text-sm ui-text-muted">
+          <ComparisonBar value={totals.covered_orders} total={totals.orders}>{coverage}</ComparisonBar>
+        </div>}
         <dl className="mt-2 space-y-1 text-sm">{metrics.map(([key, value]) => <div key={key} className="flex items-baseline justify-between gap-3">
           <dt className="ui-text-secondary">{t(`reconciliation.${key}`)}</dt>
           <dd className="tabular-nums text-right">{value}</dd>

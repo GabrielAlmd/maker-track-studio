@@ -126,9 +126,12 @@ function Models() {
                 {models.map((model) => (
                   <tr key={model.id} className="hover:ui-surface-hover">
                     <td className="w-12 px-6 py-4"><RowSelectionCheckbox bulk={bulk} id={model.id} label={model.name} /></td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <button type="button" onClick={() => setDetails(model)} className="text-sm font-medium ui-text-primary-action">{model.name}</button>
-                    </td>
+                    <th scope="row" className="px-6 py-4 text-left">
+                      <button type="button" onClick={() => setDetails(model)} className="text-left text-sm font-medium ui-text-primary-action">{model.name}</button>
+                      {model.material_requirements?.length > 0 && <span className="block text-xs font-normal ui-text-secondary">
+                        {t('models.materialRequirements', { count: model.material_requirements.length })}
+                      </span>}
+                    </th>
                     <td className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">
                       {formatWeight(model.material_weight, { fallback: VALUE_FALLBACKS.dataUnavailable })}
                     </td>

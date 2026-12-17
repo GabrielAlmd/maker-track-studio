@@ -39,6 +39,19 @@ async function expectStackedFields(first, second) {
   expect(top.y + top.height).toBeLessThan(bottom.y);
 }
 
+async function expectAlignedDashboardTracks(page) {
+  for (const title of [/Cost Breakdown|Discriminação de custos/i, /^Expenses$|^Despesas$/i]) {
+    const tracks = page.getByRole('region', { name: title }).locator('.comparison-track');
+    await expect(tracks.first()).toBeVisible();
+    const boxes = await tracks.evaluateAll(nodes => nodes.map(node => {
+      const { x, width } = node.getBoundingClientRect();
+      return { x, width };
+    }));
+    expect(boxes.length).toBeGreaterThan(1);
+    expect(boxes.every(box => Math.abs(box.x - boxes[0].x) < 1 && Math.abs(box.width - boxes[0].width) < 1)).toBe(true);
+  }
+}
+
 const ready = {
   dashboard: async (page) => {
     await expect(page.getByText('Modular Enclosure')).toBeVisible();
@@ -99,6 +112,7 @@ const scenarios = [
       await page.route('**/api/features', (route) => route.fulfill({ json: { sales_orders: false } }));
     },
     prepare: async page => {
+      await expect(page.getByText(mobile ? 'Limite de stock baixo 100 g' : 'Low-stock threshold 100 g')).toBeVisible();
       await expect(page.getByText(mobile ? 'Stock baixo' : 'Low stock', { exact: true })).toBeVisible();
       if (mobile) {
         await page.getByRole('button', { name: 'Detalhes de Prusament PLA — Galaxy Silver' }).click();
@@ -200,8 +214,31 @@ const scenarios = [
       await expect(page.getByRole('button', { name: /clear search/i })).toBeVisible();
     },
   },
-  { slug: 'dashboard', route: 'dashboard', fullPage: true, prepare: ready.dashboard },
+  { slug: 'dashboard', route: 'dashboard', fullPage: true, prepare: async page => {
+    await ready.dashboard(page);
+    const breakdown = page.getByRole('region', { name: 'Cost Breakdown' });
+    await expect(breakdown.getByText('€428.65')).toBeVisible();
+    await expect(breakdown.getByText('32.5%')).toBeVisible();
+    await expect(page.getByText('Captured for a run')).toBeVisible();
+    await expect(page.getByText('Saved job assignment')).toBeVisible();
+    await expectAlignedDashboardTracks(page);
+  } },
   { slug: 'dashboard-narrow', route: 'dashboard', viewport: { width: 390, height: 844 }, fullPage: true, prepare: ready.dashboard },
+  {
+    slug: 'dashboard-costs-narrow-pt', route: 'dashboard', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    setup: async page => {
+      await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));
+    },
+    prepare: async page => {
+      await expect(page.getByText('428,65 €', { exact: true })).toBeVisible();
+      await expect(page.getByText('32,5%', { exact: true })).toBeVisible();
+      await expect(page.getByText('Registada numa execução')).toBeVisible();
+      await expectAlignedDashboardTracks(page);
+      await expect(page.locator('nav a[href="#/business"]')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    },
+  },
   {
     slug: 'dashboard-first-run', route: 'dashboard', fullPage: true,
     setup: async (page) => {
@@ -470,7 +507,12 @@ const scenarios = [
       expect(writes).toHaveLength(0);
     },
   },
-  { slug: 'printers', route: 'printers', prepare: ready.printers },
+  { slug: 'printers', route: 'printers', prepare: async page => {
+    await ready.printers(page);
+    const enclosure = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'P1S – Enclosure' }) });
+    await expect(enclosure.getByText('€699.00')).toBeVisible();
+    await expect(enclosure.getByText('Simple', { exact: true })).toBeVisible();
+  } },
   {
     slug: 'printers-add', route: 'printers', prepare: async (page) => {
       await ready.printers(page);
@@ -554,6 +596,7 @@ const scenarios = [
       await expect(page.getByRole('link', { name: 'Quick Sale', exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Business Operations' })).toBeVisible();
       await expect(page.getByText('Frozen cost available for 2 of 3 orders')).toBeVisible();
+      await expect(page.getByText('66.7%', { exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Review production' }).and(page.locator('a[href="#/business/orders/so1?section=production"]'))).toBeVisible();
     },
   },
@@ -754,8 +797,13 @@ const scenarios = [
     slug: 'business-order-summary', route: 'business/orders/formal', fullPage: true,
     prepare: async page => {
       await expect(page.getByText('2 planned · 1 of 2 accepted · 1 allocated')).toBeVisible();
+      const progress = page.getByRole('progressbar', { name: /1.*2.*accepted/i });
+      await expect(progress).toHaveAttribute('value', '1');
+      await expect(progress).toHaveAttribute('max', '2');
       await expect(page.getByRole('link', { name: 'Review stock to reserve' })).toBeVisible();
-      await page.getByRole('link', { name: 'Review production and allocations' }).click();
+      const productionLink = page.getByRole('link', { name: 'Review production and allocations' });
+      await productionLink.focus();
+      await productionLink.press('Enter');
       await expect(page.getByRole('region', { name: 'Production plan' })).toBeFocused();
       await page.goBack();
       await page.getByRole('link', { name: 'Review outstanding balance' }).click();

@@ -112,6 +112,7 @@ export default {
     "reviewLatest": "Review latest saved version"
   },
   inventory: {
+    balanceThreshold: 'Low-stock threshold {{weight}}',
     materials: 'Materials', material: 'Material', onHand: 'On hand', stockState: 'Stock status',
     allStates: 'All stock states', verified: 'Verified', unverified: 'Unverified', unknown: 'Unknown',
     inspect: 'Details', inspectMaterial: 'Details for {{name}}', physicalCount: 'Physical count',
@@ -372,9 +373,11 @@ export default {
     diagnostics: 'Diagnostic files are unavailable. The application is keeping only limited diagnostics in memory.', supportCode: 'Support code: {{code}}', displayError: 'The application could not display this screen.', restart: 'Restart the application to continue. Technical diagnostics have been requested.',
   },
   dashboard: {
+    costCalculated: 'Calculated', costStatus: 'Cost status', recordedRunPrinter: 'Captured for a run', savedJobAssignment: 'Saved job assignment', mixedCostBasis: 'Actual costs and estimates', costCoverage: '{{basis}} · {{jobs}}',
+    printerUnavailable: 'Printer unavailable',
     productionCostHeading: 'Production cost',
     title: 'Dashboard', description: 'Your printing activity and costs at a glance.', loadError: 'Could not load dashboard', loading: 'Loading dashboard',
-    production: 'Production', productionHelp: 'Printing activity, output and estimated production costs.',
+    production: 'Production', productionHelp: 'Recorded print activity, output and production costs.',
 
     overview: 'Operational overview', printJobs: 'Print Jobs', unitsPrinted: 'Units Printed', filamentUsed: 'Filament Used', estimatedCost: 'Estimated Cost',
     basedOn_one: 'Based on {{count}} calculated print job', basedOn_other: 'Based on {{count}} calculated print jobs', noCalculated: 'No calculated print jobs',
@@ -430,6 +433,7 @@ export default {
     addTools: 'Add draft requirements from tools',
   },
   models: {
+    materialRequirements_one: '{{count}} material requirement', materialRequirements_other: '{{count}} material requirements',
     title: 'Models', description: 'Your models, material estimates and print times.', add: 'Add New Model', name: 'Name', printTime: 'Print time', dateAdded: 'Date added',
     multicolor: 'Multicolor', printJobs: 'Print jobs', hasJobs: 'Has print jobs', noJobs: 'No print jobs', printTimeRange: 'Print time range (min)',
     materialRange: 'Material range (g)', wasteRange: 'Waste range (g)', minimumPrintTime: 'Minimum print time', maximumPrintTime: 'Maximum print time',
@@ -483,6 +487,7 @@ export default {
   },
   purchaseBatch: { selectExisting: 'Select an existing filament', help: 'Add each filament bought together, with its total price and quantity.', filamentNumber: 'Filament {{number}}', createFilament: 'Create new filament', averageHelp: 'Average price per kg is calculated from this line.', removeFilament: 'Remove filament {{number}}', addAnother: 'Add another filament', total: 'Total' },
   printers: {
+    configuredPurchaseCost: 'Configured purchase cost',
     assignedEquipmentHelp: 'Enter upgrades and any assigned share of shared equipment for this printer. Allocate the shared expense once across the printers that use it.',
     title: 'Printers', description: 'Manage physical machines, defaults and independent cost settings.', add: 'Add Printer', editTitle: 'Edit Printer', create: 'Create printer',
     name: 'Name or nickname', manufacturer: 'Manufacturer', model: 'Model', notes: 'Notes (optional)', updated: 'Printer updated', created: 'Printer created', saveError: 'Could not save printer',

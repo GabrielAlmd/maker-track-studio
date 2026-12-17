@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from './Dashboard';
 import i18n from '../i18n';
+import { getMaterials } from '../services/inventoryService';
 import { getDashboardSummary } from '../services/printJobService';
 import { getSalesSummary } from '../modules/sales/services/salesService';
 import { FeatureContext } from '../contexts/featureState';
@@ -11,6 +12,11 @@ vi.mock('../services/printJobService', () => ({
   getDashboardSummary: vi.fn(),
 }));
 vi.mock('../modules/sales/services/salesService', () => ({ getSalesSummary: vi.fn() }));
+
+vi.mock('../services/inventoryService', async (importOriginal) => ({
+  ...await importOriginal(),
+  getMaterials: vi.fn(),
+}));
 
 const summary = {
   total_models: 2,
@@ -128,6 +134,7 @@ describe('Dashboard page', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    getMaterials.mockResolvedValue([]);
     getSalesSummary.mockResolvedValue(businessSummary);
   });
 
@@ -202,14 +209,13 @@ describe('Dashboard page', () => {
 
     expect(await screen.findByRole('link', { name: 'Enclosure' })).toHaveAttribute('href', '/models');
     expect(screen.queryByRole('link', { name: 'Deleted model' })).not.toBeInTheDocument();
-    expect(screen.getByText('Complete')).toBeInTheDocument();
+    expect(screen.getByText('Calculated')).toBeInTheDocument();
     expect(screen.getAllByText('Not calculated')).toHaveLength(3);
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Cost status' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Printer' })).toBeInTheDocument();
     expect(screen.getByText('A1 – Workshop')).toBeInTheDocument();
     expect(screen.getAllByText('Not recorded')).toHaveLength(2);
-    expect(screen.getAllByText('Data unavailable')).toHaveLength(2);
+    expect(screen.getAllByText('Data unavailable')).toHaveLength(3);
   });
 
   it('does not present aggregate zeroes as calculated costs', async () => {
@@ -236,6 +242,46 @@ describe('Dashboard page', () => {
     getDashboardSummary.mockRejectedValueOnce(new Error('Network unavailable'));
     renderDashboard();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable'));
+    expect(screen.queryByText('No print jobs yet')).not.toBeInTheDocument();
+  });
+
+  it('keeps Business metrics available when production summary fails', async () => {
+    getDashboardSummary.mockRejectedValueOnce(new Error('Network unavailable'));
+    renderDashboard(true);
+
+    expect(await screen.findByRole('link', { name: 'WEB-1042' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable');
+    expect(screen.queryByText('No print jobs yet')).not.toBeInTheDocument();
+    expect(getSalesSummary).toHaveBeenCalledOnce();
+  });
+
+  it('shows independently verified stock warnings when production summary fails', async () => {
+    getDashboardSummary.mockRejectedValueOnce(new Error('Network unavailable'));
+    getMaterials.mockResolvedValueOnce([{
+      id: 'stock-1', brand: 'Workshop', type: 'PLA', color: 'Black', threshold_mg: 100_000,
+      balance: { verified: true, available: 45_000 },
+    }]);
+    renderDashboard();
+
+    expect(await screen.findByText('45 g available')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Review inventory' })).toHaveAttribute('href', '/inventory');
+    expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable');
+    expect(getMaterials).toHaveBeenCalledOnce();
+  });
+
+  it('localizes recent printer fallbacks in Portuguese', async () => {
+    await i18n.changeLanguage('pt-PT');
+    try {
+      getDashboardSummary.mockResolvedValue({ ...summary, recent_print_jobs: [
+        { ...summary.recent_print_jobs[0], printer_name: 'Printer unavailable' },
+        summary.recent_print_jobs[1],
+      ] });
+      renderDashboard();
+      expect(await screen.findByText('Impressora indisponível')).toBeVisible();
+      expect(screen.getByText('Não atribuída')).toBeVisible();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('retries after a dashboard error', async () => {

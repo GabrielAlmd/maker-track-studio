@@ -331,7 +331,11 @@ function Filaments() {
                             </span>
                           </td>
                           <th scope="row" className="min-w-36 px-5 py-3 font-semibold ui-text-primary">
-                            {f.color}
+                            <span className="inline-flex items-center gap-2">
+                              <FilamentSpool className="h-4 w-4 shrink-0 ui-text-secondary" aria-hidden="true" />
+                              {f.color}
+                            </span>
+                            {f.archived && <span className="ml-2 text-xs font-normal ui-text-secondary">{t('lifecycle.archived')}</span>}
                             <div className="flex flex-wrap gap-x-3 text-xs font-normal">
                               {f.product_url && <ReorderLink url={f.product_url} />}
                               {!f.archived && <button className="ui-text-primary-action underline"

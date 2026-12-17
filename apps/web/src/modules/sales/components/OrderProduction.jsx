@@ -183,6 +183,8 @@ export default function OrderProduction({ orderId, onLinksSaved, summary = false
               planned: formatNumber(item.units_planned), accepted: formatNumber(item.units_accepted),
               required: formatNumber(item.units_required), allocated: formatNumber(item.units_allocated),
             })}</p>
+            <RecordedProgress value={item.units_accepted} total={item.units_required}
+              label={t('sales.production.acceptedProgress', { model: item.model_name, accepted: formatNumber(item.units_accepted), required: formatNumber(item.units_required) })} />
           </li>)}</ul>
         </div> : <LoadingState />}
       <Link to="?section=production&step=production" className={`page-action ${canPlan ? '' : 'page-action-secondary'} mt-3`}>

@@ -62,8 +62,8 @@ export default function BusinessDashboard({ DashboardSectionHeading } = {}) {
 
       {summary.v2_reconciliation && <FinancialReconciliation totals={summary.v2_reconciliation} />}
 
-      {!DashboardSectionHeading && <section className="page-panel p-5" aria-labelledby="pending-actions">
-        <h2 id="pending-actions" className="text-lg font-semibold">{t('business.pending')}</h2>
+      {!DashboardSectionHeading && <section className="page-panel section-padding" aria-labelledby="pending-actions">
+        <SectionHeader id="pending-actions" title={t('business.pending')} description={t('business.pendingScope')} />
         {pending.length ? <ul className="mt-2 divide-y ui-divide-subtle">{pending.map(({ order, label, section }) =>
           <li key={`${order.id}:${section}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="min-w-0 break-words">{order.reference}</span>
@@ -85,8 +85,8 @@ export default function BusinessDashboard({ DashboardSectionHeading } = {}) {
                 <td data-label={t('sales.channel')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{order.sales_channel?.name ?? t('sales.noChannel')}</td>
                 <td data-label={t('sales.orderDate')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">{formatDate(order.order_date)}</td>
                 <td data-label={t('sales.revenue')} className="px-6 py-4 whitespace-nowrap text-right text-sm ui-text-secondary tabular-nums">{formatCurrencyFromCents(order.revenue_cents)}</td>
-                <td data-label={t('sales.fulfilmentStatus')} className="px-6 py-4 whitespace-nowrap text-sm"><StatusBadge tone={fulfilmentTones[order.fulfilment_status]}>{t(`sales.fulfilment.${order.fulfilment_status}`)}</StatusBadge></td>
-                <td data-label={t('sales.paymentStatus')} className="px-6 py-4 whitespace-nowrap text-sm"><StatusBadge tone={paymentTones[order.payment_status]}>{t(`sales.payment.${order.payment_status}`)}</StatusBadge></td>
+                <td data-label={t('sales.fulfilmentStatus')} className="px-6 py-4 whitespace-nowrap text-sm"><StatusBadge tone={fulfilmentTones[order.fulfilment_status]}>{order.fulfilment_status ? t(`sales.fulfilment.${order.fulfilment_status}`) : VALUE_FALLBACKS.dataUnavailable}</StatusBadge></td>
+                <td data-label={t('sales.paymentStatus')} className="px-6 py-4 whitespace-nowrap text-sm"><StatusBadge tone={paymentTones[order.payment_status]}>{order.payment_status ? t(`sales.payment.${order.payment_status}`) : VALUE_FALLBACKS.dataUnavailable}</StatusBadge></td>
               </tr>)}
             </tbody>
           </table>
