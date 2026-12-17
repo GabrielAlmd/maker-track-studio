@@ -470,7 +470,7 @@ const scenarios = [
       await dialog.getByRole('option', { name: 'Modular Enclosure' }).click();
       await expect(dialog.getByLabel('Filament 2')).toHaveValue('Bambu Lab PETG — Ocean Blue');
       await dialog.getByLabel('Filament 1').scrollIntoViewIfNeeded();
-      await expect(dialog.getByText(/Model values are estimates/)).toBeVisible();
+      await expect(dialog.getByText(/Total material: .* g/)).toBeVisible();
     },
   },
   {
@@ -707,7 +707,7 @@ const scenarios = [
       await page.getByRole('combobox', { name: 'Filament for PETG — Ocean Blue' }).fill('Midnight');
       await page.getByRole('option', { name: /Midnight Blue.*€29.50/ }).click();
       await expect(page.getByText('Uses the price of the selected color for this estimate.')).toBeVisible();
-      await page.getByLabel('Pricing method').selectOption('markup');
+      await page.getByRole('combobox', { name: 'Pricing method', exact: true }).selectOption('markup');
       await page.getByLabel('Target (%)').fill('40');
       const helpTrigger = page.getByRole('button', { name: 'Help for Pricing method' });
       await helpTrigger.focus();
@@ -719,7 +719,7 @@ const scenarios = [
       await expect(help).toBeHidden();
       await expect(helpTrigger).toBeFocused();
       await expect(page.getByLabel('Target (%)')).toHaveValue('40');
-      await expect(page.getByLabel('Pricing method')).toHaveValue('markup');
+      await expect(page.getByRole('combobox', { name: 'Pricing method', exact: true })).toHaveValue('markup');
       expect(estimates).toBe(0);
       await calculate.click();
       await expect(page.getByRole('alert')).toContainText('Set the applicable rates in workspace settings');
@@ -757,7 +757,7 @@ const scenarios = [
       await page.getByLabel('Quantity').fill('100');
       await page.getByRole('checkbox', { name: 'Estimate cost and price (optional)' }).check();
       await page.getByLabel('Printer cost basis').selectOption('planned_mix');
-      await page.getByLabel('Pricing method').selectOption('');
+      await page.getByRole('combobox', { name: 'Pricing method', exact: true }).selectOption('');
       const mix = page.getByRole('group', { name: 'Weighted printer reference', exact: true });
       for (const [index, name, units] of [[0, 'A1 – Workshop', '60'], [1, 'P1S – Enclosure', '40']]) {
         await mix.getByRole('button', { name: 'Add printer to mix' }).click();
@@ -1295,18 +1295,18 @@ test.beforeEach(async ({ page }) => {
   await installApiFixtures(page);
 });
 
-test('contextual help can be hovered in a scrolled printer dialog', async ({ page }) => {
+test('contextual help can be hovered in a scrolled Print Job dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'en'));
-  await page.goto('/#/printers');
-  await ready.printers(page);
-  await page.getByRole('button', { name: 'Edit costs' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Costs for A1 – Workshop' });
-  const trigger = dialog.locator('[data-help-topic="filament-waste-factor"] button');
+  await page.goto('/#/print-jobs');
+  await ready.printJobs(page);
+  await page.getByRole('button', { name: 'Add Print Job' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add New Print Job' });
+  const trigger = dialog.locator('[data-help-topic="material-consumption"] button');
   await trigger.scrollIntoViewIfNeeded();
   await trigger.hover();
   const help = dialog.getByRole('tooltip');
-  await expect(help).toContainText('does not change stock quantities');
+  await expect(help).toContainText('including supports, purge and other waste');
   const box = await help.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);

@@ -10,7 +10,7 @@ export default {
     },
     'material-consumption': {
       title: "Consumo de material",
-      body: "Introduza o total de gramas consumidos, incluindo suportes, purga e outros desperdícios. Os gramas de desperdício correspondem a uma parte desse total. Quando tiver uma medição, selecione Medido e introduza o total real. Deixe o desperdício em branco se for desconhecido ou indique zero se não houve desperdício.",
+      body: "Os valores do modelo são estimativas. Introduza o total de gramas consumidos, incluindo suportes, purga e outros desperdícios. Os gramas de desperdício correspondem a uma parte desse total. Quando tiver uma medição, selecione Medido e introduza o total real. Deixe o desperdício em branco se for desconhecido ou indique zero se não houve desperdício.",
     },
     'margin-markup': {
       title: "Margem e acréscimo",
@@ -26,7 +26,7 @@ export default {
     },
     'update-channels': {
       title: "Canais de lançamento",
-      body: "O canal Estável disponibiliza versões finais. O canal Candidata a lançamento disponibiliza versões em validação para lançamento. O canal Beta disponibiliza versões preliminares e o canal Alfa disponibiliza as versões mais iniciais, com menos testes.\n\nMudar de canal altera as futuras atualizações elegíveis. A versão instalada não regride. É necessária uma ligação à Internet para procurar ou descarregar atualizações.",
+      body: "O canal Estável disponibiliza versões finais. O canal de versões candidatas disponibiliza versões em validação para lançamento. O canal Beta disponibiliza versões preliminares e o canal Alfa disponibiliza as versões mais iniciais, com menos testes.\n\nMudar de canal altera as futuras atualizações elegíveis. A versão instalada não regride. É necessária uma ligação à Internet para procurar ou descarregar atualizações.",
     },
   },
   updates: {

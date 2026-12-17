@@ -76,7 +76,7 @@ it('exposes Portuguese guidance through the same topic and respects outside focu
   const trigger = screen.getByRole('button', { name: /Canais de lançamento/ });
   await user.click(trigger);
   const help = screen.getByRole('dialog', { name: 'Canais de lançamento' });
-  expect(help).toHaveTextContent('Candidata a lançamento');
+  expect(help).toHaveTextContent('versões candidatas');
   await user.click(within(help).getByRole('button'));
   expect(trigger).toHaveFocus();
   await user.click(trigger);

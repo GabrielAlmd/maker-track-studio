@@ -188,7 +188,7 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
     }
     {!plan && <div>
       <label htmlFor={statusID}>{t('production.status')}</label>
-      <HelpTooltip topic="production-completion" />
+      {initial?.status === 'in_progress' && <HelpTooltip topic="production-completion" />}
       <select id={statusID} className={fieldClass} {...register(`${base}.status`)}>{statuses.map(value => <option key={value} value={value}>{t(`production.${value}`)}</option>)}</select>
     </div>}
     {terminal && <p className="text-sm ui-text-muted">{t('production.terminal')}</p>}

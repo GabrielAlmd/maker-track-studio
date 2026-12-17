@@ -10,7 +10,7 @@ export default {
     },
     'material-consumption': {
       title: "Material consumption",
-      body: "Enter total grams consumed, including supports, purge and other waste. Any waste grams identify a portion of that total. Choose Measured and enter the actual total when available. Leave waste blank if its share is unknown, or enter zero if none was produced.",
+      body: "Model values are estimates. Enter total grams consumed, including supports, purge and other waste. Any waste grams identify a portion of that total. Choose Measured and enter the actual total when available. Leave waste blank if its share is unknown, or enter zero if none was produced.",
     },
     'margin-markup': {
       title: "Margin and markup",
