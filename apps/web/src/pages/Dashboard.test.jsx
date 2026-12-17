@@ -202,14 +202,13 @@ describe('Dashboard page', () => {
 
     expect(await screen.findByRole('link', { name: 'Enclosure' })).toHaveAttribute('href', '/models');
     expect(screen.queryByRole('link', { name: 'Deleted model' })).not.toBeInTheDocument();
-    expect(screen.getByText('Complete')).toBeInTheDocument();
+    expect(screen.getByText('Calculated')).toBeInTheDocument();
     expect(screen.getAllByText('Not calculated')).toHaveLength(3);
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Cost status' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Printer' })).toBeInTheDocument();
     expect(screen.getByText('A1 – Workshop')).toBeInTheDocument();
     expect(screen.getAllByText('Not recorded')).toHaveLength(2);
-    expect(screen.getAllByText('Data unavailable')).toHaveLength(2);
+    expect(screen.getAllByText('Data unavailable')).toHaveLength(3);
   });
 
   it('does not present aggregate zeroes as calculated costs', async () => {
@@ -236,6 +235,17 @@ describe('Dashboard page', () => {
     getDashboardSummary.mockRejectedValueOnce(new Error('Network unavailable'));
     renderDashboard();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable'));
+    expect(screen.queryByText('No print jobs yet')).not.toBeInTheDocument();
+  });
+
+  it('keeps Business metrics available when production summary fails', async () => {
+    getDashboardSummary.mockRejectedValueOnce(new Error('Network unavailable'));
+    renderDashboard(true);
+
+    expect(await screen.findByRole('link', { name: 'WEB-1042' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable');
+    expect(screen.queryByText('No print jobs yet')).not.toBeInTheDocument();
+    expect(getSalesSummary).toHaveBeenCalledOnce();
   });
 
   it('retries after a dashboard error', async () => {

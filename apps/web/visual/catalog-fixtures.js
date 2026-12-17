@@ -121,6 +121,8 @@ const dashboardSummary = {
     total_units_printed: 284,
     total_filament_weight_g: 18750,
     calculated_jobs: 119,
+    actual_cost_cents: 50000,
+    legacy_estimate_cents: 82080,
     total_filament_cost: 428.65,
     total_electricity_cost: 96.4,
     total_wear_cost: 183.75,
@@ -136,7 +138,10 @@ const dashboardSummary = {
     other_cost: 18,
     total_expenses: 1836.29,
   },
-  recent_print_jobs: printJobs,
+  recent_print_jobs: [
+    { ...printJobs[0], actual_printer_name: 'A1 – Workshop', actual_printer_id: 'p1', cost: { ...printJobs[0].cost, basis: 'actual' } },
+    { ...printJobs[1], printer_name: 'P1S – Enclosure', cost: { ...printJobs[1].cost, basis: 'estimate' } },
+  ],
 };
 
 const salesSummary = {

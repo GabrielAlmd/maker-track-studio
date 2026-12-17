@@ -297,6 +297,7 @@ export default {
     proposalStatus_superseded: 'A newer revision replaced this proposal revision.',
     proposalStatus_accepted: 'This proposal revision was accepted.',
     pending: 'Pending actions',
+    pendingScope: 'Based on the recent orders shown below.',
     pendingProduction: 'Review production',
     pendingPayment: 'Review payment',
     pendingDraft: 'Review order draft',

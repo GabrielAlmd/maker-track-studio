@@ -24,7 +24,7 @@ The catalogue covers:
 - the low-stock filter using verified physical balances, excluding unknown stock;
 - Inventory lifecycle controls for an archived filament with tracking paused on desktop and narrow screens;
 - physical printer profiles, default/archive states and printer-specific costs;
-- the Dashboard's recorded-expense breakdown, first-run migration entry point and the feature-gated Business Dashboard with completed-order financial metrics and recent Orders;
+- the Dashboard's production cost composition and recorded-expense breakdown, including a 390 px PT-PT view with Business disabled, first-run migration entry point and the feature-gated Business Dashboard with completed-order financial metrics and recent Orders;
 - the Business Operations overview and pending actions, Portuguese model search on a narrow Quick Sale form, the mobile Proposals list, issued proposal actions, a declined proposal on a narrow Portuguese (Portugal) screen, and attachments and activity on a proposal-backed order;
 - the Orders list at wide and compact desktop widths, its active-filter menu, the new Order form at wide, compact and narrow widths, active production allocations, completed locked history and inline Sales Channel creation;
 - Quick Sale with an explicit workspace cost basis and a weighted reference from two physical printers, actual costs for a Print Job, and dispatched costs and returned stock in order Finance;
@@ -35,7 +35,7 @@ The catalogue covers:
 - a narrow Portuguese (Portugal) Production card alongside a legacy Print Job, and invalid slicer file guidance in both languages;
 - Quick Sale stock dispatch with a manual cost and a stale applied price after a quantity change;
 - a confirmed proposal order with accepted terms, a customer PO and discounted revenue, plus the order-linked editor seeded from the accepted estimate and a Portuguese conflict that retains the draft;
-- the order workflow summary, two same-name fulfilment lots, a partially refunded payment, a Portuguese proposal draft using euros and percentages, and the expanded narrow Portuguese navigation;
+- the order workflow summary with recorded accepted versus required units, two same-name fulfilment lots, a partially refunded payment, a Portuguese proposal draft using euros and percentages, and the expanded narrow Portuguese navigation;
 - standalone Production draft recovery at 390px, including Escape, reload, explicit restore and no production writes;
 - backup file selection, recovery size-limit feedback and retry;
 - the Reports & Data Export page with period, category, and PDF format controls;

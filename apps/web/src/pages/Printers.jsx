@@ -16,6 +16,7 @@ import {
   archivePrinter, createPrinter, getPrinters, restorePrinter,
   setDefaultPrinter, updatePrinter, updatePrinterCostConfig,
 } from '../services/printerService';
+import { VALUE_FALLBACKS, formatCurrency, toFiniteNumber } from '../utils/formatters';
 import { useTranslation } from 'react-i18next';
 import { A1_REFERENCE_PROFILE, PRINTER_PRESETS } from './printerPresets';
 
@@ -217,23 +218,37 @@ export default function Printers() {
     {loading && !printers ? <div className="page-panel"><TableSkeleton columns={4} label={t('printers.loading')} /></div> : printers?.length === 0 ?
       <div className="page-panel"><EmptyState icon={FdmPrinter} title={t('printers.empty')} description={t('printers.emptyHelp')} action={<button onClick={() => setModalOpen(true)} className="page-action">{t('printers.addFirst')}</button>} /></div> :
       <div className="grid gap-4 lg:grid-cols-2">
-        {(printers ?? []).map((printer) => <article key={printer.id} className={`page-panel p-5 ${printer.is_archived ? 'opacity-70' : ''}`}>
-          <div className="flex items-start justify-between gap-3">
-            <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold ui-text-primary">{printer.name}</h2>
-              {printer.is_default && <span className="rounded-full ui-tone-primary px-2 py-0.5 text-xs font-medium ui-text-primary-action">{t('printers.default')}</span>}
-              {printer.is_archived && <span className="rounded-full ui-surface-input px-2 py-0.5 text-xs ui-text-muted">{t('printers.archived')}</span>}</div>
-              <p className="mt-1 text-sm ui-text-secondary">{printer.manufacturer} · {printer.model}</p>
-              {printer.notes && <p className="mt-3 text-sm ui-text-muted whitespace-pre-wrap">{printer.notes}</p>}</div>
-            <FdmPrinter className="h-5 w-5 ui-text-primary-action" aria-hidden="true" />
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {!printer.is_archived && <button onClick={() => setCostPrinter(printer)} className="page-action page-action-secondary">{t('printers.editCosts')}</button>}
-            <button onClick={() => { setEditing(printer); setModalOpen(true); }} className="page-action page-action-secondary"><Pencil className="h-4 w-4" />{t('common.edit')}</button>
-            {!printer.is_archived && !printer.is_default && <button onClick={() => mutate(() => setDefaultPrinter(printer.id), t('printers.defaultChanged'))} className="page-action page-action-secondary"><Star className="h-4 w-4" />{t('printers.setDefault')}</button>}
-            {printer.is_archived ? <button onClick={() => mutate(() => restorePrinter(printer.id), t('printers.restored'))} className="page-action page-action-secondary"><RotateCcw className="h-4 w-4" />{t('printers.restore')}</button> :
-              <button onClick={() => mutate(() => archivePrinter(printer.id), t('printers.archivedMessage'))} className="page-action page-action-secondary"><Archive className="h-4 w-4" />{t('printers.archive')}</button>}
-          </div>
-        </article>)}
+        {(printers ?? []).map((printer) => {
+          const config = printer.cost_config;
+          const mode = MACHINE_COST_MODES.find(([value]) => Number(value) === toFiniteNumber(config?.machine_cost_mode));
+          return <article key={printer.id} className={`page-panel p-5 ${printer.is_archived ? 'opacity-70' : ''}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold ui-text-primary">{printer.name}</h2>
+                {printer.is_default && <span className="rounded-full ui-tone-primary px-2 py-0.5 text-xs font-medium ui-text-primary-action">{t('printers.default')}</span>}
+                {printer.is_archived && <span className="rounded-full ui-surface-input px-2 py-0.5 text-xs ui-text-muted">{t('printers.archived')}</span>}</div>
+                <p className="mt-1 text-sm ui-text-secondary">{printer.manufacturer} · {printer.model}</p>
+                {printer.notes && <p className="mt-3 text-sm ui-text-muted whitespace-pre-wrap">{printer.notes}</p>}</div>
+              <FdmPrinter className="h-5 w-5 ui-text-primary-action" aria-hidden="true" />
+            </div>
+            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <div>
+                <dt className="text-xs ui-text-secondary">{t('costSettings.machineCalculation')}</dt>
+                <dd>{mode ? t(mode[1]) : VALUE_FALLBACKS.dataUnavailable}</dd>
+              </div>
+              <div>
+                <dt className="text-xs ui-text-secondary">{t('printers.configuredPurchaseCost')}</dt>
+                <dd className="metric-number">{formatCurrency(config?.printer_purchase_cost)}</dd>
+              </div>
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!printer.is_archived && <button onClick={() => setCostPrinter(printer)} className="page-action page-action-secondary">{t('printers.editCosts')}</button>}
+              <button onClick={() => { setEditing(printer); setModalOpen(true); }} className="page-action page-action-secondary"><Pencil className="h-4 w-4" />{t('common.edit')}</button>
+              {!printer.is_archived && !printer.is_default && <button onClick={() => mutate(() => setDefaultPrinter(printer.id), t('printers.defaultChanged'))} className="page-action page-action-secondary"><Star className="h-4 w-4" />{t('printers.setDefault')}</button>}
+              {printer.is_archived ? <button onClick={() => mutate(() => restorePrinter(printer.id), t('printers.restored'))} className="page-action page-action-secondary"><RotateCcw className="h-4 w-4" />{t('printers.restore')}</button> :
+                <button onClick={() => mutate(() => archivePrinter(printer.id), t('printers.archivedMessage'))} className="page-action page-action-secondary"><Archive className="h-4 w-4" />{t('printers.archive')}</button>}
+            </div>
+          </article>;
+        })}
       </div>}
     {costPrinter && <CostEditor key={costPrinter.id + costPrinter.updated_at} printer={(printers ?? []).find((p) => p.id === costPrinter.id) ?? costPrinter} onClose={() => setCostPrinter(null)} onSaved={async () => { await refetch(); setCostPrinter(null); }} />}
   </div>;

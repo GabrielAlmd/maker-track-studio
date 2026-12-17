@@ -297,6 +297,7 @@ export default {
     proposalStatus_superseded: 'Uma revisão mais recente substituiu esta revisão da proposta.',
     proposalStatus_accepted: 'Esta revisão da proposta foi aceite.',
     pending: 'Ações pendentes',
+    pendingScope: 'Com base nas encomendas recentes apresentadas abaixo.',
     pendingProduction: 'Rever produção',
     pendingPayment: 'Rever pagamento',
     pendingDraft: 'Rever rascunho da encomenda',

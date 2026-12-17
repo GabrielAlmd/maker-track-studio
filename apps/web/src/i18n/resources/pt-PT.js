@@ -112,6 +112,7 @@ export default {
     "reviewLatest": "Rever última versão guardada"
   },
   inventory: {
+    balanceThreshold: 'Limite de stock baixo {{weight}}',
     materials: 'Materiais', material: 'Material', onHand: 'Em stock', stockState: 'Estado do stock',
     allStates: 'Todos os estados', verified: 'Verificado', unverified: 'Não verificado', unknown: 'Desconhecido',
     inspect: 'Detalhes', inspectMaterial: 'Detalhes de {{name}}', physicalCount: 'Contagem física',
@@ -372,9 +373,10 @@ export default {
     diagnostics: 'Os ficheiros de diagnóstico estão indisponíveis. A aplicação mantém apenas diagnósticos limitados em memória.', supportCode: 'Código de suporte: {{code}}', displayError: 'A aplicação não conseguiu apresentar este ecrã.', restart: 'Reinicie a aplicação para continuar. Foram solicitados diagnósticos técnicos.',
   },
   dashboard: {
+    costCalculated: 'Calculado', costStatus: 'Estado do custo', recordedRunPrinter: 'Registada numa execução', savedJobAssignment: 'Atribuição guardada no trabalho', mixedCostBasis: 'Custos reais e estimativas', costCoverage: '{{basis}} · {{jobs}}',
     productionCostHeading: 'Custo de produção',
     title: 'Painel', description: 'A sua atividade de impressão e custos em resumo.', loadError: 'Não foi possível carregar o painel', loading: 'A carregar o painel',
-    production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos de produção estimados.',
+    production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos registados.',
 
     overview: 'Resumo operacional', printJobs: 'Impressões', unitsPrinted: 'Unidades impressas', filamentUsed: 'Filamento utilizado', estimatedCost: 'Custo estimado',
     basedOn_one: 'Com base em {{count}} impressão calculada', basedOn_other: 'Com base em {{count}} impressões calculadas', noCalculated: 'Sem impressões calculadas',
@@ -430,6 +432,7 @@ export default {
     addTools: 'Adicionar requisitos em rascunho a partir das ferramentas',
   },
   models: {
+    materialRequirements_one: '{{count}} requisito de material', materialRequirements_other: '{{count}} requisitos de material',
     title: 'Modelos', description: 'Os seus modelos, estimativas de material e tempos de impressão.', add: 'Adicionar modelo', name: 'Nome', printTime: 'Tempo de impressão', dateAdded: 'Data de adição',
     multicolor: 'Multicor', printJobs: 'Impressões', hasJobs: 'Tem impressões', noJobs: 'Sem impressões', printTimeRange: 'Intervalo do tempo de impressão (min)',
     materialRange: 'Intervalo de material (g)', wasteRange: 'Intervalo de desperdício (g)', minimumPrintTime: 'Tempo mínimo de impressão', maximumPrintTime: 'Tempo máximo de impressão',
@@ -483,6 +486,7 @@ export default {
   },
   purchaseBatch: { selectExisting: 'Selecionar um filamento existente', help: 'Adicione cada filamento comprado em conjunto, com o preço total e a quantidade.', filamentNumber: 'Filamento {{number}}', createFilament: 'Criar novo filamento', averageHelp: 'O preço médio por kg é calculado a partir desta linha.', removeFilament: 'Remover filamento {{number}}', addAnother: 'Adicionar outro filamento', total: 'Total' },
   printers: {
+    configuredPurchaseCost: 'Custo de compra configurado',
     assignedEquipmentHelp: 'Introduza as melhorias e a parcela dos equipamentos partilhados atribuída a esta impressora. Distribua a despesa partilhada uma única vez.',
     title: 'Impressoras', description: 'Gira máquinas físicas, predefinições e definições de custo independentes.', add: 'Adicionar impressora', editTitle: 'Editar impressora', create: 'Criar impressora',
     name: 'Nome ou alcunha', manufacturer: 'Fabricante', model: 'Modelo', notes: 'Notas (opcional)', updated: 'Impressora atualizada', created: 'Impressora criada', saveError: 'Não foi possível guardar a impressora',
