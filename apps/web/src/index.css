@@ -330,6 +330,7 @@ input:disabled, select:disabled, textarea:disabled, button:disabled { cursor: no
 .dashboard-panel-icon-success { color: var(--color-success); }
 .dashboard-breakdown-list, .dashboard-inventory-list { padding: .375rem .5rem; }
 .dashboard-breakdown-row { display: flex; min-height: 2.5rem; align-items: center; justify-content: space-between; gap: 1.5rem; padding: .5rem .75rem; }
+.dashboard-breakdown-row:has(.comparison-value) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 55%); }
 .dashboard-breakdown-row dt { color: var(--text-secondary); font-size: .875rem; }
 .dashboard-breakdown-row dd { color: var(--color-success); font-family: "JetBrains Mono", monospace; font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dashboard-expenses-total { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--border-subtle); padding: 1rem 1.25rem; color: var(--text-primary); }

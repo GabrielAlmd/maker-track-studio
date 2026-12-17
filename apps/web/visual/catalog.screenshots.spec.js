@@ -39,6 +39,19 @@ async function expectStackedFields(first, second) {
   expect(top.y + top.height).toBeLessThan(bottom.y);
 }
 
+async function expectAlignedDashboardTracks(page) {
+  for (const title of [/Cost Breakdown|Discriminação de custos/i, /^Expenses$|^Despesas$/i]) {
+    const tracks = page.getByRole('region', { name: title }).locator('.comparison-track');
+    await expect(tracks.first()).toBeVisible();
+    const boxes = await tracks.evaluateAll(nodes => nodes.map(node => {
+      const { x, width } = node.getBoundingClientRect();
+      return { x, width };
+    }));
+    expect(boxes.length).toBeGreaterThan(1);
+    expect(boxes.every(box => Math.abs(box.x - boxes[0].x) < 1 && Math.abs(box.width - boxes[0].width) < 1)).toBe(true);
+  }
+}
+
 const ready = {
   dashboard: async (page) => {
     await expect(page.getByText('Modular Enclosure')).toBeVisible();
@@ -208,6 +221,7 @@ const scenarios = [
     await expect(breakdown.getByText('32.5%')).toBeVisible();
     await expect(page.getByText('Captured for a run')).toBeVisible();
     await expect(page.getByText('Saved job assignment')).toBeVisible();
+    await expectAlignedDashboardTracks(page);
   } },
   { slug: 'dashboard-narrow', route: 'dashboard', viewport: { width: 390, height: 844 }, fullPage: true, prepare: ready.dashboard },
   {
@@ -220,6 +234,7 @@ const scenarios = [
       await expect(page.getByText('428,65 €', { exact: true })).toBeVisible();
       await expect(page.getByText('32,5%', { exact: true })).toBeVisible();
       await expect(page.getByText('Registada numa execução')).toBeVisible();
+      await expectAlignedDashboardTracks(page);
       await expect(page.locator('nav a[href="#/business"]')).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     },

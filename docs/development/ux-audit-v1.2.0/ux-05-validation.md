@@ -67,3 +67,27 @@ keeps stock warnings mounted after a production-summary failure and localizes
 the two fallback strings. Both cases have targeted Dashboard regressions.
 The preceding candidate passed the full 191-check Chromium catalogue. The
 follow-up passed all 402 frontend unit tests and lint.
+
+## Pre-merge performance check
+
+Compared the production builds from `develop` at `45bd063` and the candidate
+with aligned Dashboard tracks. Headless Chromium used the same route fixtures,
+dark theme, EN locale and reduced motion. Eight cold browser contexts per build
+and width alternated build order. The first metric ends two animation frames
+after the recent jobs, stock warnings and Business coverage appear. The keyboard
+metric measures Enter on Review inventory through two animation frames and
+separately verifies that the Inventory route opens.
+
+| Width | Dashboard ready, develop → candidate | Keyboard response, develop → candidate |
+| --- | --- | --- |
+| 1440 px | 197.4 → 201.8 ms | 23.1 → 22.9 ms |
+| 390 px | 200.0 → 185.8 ms | 24.1 → 23.6 ms |
+
+Values are medians. Both builds made the same six initial API requests in every
+sample. The largest observed keyboard delay was 26.1 ms on develop and 25.1 ms
+on the candidate. These synthetic timings cover browser rendering and navigation
+with fixture responses. They do not measure production backend latency.
+
+The comparison tracks share the same starting position and width within each
+Dashboard section. Chromium checks this in both themes at desktop width and
+in the narrow PT-PT view, where it also checks horizontal overflow.
