@@ -57,3 +57,13 @@ API contracts, storage changes or backup migrations.
   screenshots and interactions passed with snapshot updates disabled.
   The frontend suite passed 400 tests, followed by a focused 18-test Dashboard
   run after the lint correction. Lint and the Linux Desktop build passed.
+
+## Consistency review follow-up
+
+McClintock's independent review of `912dead` found that a failed production
+summary hid separately available stock warnings. It also found that the
+printer snapshot fallback strings bypassed PT-PT localization. The follow-up
+keeps stock warnings mounted after a production-summary failure and localizes
+the two fallback strings. Both cases have targeted Dashboard regressions.
+The preceding candidate passed the full 191-check Chromium catalogue. The
+follow-up passed all 402 frontend unit tests and lint.

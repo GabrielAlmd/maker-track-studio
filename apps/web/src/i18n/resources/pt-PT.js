@@ -374,6 +374,7 @@ export default {
   },
   dashboard: {
     costCalculated: 'Calculado', costStatus: 'Estado do custo', recordedRunPrinter: 'Registada numa execução', savedJobAssignment: 'Atribuição guardada no trabalho', mixedCostBasis: 'Custos reais e estimativas', costCoverage: '{{basis}} · {{jobs}}',
+    printerUnavailable: 'Impressora indisponível',
     productionCostHeading: 'Custo de produção',
     title: 'Painel', description: 'A sua atividade de impressão e custos em resumo.', loadError: 'Não foi possível carregar o painel', loading: 'A carregar o painel',
     production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos registados.',

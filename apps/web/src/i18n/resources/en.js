@@ -374,6 +374,7 @@ export default {
   },
   dashboard: {
     costCalculated: 'Calculated', costStatus: 'Cost status', recordedRunPrinter: 'Captured for a run', savedJobAssignment: 'Saved job assignment', mixedCostBasis: 'Actual costs and estimates', costCoverage: '{{basis}} · {{jobs}}',
+    printerUnavailable: 'Printer unavailable',
     productionCostHeading: 'Production cost',
     title: 'Dashboard', description: 'Your printing activity and costs at a glance.', loadError: 'Could not load dashboard', loading: 'Loading dashboard',
     production: 'Production', productionHelp: 'Recorded print activity, output and production costs.',

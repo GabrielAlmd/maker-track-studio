@@ -21,6 +21,13 @@ function formatLaborHours(value) {
   return isFiniteNumber(value) ? `${formatted} h` : formatted;
 }
 
+function savedPrinterName(name, t) {
+  // The dashboard projection uses English sentinels for absent snapshots.
+  if (!name || name === 'Not assigned') return t('dashboard.notAssigned');
+  if (name === 'Printer unavailable') return t('dashboard.printerUnavailable');
+  return name;
+}
+
 function jobStatus(cost, t) {
   if (cost?.state === 'calculated') return t('dashboard.costCalculated');
   if (cost?.state === 'not_calculated') return t('common.notCalculated');
@@ -165,15 +172,14 @@ function Dashboard() {
 
       {businessSections}
 
+      {summary && <div className="dashboard-secondary-grid">
+        <CostBreakdown stats={costStats} costs={costs} />
+        <InventoryPanel summary={summary} />
+      </div>}
+
+      <StockWarnings />
+
       {summary && <>
-
-        <div className="dashboard-secondary-grid">
-          <CostBreakdown stats={costStats} costs={costs} />
-          <InventoryPanel summary={summary} />
-        </div>
-
-        <StockWarnings />
-
         <ExpensesPanel expenses={summary?.expenses} />
 
         <section className="page-panel" aria-labelledby="recent-print-jobs-title">
@@ -192,7 +198,7 @@ function Dashboard() {
                   </td>
                   <td data-label={t('dashboard.printer')} className="px-6 py-4 whitespace-nowrap text-sm ui-text-secondary">
                     <span>
-                      {job.actual_printer_name || job.printer_name || t('dashboard.notAssigned')}
+                      {job.actual_printer_name || savedPrinterName(job.printer_name, t)}
                       {job.actual_printer_name
                         ? <span className="block text-xs">{t('dashboard.recordedRunPrinter')}</span>
                         : job.printer_id && job.printer_name && <span className="block text-xs">{t('dashboard.savedJobAssignment')}</span>}
