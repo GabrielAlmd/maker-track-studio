@@ -709,6 +709,18 @@ const scenarios = [
       await expect(page.getByText('Uses the price of the selected color for this estimate.')).toBeVisible();
       await page.getByLabel('Pricing method').selectOption('markup');
       await page.getByLabel('Target (%)').fill('40');
+      const helpTrigger = page.getByRole('button', { name: 'Help for Pricing method' });
+      await helpTrigger.focus();
+      await helpTrigger.press('Enter');
+      const help = page.getByRole('dialog', { name: 'Margin and markup' });
+      await expect(help).toContainText('20% margin or a 25% markup');
+      await expect(help.getByRole('button', { name: 'Close' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(help).toBeHidden();
+      await expect(helpTrigger).toBeFocused();
+      await expect(page.getByLabel('Target (%)')).toHaveValue('40');
+      await expect(page.getByLabel('Pricing method')).toHaveValue('markup');
+      expect(estimates).toBe(0);
       await calculate.click();
       await expect(page.getByRole('alert')).toContainText('Set the applicable rates in workspace settings');
       await calculate.click();
@@ -1283,6 +1295,52 @@ test.beforeEach(async ({ page }) => {
   await installApiFixtures(page);
 });
 
+test('contextual help can be hovered in a scrolled printer dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'en'));
+  await page.goto('/#/printers');
+  await ready.printers(page);
+  await page.getByRole('button', { name: 'Edit costs' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Costs for A1 – Workshop' });
+  const trigger = dialog.locator('[data-help-topic="filament-waste-factor"] button');
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.hover();
+  const help = dialog.getByRole('tooltip');
+  await expect(help).toContainText('does not change stock quantities');
+  const box = await help.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
+  // Hit testing checks that the modal scroll container has not clipped the help.
+  await expect.poll(() => help.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === element;
+  })).toBe(true);
+  await help.hover();
+  await expect(help).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(dialog).toBeVisible();
+});
+
+test.describe('touch help with Business disabled', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 640 } });
+
+  test('taps open inventory stock help and dismisses outside', async ({ page }) => {
+    await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));
+    await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'pt-PT'));
+    await page.goto('/#/inventory');
+    const trigger = page.locator('[data-help-topic="inventory-stock-state"] button');
+    await trigger.tap();
+    const help = page.getByRole('tooltip');
+    await expect(help).toContainText('contagem física');
+    await page.getByRole('heading', { name: 'Inventário', exact: true }).tap();
+    await expect(help).toBeHidden();
+    await expect(page.locator('nav a[href="#/business"]')).toHaveCount(0);
+  });
+});
+
 test('narrow purchase notices leave the next dialog heading and dismissal visible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'en'));
@@ -1377,6 +1435,14 @@ for (const theme of ['light', 'dark']) {
         screenshotOptions.maxDiffPixels = 650;
       }
       await expect(page).toHaveScreenshot(`${scenario.slug}-${theme}.png`, screenshotOptions);
+      if (scenario.desktop) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.locator('[data-help-topic="update-channels"] button').click();
+        const help = page.getByRole('dialog');
+        await expect(help).toContainText(scenario.locale === 'en' ? 'earliest, least tested builds' : 'versões mais iniciais');
+        await expect(help.getByRole('button')).toBeFocused();
+        await expect(page).toHaveScreenshot(`${scenario.slug}-help-narrow-${theme}.png`);
+      }
     });
   }
 }

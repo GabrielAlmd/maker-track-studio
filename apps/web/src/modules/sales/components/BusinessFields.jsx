@@ -1,3 +1,4 @@
+import HelpTooltip from '../../../components/ui/HelpTooltip';
 import FormSelect from '../../../components/ui/FormSelect';
 import { FieldError } from '../../../components/ui/FormFeedback';
 import { useId } from 'react';
@@ -6,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { activeIntlLocale } from '../../../utils/formatters';
 import { decimalFromHundredths, parseHundredths } from '../utils/moneyInput';
 
-export function Field({ label, error, options, multiline, ...input }) {
+export function Field({ label, error, options, multiline, helpTopic, ...input }) {
   const { t } = useTranslation();
   const id = useId();
   const props = {
@@ -19,6 +20,7 @@ export function Field({ label, error, options, multiline, ...input }) {
 
   return <div className="min-w-0 text-sm ui-text-secondary">
     <label htmlFor={id}>{t(`business.${label}`)}</label>
+    {helpTopic && <HelpTooltip label={t(`business.${label}`)} topic={helpTopic} variant="popover" />}
     {options ? <select {...props}>{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select>
       : multiline ? <textarea {...props} rows={3} /> : <input {...props} />}
     <FieldError id={`${id}-error`} className="mt-1 ui-text-danger">{error && t('business.invalidField')}</FieldError>

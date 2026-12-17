@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
 import ReorderLink from '../components/ReorderLink';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -351,13 +352,15 @@ function Materials() {
           <input className={inputClass} type="search" value={list.filters[field] ?? ''}
             onChange={event => list.changeFilters({ ...list.filters, [field]: event.target.value })} />
         </label>)}
-        <label className="block text-sm">{t('inventory.stockState')}
-          <select className={inputClass} value={list.filters.status ?? ''}
+        <div className="text-sm">
+          <label htmlFor="inventory-stock-state">{t('inventory.stockState')}</label>
+          <HelpTooltip topic="inventory-stock-state" />
+          <select id="inventory-stock-state" className={inputClass} value={list.filters.status ?? ''}
             onChange={event => list.changeFilters({ ...list.filters, status: event.target.value })}>
             <option value="">{t('inventory.allStates')}</option>
             {stockStates.map(state => <option key={state} value={state}>{t(`inventory.filters.${state}`)}</option>)}
           </select>
-        </label>
+        </div>
       </div>
     </ListToolbar>
     {list.error ? <InlineError title={t('inventory.loadError')} onRetry={list.refetch} />

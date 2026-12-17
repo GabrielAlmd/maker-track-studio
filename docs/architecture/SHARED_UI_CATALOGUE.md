@@ -189,3 +189,39 @@ Keep customer data, backups, actual slicer files and private local paths out of
 fixture payloads, logs and captures. Use browser and component assertions for
 behavior a screenshot cannot establish, such as retry, revision conflicts,
 input retention and the effects of confirmed commands.
+
+### Contextual help
+
+Use `HelpTooltip topic="printer-cost-mode"` beside an ambiguous setting or
+field. The default `tooltip` variant accepts plain text and opens on mouse
+hover, keyboard focus or activation, including tap. Its button is described by
+the hint and keeps focus while the hint is open.
+
+Use `variant="popover"` for longer guidance or examples. Activation opens a
+named non-modal dialog and focuses Close. Escape and Close return focus to the
+trigger. Outside pointer presses and focus moving away dismiss the panel. Keep
+the trigger beside its field label and outside HTML labels. Use the shared
+`Modal` only when the task needs the space or focus containment. Dynamic
+placements stay in the enclosing dialog's focus order and adjust on scroll and
+resize.
+
+`topic` selects bundled `helpTopics.<id>.title` and `.body` copy in English
+and Portuguese (Portugal). `label` optionally supplies the field name for the
+button's accessible name. Existing `label` plus text `children` calls remain
+supported. Use plain text in either variant. The popover provides its own
+interactive dismissal control.
+
+| Stable topic ID | Context |
+| --- | --- |
+| `printer-cost-mode` | Calculation Settings and printer cost profiles |
+| `filament-waste-factor` | Estimation multiplier in Calculation Settings and printer profiles |
+| `material-consumption` | Total and waste grams in the Print Job editor |
+| `inventory-stock-state` | Recorded, available and unverified filament stock |
+| `production-completion` | Verified accepted pieces and allocation eligibility |
+| `margin-markup` | Suggested pricing in Quick Sale and proposals |
+| `update-channels` | Desktop release eligibility and connectivity |
+
+The trigger container exposes `data-help-topic` for contextual lookup. Preserve
+IDs across copy edits. #95 can reuse `margin-markup` for its pricing definition
+and #96 can resolve these IDs to bundled articles without changing field
+bindings or form drafts. Contextual article navigation starts with #96.

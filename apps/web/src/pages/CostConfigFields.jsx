@@ -44,7 +44,7 @@ export default function CostConfigFields({ values, availableKeys, register, erro
   const available = new Set(availableKeys);
   return <>
     {available.has('machine_cost_mode') && <fieldset className="mb-6">
-      <legend className="mb-3 text-base font-semibold ui-text-primary">{t('costSettings.mode')} <HelpTooltip label={t('costSettings.machineCalculation')}>{translatedCostSetting('machine_cost_mode', t)[1]}</HelpTooltip></legend>
+      <legend className="mb-3 text-base font-semibold ui-text-primary">{t('costSettings.mode')} <HelpTooltip topic="printer-cost-mode" /></legend>
       <div className="grid gap-3 sm:grid-cols-2">
         {MACHINE_COST_MODES.map(([value, label, description]) => <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${values.machine_cost_mode === value ? 'ui-border-primary ui-tone-primary ring-1 ui-focus-ring' : 'ui-border-subtle hover:ui-border-primary'}`}>
           <input {...register('machine_cost_mode')} type="radio" value={value} className="mt-1 accent-blue-600" />
@@ -69,7 +69,7 @@ export default function CostConfigFields({ values, availableKeys, register, erro
               const label = key === 'electricity_cost_kwh' && !advanced ? t('costSettings.electricityHour') : setting[0];
               const inputID = `${idPrefix}-${key}`;
               return <div key={key}>
-                <div className="mb-1 flex items-center"><label htmlFor={inputID} className="text-base font-medium ui-text-primary">{label}</label><HelpTooltip label={label}>{key === 'printer_upfront_cost' ? t('printers.assignedEquipmentHelp') : setting[1]}</HelpTooltip></div>
+                <div className="mb-1 flex items-center"><label htmlFor={inputID} className="text-base font-medium ui-text-primary">{label}</label><HelpTooltip label={label} topic={key === 'filament_waste_factor' ? 'filament-waste-factor' : undefined}>{key === 'printer_upfront_cost' ? t('printers.assignedEquipmentHelp') : setting[1]}</HelpTooltip></div>
                 <input id={inputID} {...register(key)} type="text" inputMode="decimal" readOnly={!!locked} aria-disabled={!!locked} aria-invalid={!!errors[key]}
                   aria-describedby={errors[key] ? `${inputID}-error` : locked ? `${inputID}-lock` : undefined}
                   className={`w-full rounded-lg border px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ui-focus-ring ${locked ? 'cursor-not-allowed ui-border-subtle ui-surface-input ui-text-secondary' : errors[key] ? 'ui-border-danger ui-surface-card' : 'ui-border-default ui-surface-card ui-text-primary'}`} />

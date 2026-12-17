@@ -1,4 +1,34 @@
 export default {
+  helpTopics: {
+    'printer-cost-mode': {
+      title: "Machine cost calculation",
+      body: "Simple uses the configured wear and electricity charges per hour. Advanced uses average power (W), the electricity tariff (€/kWh), investment, maintenance and expected printing hours to calculate a buffered hourly rate.",
+    },
+    'filament-waste-factor': {
+      title: "Filament waste factor",
+      body: "A multiplier for material cost estimates. For example, 1.10 adds 10% to the portion it applies to. For new calculations, measured consumption and separately itemised waste are charged once. This factor does not change stock quantities.",
+    },
+    'material-consumption': {
+      title: "Material consumption",
+      body: "Enter total grams consumed, including supports, purge and other waste. Any waste grams identify a portion of that total. Choose Measured and enter the actual total when available. Leave waste blank if its share is unknown, or enter zero if none was produced.",
+    },
+    'margin-markup': {
+      title: "Margin and markup",
+      body: "Margin is profit as a percentage of the selling price. Markup is profit as a percentage of the cost.\n\nWith a €10 cost and a €12.50 selling price, the €2.50 difference is a 20% margin or a 25% markup. The pricing method sets the basis for the suggested price.",
+    },
+    'inventory-stock-state': {
+      title: "Stock balances and verification",
+      body: "On hand is recorded stock in grams. Available subtracts reserved stock. An unverified balance is unknown until reconciled with a physical count. When tracking is off, the app cannot confirm what is available.",
+    },
+    'production-completion': {
+      title: "Production completion",
+      body: "Record attempted, accepted and rejected quantities in whole pieces. Accepted plus rejected must equal attempted. Only verified accepted pieces from a completed run can be allocated.",
+    },
+    'update-channels': {
+      title: "Release channels",
+      body: "Stable offers final releases. Release Candidate offers versions being checked for release. Beta offers earlier preview builds, and Alpha offers the earliest, least tested builds.\n\nChanging channels changes which future updates are eligible. It does not downgrade the installed app. Checking for or downloading updates requires an internet connection.",
+    },
+  },
   updates: {
     "title": "Software Updates",
     "source": "Check the official Maker Track Studio releases on GitHub.",
@@ -506,7 +536,7 @@ export default {
     printer: 'Printer', selectPrinter: 'Select printer', archivedPrinter: 'Archived printer', printerCostHelp: "The selected printer's current cost inputs are saved with this job.",
     modelOptional: 'Model (optional)', createModel: 'Create new model', noModel: 'No model', printDate: 'Print Date', laborHours: 'Labor Hours', printTimeOptional: 'Print Time (min, optional)',
     estimatesHelp: 'Selecting a model estimates time and material for the units printed. Review the suggested filaments and adjust the weights as needed.',
-    filamentsUsed: 'Filaments Used', addFilament: 'Add filament', noFilamentsYet: 'No filaments added yet.', removeFilament: 'Remove filament', totalMaterial: 'Total material', verifiedMaterial: 'Verified actual', wasteGrams: 'Waste g', estimateLabel: 'Estimate', materialHelp: 'Model values are estimates. Choose Measured actual if shown, then enter the measured total. Total grams include waste.', materialState: { estimated: 'Estimate', verified: 'Measured', legacy_unverified: 'Unverified legacy' },
+    filamentsUsed: 'Filaments Used', addFilament: 'Add filament', noFilamentsYet: 'No filaments added yet.', removeFilament: 'Remove filament', totalMaterial: 'Total material', verifiedMaterial: 'Verified actual', wasteGrams: 'Waste g', estimateLabel: 'Estimate', materialState: { estimated: 'Estimate', verified: 'Measured', legacy_unverified: 'Unverified legacy' },
     updated: 'Print job updated successfully', created: 'Print job created successfully', saveError: 'Could not save print job. Your existing data has not been changed.',
     needPrinter: 'Add an active printer before creating a Print Job', confirmDelete: 'Delete this print job? This cannot be undone.', deleted: 'Print job deleted',
     addActivePrefix: 'Add an active printer on the', printersPage: 'Printers page', addActiveSuffix: 'before creating a new Print Job.', sort: 'Sort print jobs', newest: 'Newest first', oldest: 'Oldest first',
