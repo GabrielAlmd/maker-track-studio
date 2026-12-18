@@ -34,7 +34,7 @@ function CalculationsSection() {
   const { data, loading, error, refetch } = useApi(fetchConfig);
   if (loading && !data) return <div className="page-panel"><TableSkeleton columns={3} label={t('settings.loadingCalculations')} /></div>;
   if (error && !data) return <InlineError title={t('settings.loadCalculations')} message={error} onRetry={refetch} />;
-  return <>{error && <div className="mb-6"><InlineError title={t('settings.refreshCalculations')} message={t('common.existingDataSafe')} onRetry={refetch} /></div>}<CalculationSettings configs={data ?? []} /></>;
+  return <>{error && <div className="mb-6"><InlineError title={t('settings.refreshCalculations')} message={t('common.existingDataSafe')} onRetry={refetch} /></div>}<CalculationSettings configs={data ?? []} onboardingAvailable={!loading && !error} /></>;
 }
 
 function FeaturesSection() {

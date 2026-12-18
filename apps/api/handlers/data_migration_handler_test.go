@@ -162,6 +162,25 @@ func TestDataMigrationManualMappingDefaultsAndValidation(t *testing.T) {
 
 func TestDataMigrationImportsRepresentativeXLSXWithRelationships(t *testing.T) {
 	router, db := setupTestRouter(t)
+	assertSetupCounts := func(r *gin.Engine, expected int) {
+		t.Helper()
+		res := performRequest(t, r, http.MethodGet, "/print-jobs/dashboard-summary", nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("setup summary: %d %s", res.Code, res.Body.String())
+		}
+		var summary apiResponse
+		decodeBody(t, res, &summary)
+		for _, key := range []string{"total_models", "total_filaments", "total_purchases", "total_print_jobs"} {
+			assertFloat(t, summary[key], float64(expected))
+		}
+		assertFloat(t, summary["cost_stats"].(map[string]any)["calculated_jobs"], float64(expected))
+		res = performRequest(t, r, http.MethodGet, "/printers?state=active", nil)
+		var printers []apiResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &printers); err != nil || res.Code != http.StatusOK || len(printers) != expected {
+			t.Fatalf("setup printers: %d %s (%v)", res.Code, res.Body.String(), err)
+		}
+	}
+	assertSetupCounts(router, 0)
 	file := xlsxFixture(t, map[string][][]string{
 		"Printers":   {{"name", "manufacturer", "model", "notes"}, {"Workshop A1", "Bambu Lab", "A1", ""}},
 		"Filaments":  {{"brand", "type", "color", "avg_price", "personal_score"}, {"Bambu Lab", "PLA", "Black", "24.99", "4"}},
@@ -207,6 +226,18 @@ func TestDataMigrationImportsRepresentativeXLSXWithRelationships(t *testing.T) {
 	if job.PrinterID == nil || job.ModelID == nil || job.PrinterCost == nil {
 		t.Fatalf("relationships or cost snapshot missing: %#v", job)
 	}
+	assertSetupCounts(router, 1)
+	backup := performRequest(t, router, http.MethodGet, "/desktop-data/export", nil)
+	if backup.Code != http.StatusOK {
+		t.Fatalf("export imported workspace: %d %s", backup.Code, backup.Body.String())
+	}
+	target, _ := setupDesktopTestRouter(t)
+	assertSetupCounts(target, 0)
+	restored := performMultipartFileRequest(t, target, http.MethodPost, "/desktop-data/import", "file", "setup.zip", backup.Body.Bytes())
+	if restored.Code != http.StatusOK {
+		t.Fatalf("restore imported workspace: %d %s", restored.Code, restored.Body.String())
+	}
+	assertSetupCounts(target, 1)
 }
 
 func TestDataMigrationDuplicateStrategiesAreExplicit(t *testing.T) {

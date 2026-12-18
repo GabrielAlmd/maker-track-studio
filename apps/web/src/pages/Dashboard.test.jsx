@@ -6,7 +6,11 @@ import i18n from '../i18n';
 import { getMaterials } from '../services/inventoryService';
 import { getDashboardSummary } from '../services/printJobService';
 import { getSalesSummary } from '../modules/sales/services/salesService';
+import { getPrinters } from '../services/printerService';
+import { DraftContext } from '../drafts/context';
 import { FeatureContext } from '../contexts/featureState';
+
+vi.mock('../services/printerService', () => ({ getPrinters: vi.fn() }));
 
 vi.mock('../services/printJobService', () => ({
   getDashboardSummary: vi.fn(),
@@ -97,7 +101,7 @@ const businessSummary = {
 
 function renderDashboard(salesOrders = false) {
   const features = { features: { sales_orders: salesOrders }, loading: false };
-  return render(<FeatureContext.Provider value={features}><MemoryRouter><Dashboard /></MemoryRouter></FeatureContext.Provider>);
+  return render(<DraftContext.Provider value={{ scope: 'a16e8539-bbc1-43d0-a5c1-cbcc92132ea3' }}><FeatureContext.Provider value={features}><MemoryRouter><Dashboard /></MemoryRouter></FeatureContext.Provider></DraftContext.Provider>);
 }
 
 describe('Dashboard page', () => {
@@ -133,7 +137,9 @@ describe('Dashboard page', () => {
 
 
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
+    getPrinters.mockResolvedValue([]);
     getMaterials.mockResolvedValue([]);
     getSalesSummary.mockResolvedValue(businessSummary);
   });
