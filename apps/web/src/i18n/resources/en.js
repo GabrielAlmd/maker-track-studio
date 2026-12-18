@@ -63,6 +63,10 @@ export default {
     },
     "disabled": "Currently disabled",
     "sections": {
+      "prerequisites": "Before you start",
+      "steps": "Steps",
+      "example": "Example and expected result",
+      "troubleshooting": "Troubleshooting",
       "overview": "Overview",
       "practice": "In practice"
     },
@@ -79,6 +83,7 @@ export default {
     }
   },
   helpTopics: {
+    discounts: {"title": "Discounts", "body": "Line discounts apply first, then the order discount applies to the remaining subtotal. Each applied discount is rounded to cents. Profit uses the resulting net selling price."},
     'printer-cost-mode': {
       title: "Machine cost calculation",
       body: "Simple uses the configured wear and electricity charges per hour. Advanced uses average power (W), the electricity tariff (€/kWh), investment, maintenance and expected printing hours to calculate a buffered hourly rate.",
