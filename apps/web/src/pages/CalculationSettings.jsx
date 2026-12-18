@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useOnboardingPreference } from '../onboarding/preferences';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -11,8 +13,11 @@ import { VALUE_FALLBACKS, formatCurrency } from '../utils/formatters';
 import CostConfigFields from './CostConfigFields';
 import { useTranslation } from 'react-i18next';
 
-export default function CalculationSettings({ configs }) {
+export default function CalculationSettings({ configs, onboardingAvailable = false }) {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const { scope, preference, update } = useOnboardingPreference();
+  const onboarding = onboardingAvailable && searchParams.get('onboarding') === '1';
   const editable = configs.filter(config => COST_SETTINGS[config.key] && config.key !== 'printer_upfront_cost');
   const initialExpenses = () => {
     const list = configs.find(row => row.key === 'printer_equipment_costs');
@@ -129,5 +134,12 @@ export default function CalculationSettings({ configs }) {
         </div>
       </div>
     </form>
+    {onboarding && <div className="section-padding space-y-2 border-t ui-border-subtle">
+      <p className="text-sm ui-text-secondary">{t('onboarding.reviewHelp')}</p>
+      <div className="flex flex-wrap gap-2 items-center">
+        <button type="button" className="page-action page-action-secondary" disabled={!scope || dirty || isSubmitting || preference.reviewed} onClick={() => update({ reviewed: true })}>{t(preference.reviewed ? 'onboarding.reviewed' : 'onboarding.review')}</button>
+        <Link className="text-sm ui-text-primary-action underline" to="/dashboard">{t('onboarding.return')}</Link>
+      </div>
+    </div>}
   </section>;
 }

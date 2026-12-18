@@ -1,4 +1,53 @@
 export default {
+  onboarding: {
+    "loading": "A carregar…",
+    "helpAction": "Ajuda",
+    "showDetails": "Mostrar detalhes dos passos",
+    "hideDetails": "Ocultar detalhes adicionais",
+    "filaments": "Abrir catálogo de filamentos",
+    "title": "Prepare a primeira impressão",
+    "description": "Siga os passos ao seu ritmo. O progresso reflete os registos deste espaço de trabalho.",
+    "open": "Abrir guia de configuração",
+    "skip": "Ignorar por agora",
+    "reset": "Repor preferência de configuração",
+    "progress": "{{count}} de 5 passos concluídos",
+    "next": "Próximo passo:",
+    "done": "Concluído",
+    "remaining": "Por concluir",
+    "unknown": "Indisponível",
+    "optional": "Opcional",
+    "help": "Ajuda: {{step}}",
+    "reviewHelp": "Reveja os custos guardados e os perfis das impressoras. Se os valores forem adequados, confirme a revisão.",
+    "review": "Confirmar revisão de custos",
+    "reviewed": "Revisão de custos confirmada",
+    "return": "Voltar ao Painel",
+    "steps": {
+      "printer": {
+        "title": "Configurar uma impressora",
+        "help": "Identifique a máquina utilizada para estimar custos de produção."
+      },
+      "costs": {
+        "title": "Rever custos de produção",
+        "help": "Verifique os custos de eletricidade, mão de obra e máquina."
+      },
+      "material": {
+        "title": "Registar filamento ou uma compra",
+        "help": "Registe o material e o preço de compra para calcular custos."
+      },
+      "model": {
+        "title": "Adicionar ou importar um modelo",
+        "help": "Reutilize estimativas de tempo e material dos modelos."
+      },
+      "job": {
+        "title": "Calcular uma impressão",
+        "help": "Registe uma impressão e reveja o custo calculado."
+      },
+      "business": {
+        "title": "Explorar operações de negócio",
+        "help": "Gira encomendas e preços quando necessário."
+      }
+    }
+  },
   help: {
     "title": "Centro de ajuda",
     "search": "Pesquisar ajuda",
