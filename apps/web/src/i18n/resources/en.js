@@ -1,4 +1,34 @@
 export default {
+  help: {
+    "title": "Help Center",
+    "search": "Search help",
+    "browse": "Browse articles",
+    "results": "{{count}} articles found",
+    "choose": "Choose an article to read.",
+    "missing": "This help destination is unavailable.",
+    "readArticle": "Read article",
+    "related": "Related articles",
+    "availability": {
+      "business": "Business module",
+      "desktop": "Supported Desktop distributions"
+    },
+    "disabled": "Currently disabled",
+    "sections": {
+      "overview": "Overview",
+      "practice": "In practice"
+    },
+    "categories": {
+      "gettingStarted": "Getting started",
+      "printers": "Printers and configuration",
+      "models": "Models and filaments",
+      "production": "Print jobs and production",
+      "inventory": "Inventory and stock",
+      "costs": "Costs and pricing",
+      "business": "Business operations",
+      "settings": "Settings, backups and updates",
+      "glossary": "Glossary"
+    }
+  },
   helpTopics: {
     'printer-cost-mode': {
       title: "Machine cost calculation",

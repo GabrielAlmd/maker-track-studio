@@ -10,6 +10,7 @@ import {
   Settings,
   FileArchive,
   ChevronDown,
+  BookOpen,
 } from 'lucide-react';
 import { FdmPrinter, FilamentSpool } from '../ui/DomainIcons';
 import { useTranslation } from 'react-i18next';
@@ -56,6 +57,7 @@ function Layout() {
     { name: t('nav.reports'), href: '/reports', icon: FileArchive },
     ...(!featuresLoading ? navigationContributions(features, t) : []),
     { name: t('nav.settings'), href: '/settings', icon: Settings },
+    { name: t('help.title'), href: '/help', icon: BookOpen },
   ];
 
   return (

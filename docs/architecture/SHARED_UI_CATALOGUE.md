@@ -194,8 +194,9 @@ input retention and the effects of confirmed commands.
 
 Use `HelpTooltip topic="printer-cost-mode"` beside an ambiguous setting or
 field. The default `tooltip` variant accepts plain text and opens on mouse
-hover, keyboard focus or activation, including tap. Its button is described by
-the hint and keeps focus while the hint is open.
+hover and keyboard focus. Activation opens a bundled article in a shared Modal
+when a topic is supplied, including by tap. Plain hints continue to open on
+activation. Its button is described by the hint.
 
 Use `variant="popover"` for longer guidance or examples. Activation opens a
 named non-modal dialog and focuses Close. Escape and Close return focus to the
@@ -209,7 +210,7 @@ resize.
 and Portuguese (Portugal). `label` optionally supplies the field name for the
 button's accessible name. Existing `label` plus text `children` calls remain
 supported. Use plain text in either variant. The popover provides its own
-interactive dismissal control.
+interactive dismissal control and a Read article action for registered topics.
 
 | Stable topic ID | Context |
 | --- | --- |
@@ -223,5 +224,5 @@ interactive dismissal control.
 
 The trigger container exposes `data-help-topic` for contextual lookup. Preserve
 IDs across copy edits. #95 can reuse `margin-markup` for its pricing definition
-and #96 can resolve these IDs to bundled articles without changing field
-bindings or form drafts. Contextual article navigation starts with #96.
+and #96 resolves these IDs to bundled articles. See the [Help Center registry](HELP_CENTER.md)
+for content, search, stable destinations and contribution rules.

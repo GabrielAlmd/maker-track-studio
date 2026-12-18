@@ -72,6 +72,14 @@ const ready = {
 
 const scenarios = [
   ...['en', 'pt-PT'].map(locale => ({
+    slug: `help-center-${locale}`, route: 'help/material-consumption/overview', locale,
+    ...(locale === 'pt-PT' ? { viewport: { width: 390, height: 844 } } : {}),
+    prepare: async page => {
+      await page.getByRole('searchbox').fill(locale === 'en' ? 'material' : 'consumo');
+      await expect(page.getByRole('heading', { name: locale === 'en' ? 'Material consumption' : 'Consumo de material' })).toBeVisible();
+    },
+  })),
+  ...['en', 'pt-PT'].map(locale => ({
     slug: locale === 'en' ? 'software-updates' : 'software-updates-pt',
     route: 'settings?section=updates', desktop: true, locale, fullPage: true,
     setup: async page => {
@@ -1295,6 +1303,53 @@ test.beforeEach(async ({ page }) => {
   await installApiFixtures(page);
 });
 
+test('help search is local and keyboard accessible with stable links', async ({ page }) => {
+  await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));
+  await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'pt-PT'));
+  const external = [];
+  page.on('request', request => {
+    if (!request.url().startsWith('http://127.0.0.1:4173/')) external.push(request.url());
+  });
+  await page.goto('/#/help');
+  const search = page.getByRole('searchbox');
+  await search.fill('CONTAGEM FISICA');
+  await search.press('ArrowDown');
+  const result = page.getByRole('link', { name: /Saldos e confirmação de stock/ });
+  await expect(result).toBeFocused();
+  await result.press('Enter');
+  await expect(page).toHaveURL(/help\/inventory-stock-state\/overview/);
+  await expect(page.getByRole('heading', { name: 'Saldos e confirmação de stock' })).toBeFocused();
+  await page.getByRole('link', { name: 'Preparar modelos e materiais', exact: true }).click();
+  await expect(page).toHaveURL(/help\/models-filaments\/overview/);
+  await search.fill('xyz-unknown');
+  await expect(page.getByRole('status')).toContainText('0 artigos');
+  await search.fill('cliente');
+  await expect(page.getByRole('link', { name: /Gerir encomendas de clientes/ })).toContainText('Atualmente desativado');
+  await page.goto('/#/help/material-consumption/practice');
+  await expect(page.getByRole('heading', { name: 'Na prática' })).toBeFocused();
+  expect(external).toEqual([]);
+});
+
+test('contextual article preserves real Print Job form inputs and focus', async ({ page }) => {
+  await page.goto('/#/print-jobs');
+  await ready.printJobs(page);
+  await page.getByRole('button', { name: 'Add Print Job' }).click();
+  const form = page.getByRole('dialog', { name: 'Add New Print Job' });
+  const labor = form.locator('input[name="labor_hours"]');
+  await labor.fill('0.25');
+  const trigger = form.locator('[data-help-topic="material-consumption"] button');
+  await trigger.focus();
+  await trigger.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Help Center' });
+  await help.getByRole('button', { name: 'Prepare models and materials' }).click();
+  await expect(help.getByRole('heading', { name: 'Prepare models and materials' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(labor).toHaveValue('0.25');
+  await expect(form).toBeVisible();
+});
+
 test('contextual help can be hovered in a scrolled Print Job dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'en'));
@@ -1333,9 +1388,9 @@ test.describe('touch help with Business disabled', () => {
     await page.goto('/#/inventory');
     const trigger = page.locator('[data-help-topic="inventory-stock-state"] button');
     await trigger.tap();
-    const help = page.getByRole('tooltip');
+    const help = page.getByRole('dialog', { name: 'Centro de ajuda' });
     await expect(help).toContainText('contagem física');
-    await page.getByRole('heading', { name: 'Inventário', exact: true }).tap();
+    await help.getByRole('button', { name: 'Fechar' }).tap();
     await expect(help).toBeHidden();
     await expect(page.locator('nav a[href="#/business"]')).toHaveCount(0);
   });
@@ -1440,7 +1495,7 @@ for (const theme of ['light', 'dark']) {
         await page.locator('[data-help-topic="update-channels"] button').click();
         const help = page.getByRole('dialog');
         await expect(help).toContainText(scenario.locale === 'en' ? 'earliest, least tested builds' : 'versões mais iniciais');
-        await expect(help.getByRole('button')).toBeFocused();
+        await expect(help.getByRole('button', { name: scenario.locale === 'en' ? 'Close' : 'Fechar' })).toBeFocused();
         await expect(page).toHaveScreenshot(`${scenario.slug}-help-narrow-${theme}.png`);
       }
     });
