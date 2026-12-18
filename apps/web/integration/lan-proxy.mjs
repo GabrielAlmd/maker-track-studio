@@ -44,9 +44,10 @@ async function exerciseBackupRestore(page) {
   const trigger = page.getByRole('button', { name: 'Import Backup' });
   const dialog = page.getByRole('dialog');
   let imports = 0;
-  page.on('request', request => {
+  const countImport = request => {
     if (request.method() === 'POST' && request.url() === `${origin}/api/desktop-data/import`) imports++;
-  });
+  };
+  page.on('request', countImport);
   await input.setInputFiles({ name: backup.name, mimeType: 'application/zip', buffer: backup.content });
   for (const action of ['Cancel', 'Escape']) {
     await trigger.click();
@@ -85,6 +86,15 @@ async function exerciseBackupRestore(page) {
   await expect(page.getByRole('alert')).toBeVisible();
   expect(await readWorkspace()).toEqual(recovered);
   expect(imports).toBe(3);
+  page.off('request', countImport);
+
+  // Return the shared browser fixture to its original set of printers before
+  // running the existing commercial and production scenarios.
+  await input.setInputFiles({ name: backup.name, mimeType: 'application/zip', buffer: backup.content });
+  await restore(200);
+  expect((await readWorkspace()).printers).toEqual(baseline.printers);
+  await page.reload();
+  console.log('PASS: confirmed backup restore, cancellation, recovery and invalid archive');
 }
 
 async function exerciseMaterialLifecycle(page) {
