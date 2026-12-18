@@ -1,3 +1,4 @@
+import EstimateExplanation from './EstimateExplanation';
 import DraftControls from '../../../drafts/DraftControls';
 import { useFormDraft } from '../../../drafts/useWorkflowDraft';
 import { useCallback } from 'react';
@@ -206,6 +207,7 @@ export default function EstimateEditor({ kind, record, customers, onSave, comman
             <div className="mt-4">
               <MaterialInputs key={index} index={index} control={control} errors={errors.items?.[index]?.assumptions?.materials} options={filamentOptions} current={current} stock={stock} filaments={filaments} />
             </div>
+            {current && <EstimateExplanation item={current} saved />}
             {fields.length > 1 && <button className="page-action page-action-secondary mt-3" type="button" onClick={() => remove(index)}>{t('sales.removeItem', { number: index + 1 })}</button>}
           </fieldset>;
         })}
