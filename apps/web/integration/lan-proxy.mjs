@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Buffer } from 'node:buffer';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
@@ -5,7 +7,7 @@ import { chromium, expect } from '@playwright/test';
 // Test-only generated credentials arrive over stdin, never command arguments.
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const { origin, password, certificatePin } = JSON.parse(input);
+const { origin, password, certificatePin, recoveryDir } = JSON.parse(input);
 const browser = await chromium.launch({
   // Trust only this disposable server's public key. Never disable TLS validation
   // globally; the Python client separately verifies its private CA chain.
@@ -18,6 +20,71 @@ async function downloadFile(page, button) {
   const chunks = [];
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   return { name: download.suggestedFilename(), content: Buffer.concat(chunks) };
+}
+
+async function exerciseBackupRestore(page) {
+  const readWorkspace = () => page.evaluate(async () => ({
+    printers: await (await fetch('/api/printers')).json(),
+    scope: (await (await fetch('/api/workflow-draft-scope')).json()).scope,
+  }));
+  await page.goto(`${origin}/#/settings?section=backups`);
+  const baseline = await readWorkspace();
+  const backup = await downloadFile(page, page.getByRole('button', { name: 'Export Data' }));
+  const marker = await page.evaluate(async () => {
+    const response = await fetch('/api/printers', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Post-export marker', manufacturer: 'Synthetic', model: 'Fixture' }),
+    });
+    if (response.status !== 201) throw new Error('Could not create restore marker');
+    return response.json();
+  });
+  const current = await readWorkspace();
+  expect(current.printers).toContainEqual(expect.objectContaining({ id: marker.id }));
+  const input = page.getByLabel('Desktop backup file');
+  const trigger = page.getByRole('button', { name: 'Import Backup' });
+  const dialog = page.getByRole('dialog');
+  let imports = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url() === `${origin}/api/desktop-data/import`) imports++;
+  });
+  await input.setInputFiles({ name: backup.name, mimeType: 'application/zip', buffer: backup.content });
+  for (const action of ['Cancel', 'Escape']) {
+    await trigger.click();
+    await expect(dialog).toContainText(backup.name);
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    if (action === 'Escape') await page.keyboard.press('Escape');
+    else await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(input).not.toHaveValue('');
+    expect(await readWorkspace()).toEqual(current);
+    expect(imports).toBe(0);
+  }
+  const before = await readdir(recoveryDir);
+  async function restore(expectedStatus) {
+    await trigger.click();
+    const result = page.waitForResponse(response => response.url() === `${origin}/api/desktop-data/import`);
+    await dialog.getByRole('button', { name: 'Restore Backup' }).click();
+    expect((await result).status()).toBe(expectedStatus);
+    await expect(dialog).toHaveCount(0);
+  }
+  await restore(200);
+  expect(imports).toBe(1);
+  const restored = await readWorkspace();
+  expect(restored.printers).toEqual(baseline.printers);
+  expect(restored.scope).not.toBe(current.scope);
+  const retained = (await readdir(recoveryDir)).filter(name => name.endsWith('.zip') && !before.includes(name));
+  expect(retained).toHaveLength(1);
+  await input.setInputFiles({ name: retained[0], mimeType: 'application/zip', buffer: await readFile(join(recoveryDir, retained[0])) });
+  await restore(200);
+  const recovered = await readWorkspace();
+  expect(recovered.printers).toEqual(current.printers);
+  expect(recovered.scope).not.toBe(restored.scope);
+  await input.setInputFiles({ name: 'invalid.zip', mimeType: 'application/zip', buffer: Buffer.from('invalid') });
+  await restore(400);
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await readWorkspace()).toEqual(recovered);
+  expect(imports).toBe(3);
 }
 
 async function exerciseMaterialLifecycle(page) {
@@ -1022,6 +1089,7 @@ try {
   await expect(page.getByText('Browser fixture', { exact: true })).toBeVisible();
   let production;
   for (const [label, exercise] of [
+    ['Backup restore consent and recovery round trip', exerciseBackupRestore],
     ['Inventory reconciliation', exerciseMaterialLifecycle],
     ['Purchase supplier and reorder details', exercisePurchaseSuppliers],
     ['Responsive keyboard selection and purchase reuse', exercisePurchaseReuse],

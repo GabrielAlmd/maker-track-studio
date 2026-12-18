@@ -265,7 +265,7 @@ def run(api, nginx, helper, web_root=None, browser=False, study=None):
                     conn.close()
 
                 if browser:
-                    launch_browser(repository, tls_context, tls_port, origin, password)
+                    launch_browser(repository, tls_context, tls_port, origin, password, recovery_dir=root / "test.db.recovery")
 
                 write_password(rotated_password)
                 subprocess.run([nginx, "-c", str(config_file), "-s", "reload"],
@@ -277,7 +277,7 @@ def run(api, nginx, helper, web_root=None, browser=False, study=None):
                       "direct API denial, CRUD, backup export/restore and password rotation")
 
 
-def launch_browser(repository, tls_context, tls_port, origin, password, study=None):
+def launch_browser(repository, tls_context, tls_port, origin, password, study=None, recovery_dir=None):
     with socket.create_connection(("localhost", tls_port)) as raw:
         with tls_context.wrap_socket(raw, server_hostname="localhost") as tls:
             certificate = tls.getpeercert(binary_form=True)
@@ -290,7 +290,7 @@ def launch_browser(repository, tls_context, tls_port, origin, password, study=No
     subprocess.run(
         ["node", str(repository / "apps/web/integration" / script)],
         input=json.dumps({"origin": origin, "password": password, "certificatePin": pin,
-                          "study": study}),
+                          "study": study, "recoveryDir": str(recovery_dir) if recovery_dir else None}),
         text=True, check=True, timeout=120 if study != "headed" else None)
 
 
