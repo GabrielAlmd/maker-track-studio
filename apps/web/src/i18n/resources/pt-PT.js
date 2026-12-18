@@ -63,6 +63,10 @@ export default {
     },
     "disabled": "Atualmente desativado",
     "sections": {
+      "prerequisites": "Antes de começar",
+      "steps": "Passos",
+      "example": "Exemplo e resultado esperado",
+      "troubleshooting": "Resolução de problemas",
       "overview": "Visão geral",
       "practice": "Na prática"
     },
@@ -79,6 +83,7 @@ export default {
     }
   },
   helpTopics: {
+    discounts: {"title": "Descontos", "body": "Os descontos das linhas são aplicados primeiro, seguidos do desconto da encomenda sobre o subtotal restante. Cada desconto aplicado é arredondado aos cêntimos. O lucro utiliza o preço de venda líquido resultante."},
     'printer-cost-mode': {
       title: "Cálculo do custo da máquina",
       body: "O modo Simples usa os custos horários de desgaste e eletricidade configurados. O modo Avançado usa a potência média (W), a tarifa elétrica (€/kWh), o investimento, a manutenção e as horas de impressão previstas para calcular um custo horário com margem de segurança.",

@@ -84,6 +84,7 @@ const scenarios = [
     prepare: async page => {
       await page.getByRole('searchbox').fill(locale === 'en' ? 'material' : 'consumo');
       await expect(page.getByRole('heading', { name: locale === 'en' ? 'Material consumption' : 'Consumo de material' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: locale === 'en' ? 'Steps' : 'Passos', exact: true })).toBeVisible();
     },
   })),
   ...['en', 'pt-PT'].map(locale => ({
@@ -1416,6 +1417,9 @@ test('help search is local and keyboard accessible with stable links', async ({ 
   await expect(page.getByRole('link', { name: /Gerir encomendas de clientes/ })).toContainText('Atualmente desativado');
   await page.goto('/#/help/material-consumption/practice');
   await expect(page.getByRole('heading', { name: 'Na prática' })).toBeFocused();
+  await page.goto('/#/help/backups/troubleshooting');
+  await expect(page.getByRole('heading', { name: 'Resolução de problemas' })).toBeFocused();
+  await expect(page.getByText(/64 MiB/)).toBeVisible();
   expect(external).toEqual([]);
 });
 
@@ -1429,7 +1433,7 @@ test('desktop renderer searches bundled help with networking offline', async ({ 
     } } };
   });
   await page.goto('http://127.0.0.1:4174/#/help');
-  await expect(page.getByRole('link', { name: 'Business Operations' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Business Operations', exact: true })).toBeVisible();
   await page.context().setOffline(true);
   await page.getByRole('searchbox').fill('customer orders');
   await page.getByRole('link', { name: /Manage customer orders/ }).click();
