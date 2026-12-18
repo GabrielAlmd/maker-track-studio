@@ -1,8 +1,9 @@
+import HelpTooltip from './ui/HelpTooltip';
 import { readAttempt, serialize } from '../drafts/storage';
 import DraftControls from '../drafts/DraftControls';
 import { useFormDraft } from '../drafts/useWorkflowDraft';
 import FormSelect from './ui/FormSelect';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -76,6 +77,7 @@ function seedPlanRun(plan, model, filaments, stock, printer, quantity) {
 
 function RunFields({ plan, index, control, register, watch, getValues, setValue, errors, models, filaments, filamentsLoading, stock, initial, onRemove }) {
   const { t } = useTranslation();
+  const statusID = useId();
   const base = `runs.${index}`;
   const items = useFieldArray({ control, name: `${base}.items`, keyName: 'formKey' });
   const materials = useFieldArray({ control, name: `${base}.materials`, keyName: 'formKey' });
@@ -184,7 +186,11 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
     {timeBasis === 'model' && <p className="text-sm ui-text-muted">{t(time == null ? 'production.missingModelMinutes' : 'production.modelMinutes')}</p>}
     {timeBasis === 'slicer' && <p className="text-sm ui-text-muted">{t('production.slicerMinutes')}</p>
     }
-    {!plan && <label className="block">{t('production.status')}<select className={fieldClass} {...register(`${base}.status`)}>{statuses.map(value => <option key={value} value={value}>{t(`production.${value}`)}</option>)}</select></label>}
+    {!plan && <div>
+      <label htmlFor={statusID}>{t('production.status')}</label>
+      {initial?.status === 'in_progress' && <HelpTooltip topic="production-completion" />}
+      <select id={statusID} className={fieldClass} {...register(`${base}.status`)}>{statuses.map(value => <option key={value} value={value}>{t(`production.${value}`)}</option>)}</select>
+    </div>}
     {terminal && <p className="text-sm ui-text-muted">{t('production.terminal')}</p>}
     {initial?.cost_snapshot && <p className="text-sm ui-text-secondary">
       {t('production.actualPrinter')}: {initial.cost_snapshot.printer.printer_name}

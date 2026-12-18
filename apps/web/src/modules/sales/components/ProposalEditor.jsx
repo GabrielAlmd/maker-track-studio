@@ -33,7 +33,7 @@ function PricingFields({ register, control, name, modes }) {
   const { t } = useTranslation();
   const mode = useWatch({ control, name: `${name}.mode` });
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label={name.endsWith('price') ? 'pricing' : 'discount'} {...register(`${name}.mode`)} options={modes.map((option) => [option, t(`business.mode_${option || 'none'}`)])} />
+    <Field label={name.endsWith('price') ? 'pricing' : 'discount'} helpTopic={name.endsWith('price') ? 'margin-markup' : undefined} {...register(`${name}.mode`)} options={modes.map((option) => [option, t(`business.mode_${option || 'none'}`)])} />
     <HundredthsField label={mode === 'manual' || mode === 'fixed' ? 'amountEuros' : 'ratePercent'}
       control={control} name={`${name}.value`} readOnly={!mode} />
   </div>;

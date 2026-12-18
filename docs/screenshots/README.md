@@ -75,3 +75,8 @@ avoiding an initial dark-theme paint in light-theme captures.
 
 
 Desktop Software Updates uses a synthetic Wails bridge in the packaged desktop frontend. English [light](software-updates-light.png) and [dark](software-updates-dark.png) and Portuguese [light](software-updates-pt-light.png) and [dark](software-updates-pt-dark.png) show an eligible release candidate.
+
+The release-channel help popover is also captured at 390 px in English
+([light](software-updates-help-narrow-light.png), [dark](software-updates-help-narrow-dark.png))
+and Portuguese (Portugal)
+([light](software-updates-pt-help-narrow-light.png), [dark](software-updates-pt-help-narrow-dark.png)).
