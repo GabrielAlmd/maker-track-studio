@@ -1,3 +1,4 @@
+import CostExplanation, { CapturedConfig, CostFacts } from './ui/CostExplanation';
 import { useCallback, useState } from 'react';
 import { ChevronDown, Pencil, Printer, Trash2 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
@@ -9,9 +10,9 @@ import { productionCostRows } from './productionCostRows';
 import { VALUE_FALLBACKS, formatProductionCost, formatDate, formatDuration, formatNumber, formatWeight, toFiniteNumber } from '../utils/formatters';
 import { useTranslation } from 'react-i18next';
 
-function CostBreakdown({ jobId }) {
+function CostBreakdown({ job }) {
   const { t } = useTranslation();
-  const fetchCost = useCallback(() => getPrintJobCost(jobId), [jobId]);
+  const fetchCost = useCallback(() => getPrintJobCost(job.id), [job.id]);
   const { data: cost, loading, error, refetch } = useApi(fetchCost);
   if (loading) return <p role="status" className="text-sm ui-text-muted">{t('printJobCard.loadingCosts')}</p>;
   if (error || !cost) return <div role="alert" className="text-sm ui-text-danger">{t('printJobCard.costError')}<button onClick={refetch} className="ml-3 underline font-medium">{t('common.retry')}</button></div>;
@@ -29,6 +30,11 @@ function CostBreakdown({ jobId }) {
           <dt>{t('printJobCard.total')}</dt><dd className="tabular-nums">{formatProductionCost(cost.components_cents?.total_cents, cost.total_cost)}</dd>
         </div>
       </dl>
+      <CostExplanation>
+        <p>{t(cost.basis === 'actual' ? 'costExplanation.actualJob' : job.printer_cost ? 'costExplanation.legacySnapshot' : 'costExplanation.legacyLive')}</p>
+        <CostFacts rows={[[t('costExplanation.calculator'), cost.calculator_version]]} />
+        {cost.basis !== 'actual' && job.printer_cost && <CapturedConfig config={job.printer_cost.config} />}
+      </CostExplanation>
     </div>
   );
 }
@@ -40,7 +46,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
   const [visited, setVisited] = useState(false);
   const materials = job.filaments ?? [];
   const weights = materials.filter(row => job.workflow_version !== 2 || row.measurement_state !== 'estimated').map((row) => toFiniteNumber(row.weight_used));
-  const weight = weights.every((value) => value !== null) ? weights.reduce((total, value) => total + value, 0) : null;
+  const weight = weights.length && weights.every((value) => value !== null) ? weights.reduce((total, value) => total + value, 0) : null;
   const name = modelName(job);
   const acceptedUnits = toFiniteNumber(job.units_printed);
   return (
@@ -70,7 +76,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
         <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[
             [t('models.printTime'), formatDuration(job.print_time_minutes)],
-            [t('printJobCard.materialUsed'), materials.length ? formatWeight(weight) : VALUE_FALLBACKS.notRecorded],
+            [t(job.workflow_version === 2 ? 'printJobCard.recordedMaterial' : 'printJobCard.materialUsed'), weight == null ? VALUE_FALLBACKS.notRecorded : formatWeight(weight)],
             [t('dashboard.labor'), `${formatNumber(job.labor_hours, { minimumFractionDigits: 1, maximumFractionDigits: 1, fallback: VALUE_FALLBACKS.notRecorded })} h`],
             [t(job.cost?.basis === 'actual' ? 'production.actualCost' : 'dashboard.estimatedCostHeading'), formatProductionCost(job.cost?.total_cents, job.estimated_cost)],
           ].map(([label, value]) => (
@@ -95,7 +101,7 @@ export default function PrintJobCard({ job, onEdit, onDelete, deleting, selectio
           <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
         </button>
         <div id={`cost-${job.id}`} hidden={!expanded} className="border-t ui-border-subtle ui-surface-nested p-5 sm:p-6">
-          {visited && <CostBreakdown jobId={job.id} />}
+          {visited && <CostBreakdown job={job} />}
         </div>
       </div>
     </article>

@@ -1,3 +1,4 @@
+import CostExplanation, { CapturedConfig, CostComponents, CostFacts } from './ui/CostExplanation';
 import HelpTooltip from './ui/HelpTooltip';
 import { readAttempt, serialize } from '../drafts/storage';
 import DraftControls from '../drafts/DraftControls';
@@ -16,7 +17,7 @@ import MaterialEstimateDetails, { MaterialEstimateConflict } from './MaterialEst
 import { FieldError, FormError } from './ui/FormFeedback';
 import { useEstimateStock } from '../hooks/useEstimateStock';
 import { combineMappedEstimates, estimateRunMaterials, estimateRunMinutes, modelMaterialSources, savedModelMinutes, scaleModelMaterials } from '../utils/productionEstimates';
-import { formatCurrencyFromCents, formatNumber } from '../utils/formatters';
+import { formatCurrency, formatCurrencyFromCents, formatDate, formatNumber, formatWeight } from '../utils/formatters';
 import { nullableNumber } from '../utils/numberValidation';
 
 const MAX_RUNS = 100;
@@ -197,6 +198,33 @@ function RunFields({ plan, index, control, register, watch, getValues, setValue,
     </p>}
     {terminal && initial?.cost_snapshot && <div className="text-sm ui-text-secondary">
       <p>{t('production.actualCost')}: {initial.actual_cost ? formatCurrencyFromCents(initial.actual_cost.components.total_cents) : t('common.notRecorded')}</p>
+      <CostExplanation>
+        <p>{t('costExplanation.runSnapshot')}</p>
+        <CostFacts rows={[
+          [t('costExplanation.calculator'), initial.cost_snapshot.version],
+          [t('production.actualMinutes'), formatNumber(initial.print_time_minutes)],
+          [t('production.actualLabor'), initial.cost_snapshot.labor_recorded ? formatNumber(initial.labor_hours, { maximumFractionDigits: 5 }) : undefined],
+          [t('costExplanation.captured'), formatDate(initial.cost_snapshot.printer.captured_at, { includeTime: true })],
+          [t('costExplanation.materialValued'), initial.cost_snapshot.valued_at ? formatDate(initial.cost_snapshot.valued_at, { includeTime: true }) : undefined],
+        ]} />
+        {initial.actual_cost ? <CostComponents components={initial.actual_cost.components} /> : <p>{t('costExplanation.missingCost')}</p>}
+        <CapturedConfig config={initial.cost_snapshot.printer.config} />
+        {initial.cost_snapshot.material_rates?.map(rate => {
+          const material = initial.materials?.find(row => row.id === rate.material_id);
+          return <CostFacts key={rate.material_id} rows={[
+            [t('costExplanation.filamentId'), rate.filament_id],
+            [t('costExplanation.rate'), formatCurrency(rate.eur_per_kg, { maximumFractionDigits: 6 })],
+            [t('costExplanation.consumption'), formatWeight(material?.weight_used)],
+            [t('costExplanation.waste'), formatWeight(material?.waste_weight_g)],
+          ]} />;
+        })}
+        {initial.actual_cost && <p>{t(initial.cost_snapshot.equal_attempted ? 'costExplanation.equalAttempted' : 'costExplanation.weightedAllocation')}</p>}
+        {initial.items?.map(item => <CostFacts key={item.id} rows={[
+          [item.model_name, formatCurrencyFromCents(initial.actual_cost?.items?.[item.id]?.cents)],
+          [t('production.accepted'), formatNumber(item.accepted)],
+          [t('production.rejected'), formatNumber(item.rejected)],
+        ]} />)}
+      </CostExplanation>
       {initial.actual_cost?.zero_output_expense_cents > 0 && <p>
         {t('production.zeroOutputExpense')}: {formatCurrencyFromCents(initial.actual_cost.zero_output_expense_cents)}
       </p>}

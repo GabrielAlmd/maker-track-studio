@@ -1,3 +1,4 @@
+import CostExplanation from '../../../components/ui/CostExplanation';
 import { useTranslation } from 'react-i18next';
 import { VALUE_FALLBACKS, formatCurrencyFromCents, formatPercentage } from '../../../utils/formatters';
 
@@ -39,6 +40,11 @@ export default function SalesFinancialSummary({ profitability, fulfilmentStatus,
           </div>
         ))}
       </dl>
+      <CostExplanation>
+        <p>{t(!calculated ? 'costExplanation.missingCost' : values.cost_basis === 'actual_frozen' ? 'costExplanation.dispatched' : values.cost_basis === 'actual' ? 'costExplanation.allocated' : frozen ? 'costExplanation.frozenLegacy' : 'costExplanation.liveLegacy')}</p>
+        <p>{t('costExplanation.profit')}</p>
+        <p>{t('helpTopics.margin-markup.body')}</p>
+      </CostExplanation>
     </section>
   );
 }
