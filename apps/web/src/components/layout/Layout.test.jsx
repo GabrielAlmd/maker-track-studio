@@ -5,7 +5,7 @@ import { afterEach } from 'vitest';
 import Layout from './Layout';
 import { FeatureContext } from '../../contexts/featureState';
 
-const navigationItems = ['Dashboard', 'Print Jobs', 'Printers', 'Models', 'Filaments', 'Purchases', 'Business Operations', 'Settings'];
+const navigationItems = ['Dashboard', 'Print Jobs', 'Printers', 'Models', 'Filaments', 'Purchases', 'Business Operations', 'Settings', 'Help Center'];
 
 function renderLayout(initialEntry = '/dashboard', salesOrders = true) {
   const features = { features: { sales_orders: salesOrders }, loading: false };
@@ -45,6 +45,7 @@ describe('compact sidebar', () => {
     ['/purchases', 'Purchases'],
     ['/business', 'Business Operations'],
     ['/settings', 'Settings'],
+    ['/help/material-consumption/overview', 'Help Center'],
   ])('makes %s visibly active for %s', (path, name) => {
     renderLayout(path);
 
