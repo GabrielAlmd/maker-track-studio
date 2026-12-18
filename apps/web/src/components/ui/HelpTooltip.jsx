@@ -75,7 +75,7 @@ export default function HelpTooltip({ label, children, topic, variant = 'tooltip
 
   return <span ref={anchor} data-help-topic={topic}
     onPointerEnter={event => {
-      if (rich || event.pointerType !== 'mouse') return;
+      if (articleOpen || rich || event.pointerType !== 'mouse') return;
       hovered.current = true;
       setMode(current => current ?? 'hover');
     }}
@@ -97,7 +97,7 @@ export default function HelpTooltip({ label, children, topic, variant = 'tooltip
       aria-controls={rich && open ? id : undefined}
       aria-expanded={rich ? open : undefined}
       onFocus={event => {
-        if (!rich && event.currentTarget.matches(':focus-visible')) setMode(current => current ?? 'focus');
+        if (!articleOpen && !rich && event.currentTarget.matches(':focus-visible')) setMode(current => current ?? 'focus');
       }}
       onClick={() => topic && !rich ? openArticle() : setMode(current => current === 'activated' ? null : 'activated')}
       className="ui-icon-button ml-2 inline-flex min-h-6 min-w-6 items-center justify-center align-middle rounded-full"

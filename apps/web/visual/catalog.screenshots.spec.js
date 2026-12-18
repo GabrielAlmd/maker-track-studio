@@ -1311,6 +1311,8 @@ test('help search is local and keyboard accessible with stable links', async ({ 
     if (!request.url().startsWith('http://127.0.0.1:4173/')) external.push(request.url());
   });
   await page.goto('/#/help');
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await page.context().setOffline(true);
   const search = page.getByRole('searchbox');
   await search.fill('CONTAGEM FISICA');
   await search.press('ArrowDown');
@@ -1330,6 +1332,26 @@ test('help search is local and keyboard accessible with stable links', async ({ 
   expect(external).toEqual([]);
 });
 
+test('desktop renderer searches bundled help with networking offline', async ({ page }) => {
+  await page.route('http://127.0.0.1:8080/**', route => route.fulfill({ json: { sales_orders: true } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('maker-track-studio-locale', 'en');
+    window.go = { main: { App: {
+      GetVersion: async () => '1.2.0',
+      GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+    } } };
+  });
+  await page.goto('http://127.0.0.1:4174/#/help');
+  await expect(page.getByRole('link', { name: 'Business Operations' })).toBeVisible();
+  await page.context().setOffline(true);
+  await page.getByRole('searchbox').fill('customer orders');
+  await page.getByRole('link', { name: /Manage customer orders/ }).click();
+  await expect(page.getByRole('heading', { name: 'Manage customer orders' })).toBeVisible();
+  await expect(page.getByText('Business module', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Margin and markup', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Margin and markup' })).toBeVisible();
+});
+
 test('contextual article preserves real Print Job form inputs and focus', async ({ page }) => {
   await page.goto('/#/print-jobs');
   await ready.printJobs(page);
@@ -1341,6 +1363,10 @@ test('contextual article preserves real Print Job form inputs and focus', async 
   await trigger.focus();
   await trigger.press('Enter');
   const help = page.getByRole('dialog', { name: 'Help Center' });
+  await help.getByRole('heading', { name: 'Material consumption' }).hover();
+  await page.mouse.move(0, 0);
+  await help.getByRole('heading', { name: 'Material consumption' }).hover();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await help.getByRole('button', { name: 'Prepare models and materials' }).click();
   await expect(help.getByRole('heading', { name: 'Prepare models and materials' })).toBeFocused();
   await page.keyboard.press('Escape');
