@@ -74,7 +74,7 @@ export default {
     quickManualUnit: 'Custo por unidade (EUR)',
     quickPriceTarget: 'Método de cálculo do preço',
     quickMargin: 'Margem (lucro ÷ preço de venda)',
-    quickMarkup: 'Markup (lucro ÷ custo)',
+    quickMarkup: 'Acréscimo (lucro ÷ custo)',
     quickCostOnly: 'Apenas custo',
     quickTargetRate: 'Objetivo (%)',
     quickPrinter: 'Perfil de custos da impressora',

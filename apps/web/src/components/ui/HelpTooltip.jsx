@@ -1,72 +1,115 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { CircleHelp } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { CircleHelp, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export default function HelpTooltip({ label, children }) {
+const gutter = 12;
+
+export default function HelpTooltip({ label, children, topic, variant = 'tooltip' }) {
   const { t } = useTranslation();
   const id = useId();
+  const anchor = useRef(null);
   const trigger = useRef(null);
-  const tooltip = useRef(null);
-  const [position, setPosition] = useState(null);
+  const panel = useRef(null);
+  const closeButton = useRef(null);
+  const hovered = useRef(false);
+  const [mode, setMode] = useState(null);
+  const rich = variant === 'popover';
+  const open = mode !== null;
+  const title = topic ? t(`helpTopics.${topic}.title`) : label;
+  const content = topic ? t(`helpTopics.${topic}.body`) : children;
 
-  const show = () => {
-    const rect = trigger.current.getBoundingClientRect();
-    const width = Math.min(320, window.innerWidth - 24);
-    setPosition({
-      left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)),
-      width,
-      ...(rect.bottom < window.innerHeight / 2
-        ? { top: rect.bottom }
-        : { bottom: window.innerHeight - rect.top }),
+  useLayoutEffect(() => {
+    if (!open) return;
+    const button = trigger.current;
+    const overlay = panel.current;
+    const modal = button.closest('[data-shared-modal]');
+    function position(event) {
+      if (event?.target instanceof Node && overlay.contains(event.target)) return;
+      const rect = button.getBoundingClientRect();
+      const width = Math.max(0, Math.min(320, window.innerWidth - 2 * gutter));
+      const above = Math.max(0, rect.top - gutter);
+      const below = Math.max(0, window.innerHeight - rect.bottom - gutter);
+      overlay.style.width = `${width}px`;
+      overlay.style.left = `${Math.max(gutter, Math.min(rect.left, window.innerWidth - width - gutter))}px`;
+      const placeBelow = below >= overlay.scrollHeight || below >= above;
+      overlay.style.maxHeight = `${placeBelow ? below : above}px`;
+      overlay.style.top = `${placeBelow ? rect.bottom : rect.top - overlay.offsetHeight}px`;
+    }
+    function onKeyDown(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const dialogs = document.querySelectorAll('[data-shared-modal]');
+      if ((dialogs[dialogs.length - 1] ?? null) !== modal) return;
+      event.preventDefault();
+      setMode(null);
+      if (rich) button.focus({ preventScroll: true });
+    }
+    function onPointerDown(event) {
+      if (!anchor.current.contains(event.target)) setMode(null);
+    }
+    position();
+    if (rich) closeButton.current.focus({ preventScroll: true });
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setMode(null);
     });
-  };
-
-  useEffect(() => {
-    if (!position) return;
-    const dismiss = () => setPosition(null);
-    const onKeyDown = (event) => { if (event.key === 'Escape') dismiss(); };
-    const onPointerDown = (event) => {
-      if (!trigger.current?.contains(event.target) && !tooltip.current?.contains(event.target)) dismiss();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', dismiss);
-    window.addEventListener('scroll', dismiss, true);
+    observer?.observe(button);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('resize', dismiss);
-      window.removeEventListener('scroll', dismiss, true);
+      observer?.disconnect();
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
     };
-  }, [position]);
+  }, [open, rich, content]);
 
-  const leave = (event) => {
-    const enteringTooltip = event.relatedTarget instanceof Node && tooltip.current?.contains(event.relatedTarget);
-    if (!enteringTooltip && document.activeElement !== trigger.current) setPosition(null);
-  };
-
-  return <>
+  return <span ref={anchor} data-help-topic={topic}
+    onPointerEnter={event => {
+      if (rich || event.pointerType !== 'mouse') return;
+      hovered.current = true;
+      setMode(current => current ?? 'hover');
+    }}
+    onPointerLeave={() => {
+      hovered.current = false;
+      if (document.activeElement !== trigger.current) setMode(current => current === 'hover' ? null : current);
+    }}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        setMode(current => current && hovered.current ? 'hover' : null);
+      }
+    }}>
     <button
       ref={trigger}
       type="button"
-      aria-label={t('common.helpFor', { label })}
-      aria-describedby={position ? id : undefined}
-      onMouseEnter={show}
-      onMouseLeave={leave}
-      onFocus={show}
-      onBlur={() => setPosition(null)}
-      onClick={show}
-      className="ui-icon-button ml-2 inline-flex align-middle rounded-full p-1"
+      aria-label={t('common.helpFor', { label: label ?? title })}
+      aria-describedby={!rich ? id : undefined}
+      aria-haspopup={rich ? 'dialog' : undefined}
+      aria-controls={rich && open ? id : undefined}
+      aria-expanded={rich ? open : undefined}
+      onFocus={event => {
+        if (!rich && event.currentTarget.matches(':focus-visible')) setMode(current => current ?? 'focus');
+      }}
+      onClick={() => setMode(current => current === 'activated' ? null : 'activated')}
+      className="ui-icon-button ml-2 inline-flex min-h-6 min-w-6 items-center justify-center align-middle rounded-full"
     >
       <CircleHelp className="h-4 w-4" aria-hidden="true" />
     </button>
-    {position && createPortal(
-      <div ref={tooltip} style={position} className="fixed z-50 py-2" onMouseLeave={leave}>
-        <div id={id} role="tooltip" className="ui-tooltip px-3 py-2 text-sm font-normal">
-          {children}
-        </div>
-      </div>, document.body,
-    )}
-  </>;
+    {rich ? open && <span ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
+      className="ui-help-popover fixed z-[60] block overflow-auto overscroll-contain p-3 text-sm font-normal">
+      <span className="flex items-start justify-between gap-2">
+        <span id={`${id}-title`} className="font-semibold">{title}</span>
+        <button ref={closeButton} type="button" className="ui-icon-button inline-flex min-h-6 min-w-6 items-center justify-center rounded-full"
+          aria-label={t('common.close')} onClick={() => {
+            trigger.current.focus({ preventScroll: true });
+            setMode(null);
+          }}><X className="h-4 w-4" aria-hidden="true" /></button>
+      </span>
+      <span id={`${id}-description`} className="mt-1 block whitespace-pre-line">{content}</span>
+    </span> : <span ref={panel} id={id} role="tooltip" hidden={!open}
+      className="ui-tooltip fixed z-[60] overflow-auto overscroll-contain px-3 py-2 text-sm font-normal">
+      {content}
+    </span>}
+  </span>;
 }

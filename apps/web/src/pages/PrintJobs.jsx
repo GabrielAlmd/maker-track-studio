@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import useWorkflowDraft from '../drafts/useWorkflowDraft';
 import FormSelect from '../components/ui/FormSelect';
 import SearchableSelect from '../components/ui/SearchableSelect';
@@ -340,7 +341,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         {/* Filaments used */}
         <div>
           <div className="flex justify-between items-center mb-2">
-            <label className="block text-sm font-medium ui-text-secondary">{t('printJobs.filamentsUsed')}</label>
+            <span className="text-sm font-medium ui-text-secondary">{t('printJobs.filamentsUsed')}<HelpTooltip topic="material-consumption" /></span>
             <button
               type="button"
               onClick={addFilamentRow}
@@ -412,7 +413,6 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
             {t('printJobs.totalMaterial')}: {filamentRows.reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g · {t('printJobs.verifiedMaterial')}: {filamentRows.filter((row) => row.measurement_state === 'verified').reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g
           </p>}
           <StockWarningList requirements={filamentRows} inventory={inventory} />
-          <p className="mt-1 text-xs ui-text-muted">{t('printJobs.materialHelp')}</p>
         </div>
 
         <div className="flex justify-end gap-3 pt-2">
