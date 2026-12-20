@@ -287,11 +287,18 @@ def launch_browser(repository, tls_context, tls_port, origin, password, study=No
         ["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key)
     pin = base64.b64encode(hashlib.sha256(der_key).digest()).decode()
     script = "usability-study.mjs" if study else "lan-proxy.mjs"
+    # The full LAN regression runs all workflows sequentially; study smoke is shorter.
+    timeout = 240 if study is None else 120 if study == "smoke" else None
+    started = time.monotonic()
+    if study is None:
+        print(f"Starting authenticated Chromium regression (timeout: {timeout}s)", flush=True)
     subprocess.run(
         ["node", str(repository / "apps/web/integration" / script)],
         input=json.dumps({"origin": origin, "password": password, "certificatePin": pin,
                           "study": study, "recoveryDir": str(recovery_dir) if recovery_dir else None}),
-        text=True, check=True, timeout=120 if study != "headed" else None)
+        text=True, check=True, timeout=timeout)
+    if study is None:
+        print(f"Authenticated Chromium regression completed in {time.monotonic() - started:.1f}s", flush=True)
 
 
 if __name__ == "__main__":

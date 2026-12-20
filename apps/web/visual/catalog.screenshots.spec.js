@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
-import { filaments, installApiFixtures, models, printJobs, salesOrders } from './catalog-fixtures';
+import { filaments, installApiFixtures, models, printers, printJobs, salesOrders } from './catalog-fixtures';
 
 async function expandScrollableAppForScreenshot(page) {
   await page.addStyleTag({
@@ -566,6 +566,42 @@ const scenarios = [
     },
   },
   {
+    slug: 'production-run-cost-provenance', route: 'print-jobs',
+    setup: async page => {
+      const actual = { state: 'calculated', basis: 'actual', calculator_version: 1, total_cents: 1842 };
+      await page.route('**/api/print-jobs?*', route => route.fulfill({ json: {
+        items: [{ ...printJobs[0], workflow_version: 2, actual_printer_id: 'p1', actual_printer_name: 'A1 – Workshop', cost: actual }, printJobs[1]],
+        total: 2, page: 1, page_size: 25,
+      } }));
+      await page.route('**/api/v2/production/jobs/j1', route => route.fulfill({ json: {
+        id: 'j1', revision: 3, printer_id: 'p1', print_date: printJobs[0].print_date,
+        runs: [{
+          id: 'r1', status: 'completed', revision: 3, provenance: 'verified', estimated_time_minutes: 240,
+          print_time_minutes: 245, labor_hours: 1.5,
+          items: [{ id: 'ri1', model_id: 'm1', model_name: 'Modular Enclosure', planned: 5, attempted: 5, accepted: 4, rejected: 1 }],
+          materials: [{ id: 'pjf1', filament_id: 'f1', weight_used: 86.4, waste_weight_g: 10, measurement_state: 'verified' }],
+          cost_snapshot: { version: 1, printer_id: 'p1', printer: {
+            version: 1, printer_name: 'A1 – Workshop', captured_at: '2026-09-17T10:00:00Z',
+            config: { ...printers[0].cost_config, machine_cost_mode: 0, electricity_cost_kwh: 0.066, printer_wear_cost_hour: 0.1714, labor_cost_hour: 10, filament_waste_factor: 1 },
+          }, valued_at: '2026-09-17T14:05:00Z', equal_attempted: true, labor_recorded: true, materials_complete: true,
+          material_rates: [{ material_id: 'pjf1', filament_id: 'f1', eur_per_kg: 28.36 }] },
+          actual_cost: { components: { material_cents: 245, energy_cents: 27, wear_cents: 70, labor_cents: 1500,
+            post_process_cents: 0, other_cents: 0, total_cents: 1842 }, items: { ri1: { cents: 1842, accepted: 4 } }, zero_output_expense_cents: 0 },
+        }],
+      } }));
+    },
+    prepare: async page => {
+      await page.getByRole('article', { name: /Modular Enclosure print job/i }).getByRole('button', { name: 'Edit' }).click();
+      const dialog = page.getByRole('dialog');
+      const detail = dialog.getByText('Inspect cost basis', { exact: true });
+      await detail.click();
+      await expect(dialog.getByText('Captured material consumption')).toBeVisible();
+      await expect(dialog.getByText('86.4 g', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Allocation uses equal cost per attempted piece.')).toBeVisible();
+      await detail.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    },
+  },
+  {
     slug: 'print-jobs-production-only', route: 'print-jobs',
     setup: async (page) => {
       await page.route('http://127.0.0.1:4173/api/features', (route) => route.fulfill({ status: 200, json: { sales_orders: false } }));
@@ -749,7 +785,16 @@ const scenarios = [
           { printer_id: 'p2', compatible: true, mix_units: 40, minutes_per_attempt: 245, attempted: 1, accepted: 1 },
         ] });
         await route.fulfill({ json: { token: 'weighted-sample', source: 'model', unit_cost_cents: 142,
-          total_cost_cents: 14200, production: { sources: { calculator_version: 3 } } } });
+          total_cost_cents: 14200, production: {
+            quantity, assumptions: { printer_basis: 'planned_mix', printer_mix: cost.printer_mix },
+            estimate: { unit_cents: 142, total_cents: 14200, line_components: {
+              material_cents: 4000, energy_cents: 200, wear_cents: 10000, labor_cents: 0,
+              post_process_cents: 0, other_cents: 0, total_cents: 14200,
+            } }, sources: { calculator_version: 3, printers: [
+              { printer_id: 'p1', printer_name: 'A1 – Workshop', config: { machine_cost_mode: 0 } },
+              { printer_id: 'p2', printer_name: 'P1S – Enclosure', config: { machine_cost_mode: 0 } },
+            ] },
+          } } });
       });
       await page.getByLabel('Sale reference').fill('Enclosure production quote');
       await page.getByRole('combobox', { name: 'Model', exact: true }).fill('enclosure');
@@ -768,6 +813,11 @@ const scenarios = [
       }
       await page.getByRole('button', { name: 'Calculate estimate' }).click();
       await expect(page.getByText('Estimated cost €1.42 per unit (rounded) · €142.00 total')).toBeVisible();
+      const details = page.getByText('Inspect cost basis', { exact: true });
+      await details.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('Line cost components')).toBeVisible();
+      await expect(page.getByLabel('Sale reference')).toHaveValue('Enclosure production quote');
     },
   },
   {
@@ -870,6 +920,10 @@ const scenarios = [
       await expect(page.getByText('Actual cost at dispatch', { exact: true })).toBeVisible();
       await expect(page.getByText('Returned stock cost', { exact: true })).toBeVisible();
       await page.getByLabel('Entry date', { exact: true }).fill('2026-09-19');
+      const finance = page.getByRole('heading', { name: 'Invoices and payments', exact: true }).locator('..');
+      await finance.getByText('Inspect cost basis', { exact: true }).click();
+      await expect(finance.getByText(/Cost variance compares/)).toBeVisible();
+      await expect(page.getByLabel('Entry date', { exact: true })).toHaveValue('2026-09-19');
     },
   },
   {
