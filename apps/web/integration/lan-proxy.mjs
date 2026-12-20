@@ -950,7 +950,9 @@ async function exerciseBusinessOperations(page, production) {
   const feature = page.getByRole('checkbox', { name: 'Business Operations' });
   await feature.click();
   await expect(feature).toBeChecked();
+  console.log('Chromium: Business legacy sales job picker');
   await exerciseLegacySalesJobPicker(page, production);
+  console.log('Chromium: Customer, budget and proposal acceptance');
   await page.goto(`${origin}/#/business/customers/new`);
   await page.getByLabel('Name', { exact: true }).fill('Synthetic workshop');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -1042,11 +1044,15 @@ async function exerciseBusinessOperations(page, production) {
   }
   await page.goto(`${origin}/#/business/orders`);
   await expect(page.getByRole('link', { name: 'Synthetic housing' })).toHaveCount(1);
+  console.log('Chromium: Accepted order production, fulfilment and finance');
   await exerciseAcceptedOrder(page, orderId);
   await page.goto(`${origin}/#/business/orders`);
+  console.log('Chromium: Quick Sale');
   const saleId = await exerciseQuickSale(page);
+  console.log('Chromium: Commercial production');
   await exerciseCommercialProduction(page, saleId);
 
+  console.log('Chromium: Business feature toggle and navigation');
   await page.goto(`${origin}/#/settings?section=features`);
   await feature.click();
   await expect(feature).not.toBeChecked();
@@ -1061,8 +1067,11 @@ async function exerciseBusinessOperations(page, production) {
   await expect(feature).toBeChecked();
   await page.goto(`${origin}/#/business/orders/${saleId}`);
   await expect(page.getByRole('heading', { name: 'Synthetic counter sale' })).toBeVisible();
+  console.log('Chromium: Proposal decline');
   await exerciseProposalDecline(page, budgetURL);
+  console.log('Chromium: Partial refund');
   await exercisePartialRefund(page);
+  console.log('Chromium: Portuguese proposal PDF');
   await exercisePortugueseQuote(page, budgetURL);
 }
 
