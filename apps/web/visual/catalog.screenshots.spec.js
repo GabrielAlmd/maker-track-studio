@@ -1481,7 +1481,7 @@ for (const theme of ['light', 'dark']) {
         screenshotOptions.maxDiffPixels = 650;
       }
       await expect(page).toHaveScreenshot(`${scenario.slug}-${theme}.png`, screenshotOptions);
-      if (scenario.desktop) {
+      if (scenario.desktop && scenario.route === 'settings?section=updates') {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('[data-help-topic="update-channels"] button').click();
         const help = page.getByRole('dialog');
