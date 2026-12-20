@@ -1,4 +1,34 @@
 export default {
+  helpTopics: {
+    'printer-cost-mode': {
+      title: "Cálculo do custo da máquina",
+      body: "O modo Simples usa os custos horários de desgaste e eletricidade configurados. O modo Avançado usa a potência média (W), a tarifa elétrica (€/kWh), o investimento, a manutenção e as horas de impressão previstas para calcular um custo horário com margem de segurança.",
+    },
+    'filament-waste-factor': {
+      title: "Fator de desperdício de filamento",
+      body: "Multiplicador para estimativas de custo de material. Por exemplo, 1,10 acrescenta 10% à parcela a que se aplica. Nos novos cálculos, o consumo medido e o desperdício discriminado são contabilizados uma única vez. Este fator não altera as quantidades em stock.",
+    },
+    'material-consumption': {
+      title: "Consumo de material",
+      body: "Os valores do modelo são estimativas. Introduza o total de gramas consumidos, incluindo suportes, purga e outros desperdícios. Os gramas de desperdício correspondem a uma parte desse total. Quando tiver uma medição, selecione Medido e introduza o total real. Deixe o desperdício em branco se for desconhecido ou indique zero se não houve desperdício.",
+    },
+    'margin-markup': {
+      title: "Margem e acréscimo",
+      body: "A margem é o lucro em percentagem do preço de venda. O acréscimo é o lucro em percentagem do custo.\n\nCom um custo de 10 € e um preço de venda de 12,50 €, a diferença de 2,50 € corresponde a uma margem de 20% ou a um acréscimo de 25%. O método de cálculo define a base do preço sugerido.",
+    },
+    'inventory-stock-state': {
+      title: "Saldos e confirmação de stock",
+      body: "Em stock é a quantidade registada em gramas. O disponível desconta a quantidade reservada. Um saldo não confirmado é desconhecido até ser reconciliado com uma contagem física. Com o controlo desativado, a aplicação não pode confirmar o disponível.",
+    },
+    'production-completion': {
+      title: "Conclusão da produção",
+      body: "Registe as quantidades tentadas, aceites e rejeitadas em peças inteiras. A soma das peças aceites e rejeitadas tem de corresponder às tentadas. Só é possível alocar peças aceites e confirmadas numa execução concluída.",
+    },
+    'update-channels': {
+      title: "Canais de lançamento",
+      body: "O canal Estável disponibiliza versões finais. O canal de versões candidatas disponibiliza versões em validação para lançamento. O canal Beta disponibiliza versões preliminares e o canal Alfa disponibiliza as versões mais iniciais, com menos testes.\n\nMudar de canal altera as futuras atualizações elegíveis. A versão instalada não regride. É necessária uma ligação à Internet para procurar ou descarregar atualizações.",
+    },
+  },
   updates: {
     "title": "Atualizações de software",
     "source": "Consulte as versões oficiais do Maker Track Studio no GitHub.",
@@ -512,7 +542,7 @@ export default {
     printer: 'Impressora', selectPrinter: 'Selecionar impressora', archivedPrinter: 'Impressora arquivada', printerCostHelp: 'Os dados de custo atuais da impressora selecionada são guardados com esta impressão.',
     modelOptional: 'Modelo (opcional)', createModel: 'Criar novo modelo', noModel: 'Sem modelo', printDate: 'Data de impressão', laborHours: 'Horas de mão de obra', printTimeOptional: 'Tempo de impressão (min, opcional)',
     estimatesHelp: 'A seleção de um modelo estima o tempo e o material para as unidades impressas. Reveja os filamentos sugeridos e ajuste os pesos conforme necessário.',
-    filamentsUsed: 'Filamentos utilizados', addFilament: 'Adicionar filamento', noFilamentsYet: 'Ainda não foram adicionados filamentos.', removeFilament: 'Remover filamento', totalMaterial: 'Material total', verifiedMaterial: 'Real confirmado', wasteGrams: 'Desperdício g', estimateLabel: 'Estimativa', materialHelp: 'Os valores do modelo são estimativas. Se estiver disponível, selecione a opção de medição e introduza o total medido. O peso total inclui o desperdício.', materialState: { estimated: 'Estimativa', verified: 'Medido', legacy_unverified: 'Legado não confirmado' },
+    filamentsUsed: 'Filamentos utilizados', addFilament: 'Adicionar filamento', noFilamentsYet: 'Ainda não foram adicionados filamentos.', removeFilament: 'Remover filamento', totalMaterial: 'Material total', verifiedMaterial: 'Real confirmado', wasteGrams: 'Desperdício g', estimateLabel: 'Estimativa', materialState: { estimated: 'Estimativa', verified: 'Medido', legacy_unverified: 'Legado não confirmado' },
     updated: 'Impressão atualizada com sucesso', created: 'Impressão criada com sucesso', saveError: 'Não foi possível guardar a impressão. Os dados existentes não foram alterados.',
     needPrinter: 'Adicione uma impressora ativa antes de criar uma impressão', confirmDelete: 'Eliminar esta impressão? Esta ação não pode ser anulada.', deleted: 'Impressão eliminada',
     addActivePrefix: 'Adicione uma impressora ativa na', printersPage: 'página Impressoras', addActiveSuffix: 'antes de criar uma nova impressão.', sort: 'Ordenar impressões', newest: 'Mais recentes primeiro', oldest: 'Mais antigas primeiro',

@@ -169,7 +169,7 @@ export default function QuickSaleEstimate({ context, ready, fromStock, quote, on
         ['model', t('business.quickModelCost')], ['manual', t('business.quickManualCost')],
       ]} {...field('source')} />}
       {source === 'manual' && <Field label="quickManualUnit" error={errors.manual} inputMode="decimal" {...field('manual')} />}
-      <Field label="quickPriceTarget" {...field('target')} options={[
+      <Field label="quickPriceTarget" helpTopic="margin-markup" {...field('target')} options={[
         ['margin', t('business.quickMargin')], ['markup', t('business.quickMarkup')], ['', t('business.quickCostOnly')],
       ]} />
       {target && <Field label="quickTargetRate" error={errors.rate} inputMode="decimal" {...field('rate')} />}

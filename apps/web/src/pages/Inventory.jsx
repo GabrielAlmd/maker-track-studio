@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
 import ReorderLink from '../components/ReorderLink';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -376,8 +377,11 @@ export default function Inventory() {
   const [view, setView] = useState('materials');
   return <div className="space-y-6">
     <PageHeader icon={Package} title={t('dashboard.inventory')} description={t('finishedGoods.description')} />
-    <div role="group" aria-label={t('dashboard.inventory')} className="flex flex-wrap gap-2">
-      <button aria-pressed={view === 'materials'} className={`page-action ${view === 'materials' ? '' : 'page-action-secondary'}`} onClick={() => setView('materials')}>{t('inventory.materials')}</button>
+    <div role="group" aria-label={t('dashboard.inventory')} className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex items-center">
+        <button aria-pressed={view === 'materials'} className={`page-action ${view === 'materials' ? '' : 'page-action-secondary'}`} onClick={() => setView('materials')}>{t('inventory.materials')}</button>
+        {view === 'materials' && <HelpTooltip topic="inventory-stock-state" />}
+      </span>
       <button aria-pressed={view === 'finished'} className={`page-action ${view === 'finished' ? '' : 'page-action-secondary'}`} onClick={() => setView('finished')}>{t('finishedGoods.title')}</button>
     </div>
     <div hidden={view !== 'materials'}><Materials /></div>

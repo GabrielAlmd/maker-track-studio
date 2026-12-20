@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -45,10 +46,12 @@ export default function SoftwareUpdates() {
           <div key={name}><dt className="text-sm ui-text-muted">{name}</dt><dd className="font-semibold ui-text-primary">{value}</dd></div>)}
       </dl>
       <div className="grid gap-4 lg:grid-cols-3">{Object.entries(options).map(([key, values]) =>
-        <label key={key} className="block text-sm font-medium ui-text-primary">{label(key)}
-          <select className="mt-2 w-full rounded-lg border ui-border-default ui-surface-card px-3 py-2" value={p[key]} disabled={saving || handoff || (key === 'frequency' && p.mode === 'manual')} onChange={e => change(key, e.target.value)}>
+        <div key={key} className="text-sm font-medium ui-text-primary">
+          <label htmlFor={`update-${key}`}>{label(key)}</label>
+          {key === 'channel' && <HelpTooltip label={label(key)} topic="update-channels" variant="popover" />}
+          <select id={`update-${key}`} className="block mt-2 w-full rounded-lg border ui-border-default ui-surface-card px-3 py-2" value={p[key]} disabled={saving || handoff || (key === 'frequency' && p.mode === 'manual')} onChange={e => change(key, e.target.value)}>
             {values.map(v => <option key={v} value={v}>{label('options.' + v)}</option>)}
-          </select></label>)}</div>
+          </select></div>)}</div>
       <div role="status" className="ui-surface-card rounded-lg p-4 text-sm">
         <p className="font-semibold ui-text-primary">{label('phases.' + status.phase)}</p>
         {status.problem && <p className="mt-1 ui-text-danger">{label('errors.' + status.problem, { defaultValue: label('commandError') })}</p>}
