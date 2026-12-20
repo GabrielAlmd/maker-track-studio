@@ -1,9 +1,10 @@
+import CostExplanation, { CostFacts } from '../../../components/ui/CostExplanation';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
-import { formatCurrencyFromCents as money, formatPercentage } from '../../../utils/formatters';
+import { formatCurrencyFromCents as money, formatPercentage, formatNumber } from '../../../utils/formatters';
 import { EntityField, Field } from './BusinessFields';
 import useBusinessCommand from './useBusinessCommand';
 import { textField } from '../utils/businessValidation';
@@ -58,6 +59,13 @@ export default function OrderFinance({ orderId, finance: { data, loading, error,
       <div><dt className="text-xs ui-text-muted">{t('business.actualMargin')}</dt><dd>{data.actual_margin_basis_points == null
         ? t('common.notRecorded') : formatPercentage(data.actual_margin_basis_points / 100, { fractionDigits: 2 })}</dd></div>
     </dl>}
+    <CostExplanation>
+      <p>{t('costExplanation.financeEstimate')}</p>
+      <p>{t(data.actual_frozen ? 'costExplanation.dispatched' : 'costExplanation.allocated')}</p>
+      <p>{t('costExplanation.variance')}</p>
+      <CostFacts rows={[[t('costExplanation.coveredUnits'), formatNumber(data.actual_units)]]} />
+      {data.actual_production_cents == null && <p>{t('costExplanation.missingCost')}</p>}
+    </CostExplanation>
     <p>{t(`business.invoiceStates.${data.invoice_status}`)} · {t(`business.paymentStates.${data.payment_status}`)}
       {data.overdue && <strong className="ui-text-danger"> · {t('business.overdue')}</strong>}</p>
     <ul className="divide-y ui-divide-subtle">{entries.map(e => <li key={e.revision} className="flex flex-wrap justify-between gap-2 py-2">

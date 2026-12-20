@@ -22,6 +22,7 @@ it('relocalizes existing production and legacy cards in place', async () => {
 
   const cards = screen.getAllByRole('article');
   expect(within(cards[0]).getByRole('heading', { name: 'Production runs' })).toBeVisible();
+  expect(within(cards[0]).getByText('Recorded material use').parentElement).toHaveTextContent('Not recorded');
 
   await act(() => i18n.changeLanguage('pt-PT'));
   for (const [index, label] of ['Unidades aceites: 0', 'Unidade aceite: 1', 'Unidades aceites: 3'].entries()) {

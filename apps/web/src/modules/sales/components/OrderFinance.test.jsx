@@ -20,6 +20,10 @@ it.each([
   expect(within(quoted.parentElement).getByRole('definition')).toHaveTextContent('€5.80');
   const actual = screen.getByText(label);
   expect(within(actual.parentElement).getByRole('definition')).toHaveTextContent(display);
+  await userEvent.click(screen.getByText('Inspect cost basis'));
+  expect(screen.getByText(/Cost variance compares/)).toBeVisible();
+  if (actualCost == null) expect(screen.getByText(/Incomplete cost evidence/)).toBeVisible();
+  else expect(screen.queryByText(/Incomplete cost evidence/)).not.toBeInTheDocument();
   if (frozen) {
     const returned = screen.getByText('Returned stock cost');
     expect(within(returned.parentElement).getByRole('definition')).toHaveTextContent('€0.50');

@@ -497,6 +497,19 @@ async function exerciseQuickSale(page) {
   // 40% target margin suggests €9.49 per unit.
   expect(quote.production.sources.calculator_version).toBe(3);
   expect(quote).toMatchObject({ unit_cost_cents: 570, total_cost_cents: 1139, suggested_unit_price_cents: 949 });
+  const costBasis = page.getByText('Inspect cost basis', { exact: true });
+  await costBasis.focus();
+  await page.keyboard.press('Enter');
+  const details = costBasis.locator('..');
+  await expect(details.getByText('Line cost components')).toBeVisible();
+  await expect(details.getByText('€11.39', { exact: true })).toBeVisible();
+  await expect(page.getByText('Estimated cost €5.70 per unit (rounded) · €11.39 total')).toBeVisible();
+  await expect(details.getByText('Proxy fixture', { exact: true })).toBeVisible();
+  await expect(details.getByText('Browser fixture', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Sale reference')).toHaveValue('Synthetic counter sale');
+  await expect(page.getByLabel('Unit price (EUR)')).toHaveValue('12.99');
+  await costBasis.click();
+
   await page.getByRole('button', { name: 'Apply suggested price' }).click();
   await expect(page.getByLabel('Unit price (EUR)')).toHaveValue('9.49');
   await page.getByLabel('Unit price (EUR)').fill('12.99');
