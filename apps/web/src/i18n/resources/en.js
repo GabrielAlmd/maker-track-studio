@@ -47,6 +47,36 @@ export default {
     "equalAttempted": "Allocation uses equal cost per attempted piece.",
     "weightedAllocation": "Allocation uses recorded item weights."
   },
+  help: {
+    "title": "Help Center",
+    "search": "Search help",
+    "browse": "Browse articles",
+    "results": "{{count}} articles found",
+    "choose": "Choose an article to read.",
+    "missing": "This help destination is unavailable.",
+    "readArticle": "Read article",
+    "related": "Related articles",
+    "availability": {
+      "business": "Business module",
+      "desktop": "Supported Desktop distributions"
+    },
+    "disabled": "Currently disabled",
+    "sections": {
+      "overview": "Overview",
+      "practice": "In practice"
+    },
+    "categories": {
+      "gettingStarted": "Getting started",
+      "printers": "Printers and configuration",
+      "models": "Models and filaments",
+      "production": "Print jobs and production",
+      "inventory": "Inventory and stock",
+      "costs": "Costs and pricing",
+      "business": "Business operations",
+      "settings": "Settings, backups and updates",
+      "glossary": "Glossary"
+    }
+  },
   helpTopics: {
     discounts: {"title": "Discounts", "body": "Line discounts apply first, then the order discount applies to the remaining subtotal. Each applied discount is rounded to cents. Profit uses the resulting net selling price."},
     'printer-cost-mode': {

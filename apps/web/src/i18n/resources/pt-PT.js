@@ -47,6 +47,36 @@ export default {
     "equalAttempted": "A atribuição utiliza custo igual por tentativa.",
     "weightedAllocation": "A atribuição utiliza os pesos registados dos artigos."
   },
+  help: {
+    "title": "Centro de ajuda",
+    "search": "Pesquisar ajuda",
+    "browse": "Consultar artigos",
+    "results": "{{count}} artigos encontrados",
+    "choose": "Escolha um artigo para ler.",
+    "missing": "Este artigo de ajuda não está disponível.",
+    "readArticle": "Ler artigo",
+    "related": "Artigos relacionados",
+    "availability": {
+      "business": "Módulo de negócio",
+      "desktop": "Distribuições Desktop compatíveis"
+    },
+    "disabled": "Atualmente desativado",
+    "sections": {
+      "overview": "Visão geral",
+      "practice": "Na prática"
+    },
+    "categories": {
+      "gettingStarted": "Primeiros passos",
+      "printers": "Impressoras e configuração",
+      "models": "Modelos e filamentos",
+      "production": "Trabalhos de impressão e produção",
+      "inventory": "Inventário e stock",
+      "costs": "Custos e preços",
+      "business": "Operações de negócio",
+      "settings": "Definições, cópias de segurança e atualizações",
+      "glossary": "Glossário"
+    }
+  },
   helpTopics: {
     discounts: {"title": "Descontos", "body": "Os descontos das linhas são aplicados primeiro, seguidos do desconto da encomenda sobre o subtotal restante. Cada desconto aplicado é arredondado aos cêntimos. O lucro utiliza o preço de venda líquido resultante."},
     'printer-cost-mode': {

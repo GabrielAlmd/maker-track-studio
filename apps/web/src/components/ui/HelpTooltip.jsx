@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { CircleHelp, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ContextualHelp } from '../../help/HelpCenter';
+
 const gutter = 12;
 
 export default function HelpTooltip({ label, children, topic, variant = 'tooltip' }) {
@@ -13,6 +15,12 @@ export default function HelpTooltip({ label, children, topic, variant = 'tooltip
   const closeButton = useRef(null);
   const hovered = useRef(false);
   const [mode, setMode] = useState(null);
+  const [articleOpen, setArticleOpen] = useState(false);
+  function openArticle() {
+    trigger.current.focus({ preventScroll: true });
+    setMode(null);
+    setArticleOpen(true);
+  }
   const rich = variant === 'popover';
   const open = mode !== null;
   const title = topic ? t(`helpTopics.${topic}.title`) : label;
@@ -85,13 +93,13 @@ export default function HelpTooltip({ label, children, topic, variant = 'tooltip
       type="button"
       aria-label={t('common.helpFor', { label: label ?? title })}
       aria-describedby={!rich ? id : undefined}
-      aria-haspopup={rich ? 'dialog' : undefined}
+      aria-haspopup={rich || topic ? 'dialog' : undefined}
       aria-controls={rich && open ? id : undefined}
       aria-expanded={rich ? open : undefined}
       onFocus={event => {
         if (!rich && event.currentTarget.matches(':focus-visible')) setMode(current => current ?? 'focus');
       }}
-      onClick={() => setMode(current => current === 'activated' ? null : 'activated')}
+      onClick={() => topic && !rich ? openArticle() : setMode(current => current === 'activated' ? null : 'activated')}
       className="ui-icon-button ml-2 inline-flex min-h-6 min-w-6 items-center justify-center align-middle rounded-full"
     >
       <CircleHelp className="h-4 w-4" aria-hidden="true" />
@@ -107,9 +115,11 @@ export default function HelpTooltip({ label, children, topic, variant = 'tooltip
           }}><X className="h-4 w-4" aria-hidden="true" /></button>
       </span>
       <span id={`${id}-description`} className="mt-1 block whitespace-pre-line">{content}</span>
+      {topic && <button type="button" className="mt-2 ui-text-primary-action underline" onClick={openArticle}>{t('help.readArticle')}</button>}
     </span> : <span ref={panel} id={id} role="tooltip" hidden={!open}
       className="ui-tooltip fixed z-[60] overflow-auto overscroll-contain px-3 py-2 text-sm font-normal">
       {content}
     </span>}
+    {articleOpen && <ContextualHelp topic={topic} onClose={() => setArticleOpen(false)} />}
   </span>;
 }

@@ -16,6 +16,7 @@ Model details, G-code review and catalogue suggestions use
 The catalogue covers:
 
 - every primary page in light and dark mode;
+- offline Help Center article search in desktop English and narrow Portuguese (Portugal);
 - every Settings section, including Features, the language selector and Simple and Advanced calculation modes;
 - the Portuguese (Portugal) Settings screen and calculation-defaults guidance in both themes;
 - create forms, filters (including Print Jobs model search), filament type management and inline cost details;
