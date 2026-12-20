@@ -1442,7 +1442,8 @@ test('desktop renderer searches bundled help with networking offline', async ({ 
     } } };
   });
   await page.goto('http://127.0.0.1:4174/#/help');
-  await expect(page.getByRole('link', { name: 'Business Operations' })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(navigation.getByRole('link', { name: 'Business Operations', exact: true })).toBeVisible();
   await page.context().setOffline(true);
   await page.getByRole('searchbox').fill('customer orders');
   await page.getByRole('link', { name: /Manage customer orders/ }).click();
