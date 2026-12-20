@@ -256,11 +256,27 @@ func TestRestoreFailsClosedWithoutRecoveryStorage(t *testing.T) {
 	if response.Code != 200 {
 		t.Fatal(response.Body.String())
 	}
+	marker := models.Model{Name: "post-export marker"}
+	if err := r.db.Create(&marker).Error; err != nil {
+		t.Fatal(err)
+	}
+	var scope models.AppConfig
+	if err := r.db.Take(&scope, "key = ?", models.DraftScopeKey).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(r.recoveryDir, []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if result := importArchive(r, response.Body.Bytes()); result.Code != 500 {
 		t.Fatalf("restore without backup: %d %s", result.Code, result.Body.String())
+	}
+	var retained models.Model
+	if err := r.db.First(&retained, "id = ?", marker.ID).Error; err != nil || retained.Name != marker.Name {
+		t.Fatalf("failed restore lost marker: %#v %v", retained, err)
+	}
+	var after models.AppConfig
+	if err := r.db.Take(&after, "key = ?", models.DraftScopeKey).Error; err != nil || after.Value != scope.Value {
+		t.Fatalf("failed restore changed draft scope: %v", err)
 	}
 }
 

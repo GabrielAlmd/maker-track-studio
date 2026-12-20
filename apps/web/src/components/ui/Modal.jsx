@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
  *   onClose  — called when backdrop or × button is clicked
  *   children — form content; rendered inside the scrollable panel body
  */
-function Modal({ title, onClose, children, size = 'default', focusTitle = false }) {
+function Modal({ title, onClose, children, size = 'default', focusTitle = false, closeDisabled = false }) {
   const { t } = useTranslation();
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -23,8 +23,8 @@ function Modal({ title, onClose, children, size = 'default', focusTitle = false 
   const headingRef = useRef(null);
 
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+    onCloseRef.current = closeDisabled ? () => {} : onClose;
+  }, [onClose, closeDisabled]);
 
   // Lock body scroll while open so the page doesn't scroll behind the backdrop.
   useEffect(() => {
@@ -88,6 +88,7 @@ function Modal({ title, onClose, children, size = 'default', focusTitle = false 
           <button
             type="button"
             onClick={onClose}
+            disabled={closeDisabled}
             className="ui-icon-button modal-close"
             aria-label={t('common.close')}
           >

@@ -1210,6 +1210,50 @@ const scenarios = [
       await expect(page.getByText(/legacy jobs without saved printer inputs/)).toBeVisible();
     },
   },
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: `settings-backups-confirmation${locale === 'en' ? '' : '-pt'}`, route: 'settings?section=backups', locale,
+    ...(locale === 'pt-PT' ? { viewport: { width: 390, height: 844 } } : {}),
+    prepare: async (page) => {
+      const input = page.getByLabel(locale === 'en' ? 'Desktop backup file' : 'Ficheiro da cópia de segurança');
+      const trigger = page.getByRole('button', { name: locale === 'en' ? 'Import Backup' : 'Importar cópia' });
+      await input.setInputFiles({ name: 'makertrack-backup.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') });
+      await trigger.click();
+      await expect(page.getByRole('dialog')).toContainText('makertrack-backup.zip');
+      await expect(page.getByRole('button', { name: locale === 'en' ? 'Cancel' : 'Cancelar', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await expect(input).not.toHaveValue('');
+      await trigger.click();
+    },
+  })),
+  {
+    slug: 'settings-backups-desktop-confirmation', route: 'settings?section=backups', desktop: true,
+    setup: async page => {
+      await page.route('http://127.0.0.1:8080/**', route => route.fulfill({ json: { sales_orders: false } }));
+      await page.addInitScript(() => {
+        window.go = { main: { App: {
+          GetVersion: async () => '1.1.0',
+          GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+        } } };
+      });
+    },
+    prepare: async page => {
+      const input = page.getByLabel('Desktop backup file');
+      const trigger = page.getByRole('button', { name: 'Import Backup' });
+      const dialog = page.getByRole('dialog');
+      await input.setInputFiles({ name: 'fixture.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') });
+      await trigger.click();
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Restore Backup' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await expect(input).not.toHaveValue('');
+      await trigger.click();
+    },
+  },
   {
     slug: 'settings-backups-restored', route: 'settings?section=backups',
     setup: async (page) => {
@@ -1219,6 +1263,7 @@ const scenarios = [
       const input = page.getByLabel('Desktop backup file');
       await input.setInputFiles({ name: 'fixture.zip', mimeType: 'application/zip', buffer: Buffer.from('synthetic fixture') });
       await page.getByRole('button', { name: 'Import Backup' }).click();
+      await page.getByRole('button', { name: 'Restore Backup' }).click();
       await expect(input).toHaveValue('');
       await expect(page.getByRole('button', { name: 'Import Backup' })).toBeDisabled();
     },
@@ -1232,6 +1277,7 @@ const scenarios = [
       await expect(page.getByText('Restore desktop backup')).toBeVisible();
       await page.getByLabel('Desktop backup file').setInputFiles({ name: 'makertrack-backup.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') });
       await page.getByRole('button', { name: 'Import Backup' }).click();
+      await page.getByRole('button', { name: 'Restore Backup' }).click();
       await expect(page.getByRole('alert')).toContainText('offline copy');
     },
   },
@@ -1435,7 +1481,7 @@ for (const theme of ['light', 'dark']) {
         screenshotOptions.maxDiffPixels = 650;
       }
       await expect(page).toHaveScreenshot(`${scenario.slug}-${theme}.png`, screenshotOptions);
-      if (scenario.desktop) {
+      if (scenario.desktop && scenario.route === 'settings?section=updates') {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('[data-help-topic="update-channels"] button').click();
         const help = page.getByRole('dialog');
