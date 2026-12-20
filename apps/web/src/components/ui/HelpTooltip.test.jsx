@@ -77,11 +77,27 @@ it('exposes Portuguese guidance through the same topic and respects outside focu
   await user.click(trigger);
   const help = screen.getByRole('dialog', { name: 'Canais de lançamento' });
   expect(help).toHaveTextContent('versões candidatas');
-  await user.click(within(help).getByRole('button'));
+  await user.click(within(help).getByRole('button', { name: 'Fechar' }));
   expect(trigger).toHaveFocus();
   await user.click(trigger);
   const outside = screen.getByRole('button', { name: 'Outro controlo' });
   await user.click(outside);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(outside).toHaveFocus();
+});
+
+it('opens an article and related guidance without discarding a draft', async () => {
+  const user = userEvent.setup();
+  render(<Modal title="Job" onClose={vi.fn()}><label>Weight<input /></label><HelpTooltip topic="material-consumption" /></Modal>);
+  const field = screen.getByRole('textbox', { name: 'Weight' });
+  await user.type(field, '123');
+  const trigger = screen.getByRole('button', { name: 'Help for Material consumption' });
+  await user.click(trigger);
+  const article = screen.getByRole('dialog', { name: 'Help Center' });
+  await user.click(within(article).getByRole('button', { name: 'Prepare models and materials' }));
+  expect(within(article).getByRole('heading', { name: 'Prepare models and materials' })).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(article).not.toBeInTheDocument();
+  expect(field).toHaveValue('123');
+  expect(trigger).toHaveFocus();
 });

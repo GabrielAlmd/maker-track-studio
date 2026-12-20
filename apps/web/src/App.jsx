@@ -2,6 +2,7 @@ import { createHashRouter, createRoutesFromElements, RouterProvider, Outlet, Rou
 import SoftwareUpdateProvider from './components/SoftwareUpdateProvider';
 import DraftProvider from './drafts/DraftProvider';
 import { Toaster } from 'react-hot-toast';
+import HelpCenter from './help/HelpCenter';
 import Layout from './components/layout/Layout';
 import Inventory from './pages/Inventory';
 import Dashboard from './pages/Dashboard';
@@ -65,6 +66,7 @@ const router = createHashRouter(createRoutesFromElements(
       <Route path="purchases" element={<Purchases />} />
       <Route path="reports" element={<Reports />} />
       {routeContributions().map((contribution) => <Route key={`${contribution.moduleId}:${contribution.path}`} path={contribution.path} element={<contribution.Component />} />)}
+      <Route path="help/:articleId?/:sectionId?" element={<HelpCenter />} />
       <Route path="settings" element={<Settings />} />
     </Route>
 
