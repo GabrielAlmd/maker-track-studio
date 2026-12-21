@@ -11,7 +11,7 @@ findings and ten task cards. Hosted CI is tracked on PR #144.
 - [Findings, acceptance tests and roadmap mapping](findings.md)
 - [Reproducible task paths and measures for #90 and #99](tasks.md)
 - [Validation and consistency review](validation.md)
-- [Restore-consent remediation #145](https://github.com/GabrielAlmd/maker-track-studio/issues/145)
+- [Restore-consent remediation #145](https://github.com/GabrielAlmd/maker-track-studio/issues/145) · [Historical proposal](https://github.com/GabrielAlmd/maker-track-studio/blob/b9a33a5c483af66a424f34eccce503a8c7ae3a61/docs/development/ux-audit-v1.2.0/restore-consent-proposal.md)
 
 ## Coverage and observations
 
