@@ -111,6 +111,10 @@ export default {
     },
     "disabled": "Currently disabled",
     "sections": {
+      "prerequisites": "Before you start",
+      "steps": "Steps",
+      "example": "Example and expected result",
+      "troubleshooting": "Troubleshooting",
       "overview": "Overview",
       "practice": "In practice"
     },
