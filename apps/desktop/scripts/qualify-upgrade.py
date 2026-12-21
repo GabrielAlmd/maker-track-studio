@@ -1,4 +1,4 @@
-"""Exercise a released v1.0.1 installation and a candidate using disposable data."""
+"""Exercise a released v1.1.0 installation and a candidate using disposable data."""
 import argparse
 from contextlib import closing, contextmanager
 import hashlib
@@ -15,7 +15,9 @@ from urllib.error import URLError
 
 BASE = "http://127.0.0.1:8080"
 FIXTURE = Path(__file__).resolve().parents[2] / "api/handlers/testdata/arc11-v1.0.1.sql"
-OLD_INSTALLER = "a4408acadfa84e8d67806f24bc5114aac8c6494b7ad6b64d573295e1f36ebcd0"
+BASELINE_VERSION = "1.1.0"
+BASELINE_COMMIT = "698295943285ed9dfe09ece11b5ca39ef949946e"
+OLD_INSTALLER = "cf83465c98c4c8447c66283e049331e6685ef6f0965492f9739df5643ad6940e"
 MODEL = "/models/baf018b1-41d9-4cfe-b7c0-000000000003"
 ORDER = "/sales-orders/baf018b1-41d9-4cfe-b7c0-000000000005"
 
@@ -103,9 +105,11 @@ def qualify(old, candidate, installed, expected):
             previous = install(old, root / "installed", "pt-PT")
         else:
             previous = old
-        def version(binary):
-            return json.loads(subprocess.check_output([binary, "--version"], env=env))["version"]
-        assert version(previous) == "1.0.1"
+        def metadata(binary):
+            return json.loads(subprocess.check_output([binary, "--version"], env=env))
+        baseline_metadata = metadata(previous)
+        assert baseline_metadata["version"] == BASELINE_VERSION
+        assert baseline_metadata["commit"] == BASELINE_COMMIT
         subprocess.run([previous, "--set-locale-if-unset", "pt-PT"], env=env, check=True)
         baseline = {}
         def capture():
@@ -113,7 +117,7 @@ def qualify(old, candidate, installed, expected):
             baseline["zip"] = get("/desktop-data/export")
         session(previous, env, capture)
         current = install(candidate, root / "installed", "en") if installed else candidate
-        assert version(current) == expected
+        assert metadata(current)["version"] == expected
         if installed:
             assert (current.parent / ".maker-track-nsis").read_text() == "nsis"
         def verify():
@@ -127,7 +131,10 @@ def qualify(old, candidate, installed, expected):
         session(current, env, verify)
         session(current, env, verify)
         assert (config / "locale").read_text().strip() == "pt-PT"
-        assert json.loads(pref.read_text())["Preferences"]["mode"] == "manual"
+        preferences = json.loads(pref.read_text())["Preferences"]
+        assert preferences["mode"] == "manual"
+        assert preferences["channel"] == "stable"
+        assert preferences["frequency"] == "weekly"
         before = hashlib.sha256(db_path.read_bytes()).digest()
         # Restore with the original executable in an independent workspace.
         recovery = install(old, root / "recovery-app", "pt-PT") if installed else previous
@@ -136,7 +143,7 @@ def qualify(old, candidate, installed, expected):
             assert json.loads(get(MODEL)) == baseline["model"]
         session(recovery, dict(env, SQLITE_PATH=str(root / "recovered.db")), recover)
         assert before == hashlib.sha256(db_path.read_bytes()).digest()
-    print("PASS packaged v1.0.1 upgrade, second startup, locale, historical terms and isolated recovery")
+    print(f"PASS packaged v{BASELINE_VERSION} upgrade, second startup, locale, historical terms and isolated recovery")
 
 
 if __name__ == "__main__":

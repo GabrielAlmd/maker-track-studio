@@ -128,7 +128,26 @@ test('release artifact names use the normalized semantic version', () => {
 
 test('Wails fallback metadata matches the planned release series', () => {
     const config = JSON.parse(readFileSync(new URL('../wails.json', import.meta.url), 'utf8'));
-    assert.equal(config.info.productVersion, '1.1.0');
+    assert.equal(config.info.productVersion, '1.2.0');
+    const metadata = resolvePackageMetadata({ configured: config.info.productVersion }, {});
+    assert.equal(metadata.semanticVersion, '1.2.0-dev');
+    assert.equal(metadata.windowsNumericVersion, '1.2.0');
+});
+
+test('desktop upgrade qualification pins the official v1.1.0 artifacts', () => {
+    const workflow = readFileSync(new URL('../../../.github/workflows/desktop-packaging.yml', import.meta.url), 'utf8');
+    const upgrade = readFileSync(new URL('./qualify-upgrade.py', import.meta.url), 'utf8');
+    for (const [asset, digest] of [
+        ['linux-amd64-1.1.0.tar.gz', 'da66d15776ebe6dc51630a39066ad4bebc3a53eb1a83270edf32f0781b271b65'],
+        ['windows-amd64-1.1.0.zip', '0ab54fe19c677237ac84f4e8f62f32e3252c43d0f4635e5cc4525ae1d015aeb4'],
+        ['windows-amd64-1.1.0-installer.exe', 'cf83465c98c4c8447c66283e049331e6685ef6f0965492f9739df5643ad6940e'],
+    ]) {
+        assert.ok(workflow.includes(`/releases/download/v1.1.0/maker-track-studio-${asset}`));
+        assert.ok((asset.endsWith('-installer.exe') ? upgrade : workflow).includes(digest));
+    }
+    assert.match(upgrade, /BASELINE_VERSION = "1\.1\.0"/);
+    assert.match(upgrade, /BASELINE_COMMIT = "698295943285ed9dfe09ece11b5ca39ef949946e"/);
+    assert.match(upgrade, /assert baseline_metadata\["commit"\] == BASELINE_COMMIT/);
 });
 
 test('font license notice is included in both desktop package formats', () => {

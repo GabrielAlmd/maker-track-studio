@@ -5,7 +5,7 @@ their costs. It is an offline-first desktop application with an optional,
 LAN-only self-hosted browser distribution. Both modes use the same Go API,
 React interface and SQLite data model.
 
-This source tree and its screenshots describe v1.1.0. Get the latest published
+This source tree and its screenshots describe the upcoming v1.2.0. Get the latest published
 stable version from the [official release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
 
 ## Features
@@ -46,7 +46,7 @@ for Windows x64 and Linux x64 installation, backup, update and recovery steps.
 Download the published installers and archives from the official
 [GitHub Releases](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
 Local, PR and manual workflow packages display a development version such as
-`1.1.0-dev` and use manual updates.
+`1.2.0-dev` and use manual updates.
 See [release qualification](docs/PUBLIC_RELEASE.md) for the publication gates.
 
 ### Self-Hosted — Raspberry Pi and Linux
