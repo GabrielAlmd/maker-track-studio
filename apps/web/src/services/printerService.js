@@ -1,7 +1,7 @@
 import api from './api';
 
-export const getPrinters = async (state = 'active') => {
-  const response = await api.get('/printers', { params: { state } });
+export const getPrinters = async (state = 'active', options = {}) => {
+  const response = await api.get('/printers', { ...options, params: { state } });
   return response.data;
 };
 

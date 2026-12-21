@@ -227,3 +227,11 @@ The trigger container exposes `data-help-topic` for contextual lookup. Preserve
 IDs across copy edits. #95 can reuse `margin-markup` for its pricing definition
 and #96 resolves these IDs to bundled articles. See the [Help Center registry](HELP_CENTER.md)
 for content, search, stable destinations and contribution rules.
+
+### Optional setup guidance (#97)
+
+The Dashboard uses the shared panel, `SectionHeader`, semantic action links,
+status text with labelled icons, and the native recorded-progress control.
+The spreadsheet migration entry remains available for an empty workspace.
+The checklist links to existing pages and stable Help Center article IDs.
+See [setup completion and preferences](../development/setup-guidance.md).

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import * as appConfigService from '../services/appConfigService';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { DraftContext } from '../drafts/context';
 import { FeatureContext } from '../contexts/featureState';
 
 vi.mock('../services/appConfigService', () => ({
@@ -258,5 +259,23 @@ it('validates equipment descriptions and amounts before saving', async () => {
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Description is required')).toBeVisible();
   expect(screen.getByText('Value must be non-negative')).toBeVisible();
+  expect(appConfigService.updateAppConfig).not.toHaveBeenCalled();
+});
+
+it('acknowledges a reviewed configuration without writing cost data', async () => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  appConfigService.getAppConfig.mockReset().mockResolvedValue(configs);
+  const scope = 'a16e8539-bbc1-43d0-a5c1-cbcc92132ea3';
+  const user = userEvent.setup();
+  render(<DraftContext.Provider value={{ scope }}><MemoryRouter initialEntries={['/settings?section=calculations&onboarding=1']}><Settings /></MemoryRouter></DraftContext.Provider>);
+  const confirm = await screen.findByRole('button', { name: 'Confirm cost review' });
+  const labour = screen.getByRole('textbox', { name: 'Labor Cost (per hour)' });
+  await user.clear(labour);
+  expect(confirm).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+  await user.click(confirm);
+  expect(screen.getByRole('button', { name: 'Cost review confirmed' })).toBeDisabled();
+  expect(JSON.parse(localStorage.getItem('maker-track-studio-onboarding'))).toMatchObject({ scope, reviewed: true });
   expect(appConfigService.updateAppConfig).not.toHaveBeenCalled();
 });

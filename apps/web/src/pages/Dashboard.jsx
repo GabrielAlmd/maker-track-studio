@@ -4,7 +4,8 @@ import PageHeader from '../components/ui/PageHeader';
 import ComparisonBar from '../components/ui/ComparisonBar';
 import SectionHeader from '../components/ui/SectionHeader';
 import { FilamentSpool } from '../components/ui/DomainIcons';
-import { useCallback, useEffect, useState } from 'react';
+import { useApi } from '../hooks/useApi';
+import SetupChecklist from '../onboarding/SetupChecklist';
 import { Link } from 'react-router-dom';
 import { Boxes, ChevronRight, Euro, FileSpreadsheet, Layers, ClipboardList, ShoppingCart, WalletCards, Weight } from 'lucide-react';
 import { getDashboardSummary } from '../services/printJobService';
@@ -123,22 +124,7 @@ function ExpensesPanel({ expenses }) {
 function Dashboard() {
   const { t } = useTranslation();
   const { features } = useFeatures();
-  const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const fetchSummary = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      setSummary(await getDashboardSummary());
-    } catch (err) {
-      setError(err?.message || t('dashboard.loadError'));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-  useEffect(() => { fetchSummary(); }, [fetchSummary]);
+  const { data: summary, loading, error, refetch: fetchSummary } = useApi(getDashboardSummary);
 
   const costStats = summary?.cost_stats;
   const recentJobs = summary?.recent_print_jobs ?? [];
@@ -147,15 +133,16 @@ function Dashboard() {
   const hasRecentActualCost = recentJobs.some(job => job.cost?.basis === 'actual');
   const costHeading = hasRecentActualCost ? t('dashboard.productionCostHeading') : t('dashboard.estimatedCostHeading');
   const businessSections = dashboardContributions(features).map((contribution) => <contribution.Component key={contribution.id} DashboardSectionHeading={SectionHeader} />);
-  const isFirstRun = summary && [summary.total_models, summary.total_filaments, summary.total_purchases, summary.total_print_jobs].every((value) => toFiniteNumber(value) === 0);
+  const isFirstRun = !loading && !error && summary && [summary.total_models, summary.total_filaments, summary.total_purchases, summary.total_print_jobs].every((value) => toFiniteNumber(value) === 0);
 
   return <div>
     <PageHeader title={t('dashboard.title')} description={t('dashboard.description')} />
 
     {error && <div className="mb-6"><InlineError title={t('dashboard.loadError')} message={summary ? t('common.existingDataSafe') : error} onRetry={fetchSummary} /></div>}
     {loading && !summary ? <div className="page-panel"><TableSkeleton columns={4} label={t('dashboard.loading')} /></div> : <div className="dashboard-content">
+      {isFirstRun && <section className="page-panel p-6" aria-labelledby="migration-first-run-title"><div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><FileSpreadsheet className="mt-0.5 h-6 w-6 ui-text-primary-action" aria-hidden="true" /><div><h2 id="migration-first-run-title" className="font-semibold ui-text-primary">{t('migration.firstRunTitle')}</h2><p className="mt-1 text-sm ui-text-muted">{t('migration.firstRunHelp')}</p></div></div><Link to="/settings?section=migration" className="page-action shrink-0">{t('migration.firstRunAction')}</Link></div></section>}
+      <SetupChecklist summary={summary} summaryAvailable={!loading && !error} summaryLoading={loading} onRefresh={fetchSummary} />
       {summary && <>
-        {isFirstRun && <section className="page-panel p-6" aria-labelledby="migration-first-run-title"><div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><FileSpreadsheet className="mt-0.5 h-6 w-6 ui-text-primary-action" aria-hidden="true" /><div><h2 id="migration-first-run-title" className="font-semibold ui-text-primary">{t('migration.firstRunTitle')}</h2><p className="mt-1 text-sm ui-text-muted">{t('migration.firstRunHelp')}</p></div></div><Link to="/settings?section=migration" className="page-action shrink-0">{t('migration.firstRunAction')}</Link></div></section>}
         <SectionHeader id="production-dashboard-title" title={t('dashboard.production')} description={t('dashboard.productionHelp')} />
         <section className="dashboard-kpi-grid" aria-label={t('dashboard.overview')}>
           <KpiCard label={t('dashboard.printJobs')} value={formatNumber(summary?.total_print_jobs, { fallback: VALUE_FALLBACKS.unknown })} tone="blue" icon={ClipboardList} to="/print-jobs" />
