@@ -671,6 +671,7 @@ async function executeOrderRun(page, open, printerName, minutes, cents) {
   await editor.getByLabel('Included waste grams').fill('0');
   const completed = await saveRun(page, editor);
   const [run] = completed.runs;
+  expect(run.actual_cost, JSON.stringify(run)).toBeDefined();
   expect(run.actual_cost.components).toMatchObject({ material_cents: 43, labor_cents: 0, total_cents: cents });
   return { runItemId: run.items[0].id, modelId: run.items[0].model_id, materialId: run.materials[0].filament_id };
 }
@@ -790,7 +791,9 @@ async function exerciseAcceptedOrder(page, orderId) {
     }
   }
   await page.getByRole('link', { name: 'Financials', exact: true }).click();
-  await page.reload();
+  const financialSummary = page.getByRole('region', { name: 'Financial summary' });
+  await expect(financialSummary.getByText('€1.28', { exact: true })).toHaveCount(2);
+  await expect(financialSummary.getByText('€22.72', { exact: true })).toBeVisible();
   const dispatched = page.getByRole('heading', { name: 'Invoices and payments' }).locator('..')
     .getByText('Actual cost at dispatch', { exact: true }).locator('..');
   await expect(dispatched.getByText('€1.28', { exact: true })).toBeVisible();
