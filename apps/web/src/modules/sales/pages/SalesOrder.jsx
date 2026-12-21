@@ -244,11 +244,18 @@ function SalesOrder() {
 
   const businessOrder = order?.workflow_version === 2;
   const financeOrderId = businessOrder ? order.id : null;
-  const fetchFinance = useCallback(async () => financeOrderId
-    ? { orderId: financeOrderId, ledger: await getRecord(`orders/${financeOrderId}/finance`) }
-    : null, [financeOrderId]);
+  const fetchFinance = useCallback(async () => {
+    if (!financeOrderId) return null;
+    const [ledger, currentOrder] = await Promise.all([
+      getRecord(`orders/${financeOrderId}/finance`),
+      getSalesOrder(financeOrderId),
+    ]);
+    return { orderId: financeOrderId, ledger, profitability: currentOrder.profitability, fulfilmentStatus: currentOrder.fulfilment_status };
+  }, [financeOrderId]);
   const finance = useApi(fetchFinance);
-  const ledger = !finance.error && finance.data?.orderId === financeOrderId ? finance.data?.ledger : null;
+  const financeSnapshot = !finance.loading && !finance.error && finance.data?.orderId === financeOrderId ? finance.data : null;
+  const ledger = financeSnapshot?.ledger;
+  const financialSummary = businessOrder ? financeSnapshot : { profitability: order?.profitability, fulfilmentStatus: order?.fulfilment_status };
   const quickSale = order?.source === 'quick_sale';
   const modelKey = businessOrder ? '' : watchedItems.map((item) => item?.model_id).filter(Boolean).join('|');
   useEffect(() => {
@@ -415,7 +422,7 @@ function SalesOrder() {
       {submitError && <div className="mb-5 page-form-error" role="alert">{submitError}</div>}
       {actionLoading && <p className="mb-5 flex items-center gap-2 text-sm ui-text-secondary" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t('sales.updatingOrder')}</p>}
       {!isNew && <div className="mb-5 flex flex-wrap items-center gap-4">
-        <SalesOrderStatus fulfilmentStatus={order.fulfilment_status} ledgerPayment={businessOrder}
+        <SalesOrderStatus fulfilmentStatus={financeSnapshot?.fulfilmentStatus ?? order.fulfilment_status} ledgerPayment={businessOrder}
           paymentStatus={businessOrder ? ledger?.payment_status : order.payment_status} labelled />
         {businessOrder && finance.error && !visible('financials') && <button type="button" className="page-action page-action-secondary" onClick={finance.refetch}>
           {t('business.refreshFinance')}
@@ -435,6 +442,7 @@ function SalesOrder() {
           panelRef={visible('production') && activeStep === 'fulfilment' ? workPanel : undefined}
           onRecorded={finance.refetch} onCancelled={() => {
             load();
+            finance.refetch();
             setCancelRevision(previous => previous + 1);
           }} />
         {visible('summary') && <section className="page-panel p-4">
@@ -530,7 +538,8 @@ function SalesOrder() {
           <section hidden={!visible('summary')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.orderDetails')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><div><dt className="text-xs ui-text-muted">{t('sales.orderDate')}</dt><dd>{formatDate(order.order_date)}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.channel')}</dt><dd>{order.sales_channel?.name ?? t('sales.noChannel')}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.notes')}</dt><dd>{order.notes || t('common.notRecorded')}</dd></div></dl></section>
           <section hidden={!visible('summary') && (businessOrder || !visible('production'))} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.items')}</h2><div className="mt-4 divide-y ui-divide-subtle">{watchedItems.map((item, index) => <article key={item.client_id} className="py-5 first:pt-0 last:pb-0"><div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-semibold ui-text-primary">{item.model_name_snapshot}</h3><p className="text-sm ui-text-muted">{t('sales.itemQuantityAndPrice', { quantity: formatNumber(item.quantity), price: formatCurrencyFromCents(order.items[index].unit_price_cents) })}</p></div><div className="text-right"><span className="block text-xs ui-text-muted">{t('sales.lineTotal')}</span><span className="font-semibold tabular-nums ui-text-primary">{formatCurrencyFromCents(order.items[index].net_cents ?? order.items[index].unit_price_cents * item.quantity)}</span></div></div>{!businessOrder && <div hidden={!visible('production')}><SalesAllocationEditor item={item} entry={jobCache[item.model_id]} allocations={allocations[item.client_id]} editable={editableAllocations && !allocationDraft.pending && !allocationDraft.waiting && !actionLoading} error={allocationErrors[item.client_id]} onChange={(jobId, value) => changeAllocation(item.client_id, jobId, value)} onRetry={() => loadJobs(item.model_id, true)} defaultOpen /></div>}</article>)}</div>{allocationErrors.general && <p className="mt-4 page-form-error" role="alert">{allocationErrors.general}</p>}{editableAllocations && visible('production') && <div className="mt-4 flex justify-end"><button type="button" onClick={saveAllocations} disabled={actionLoading || allocationDraft.pending || allocationDraft.waiting} className="page-action">{t('sales.saveAllocations')}</button></div>}</section>
           <section hidden={!visible('financials')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.additionalCosts')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['packaging_cost_cents', 'packaging'], ['shipping_cost_cents', 'shipping'], ['platform_fee_cents', 'platformFee'], ['other_cost_cents', 'other']].map(([name, key]) => <div key={name}><dt className="text-xs ui-text-muted">{t(`sales.${key}`)}</dt><dd>{formatCurrencyFromCents(order[name])}</dd></div>)}</dl></section>
-          {visible('financials') && <SalesFinancialSummary profitability={order.profitability} fulfilmentStatus={order.fulfilment_status} />}
+          {visible('financials') && financialSummary &&
+            <SalesFinancialSummary profitability={financialSummary.profitability} fulfilmentStatus={financialSummary.fulfilmentStatus} />}
         </div>
       )}
 
