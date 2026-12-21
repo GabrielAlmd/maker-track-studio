@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import useWorkflowDraft from '../drafts/useWorkflowDraft';
 import { useOnboardingPreference } from '../onboarding/preferences';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -48,6 +49,7 @@ export default function CalculationSettings({ configs, onboardingAvailable = fal
   const expenseTotal = (values.expenses ?? []).reduce((total, row) => total + (normalizeCostValue(row.amount) === '' ? NaN : Number(normalizeCostValue(row.amount))), 0);
   const advanced = values.machine_cost_mode === '1';
   const dirty = editable.some(({ key }) => values[key] !== saved[key]) || JSON.stringify(values.expenses) !== JSON.stringify(saved.expenses);
+  useWorkflowDraft({ dirty, busy: isSubmitting });
   const [saveError, setSaveError] = useState('');
 
   const save = async data => {
