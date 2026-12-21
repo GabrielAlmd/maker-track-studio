@@ -78,9 +78,9 @@ A v1.1.0 inclui o gestor de atualizações Desktop. Para atualizar a partir da
 v1.0.1, instale manualmente a nova versão.
 
 Os pacotes compilados localmente, em pedidos de integração ou em execuções
-manuais mostram um identificador como `1.1.0-dev` ou `1.1.0-rc.2.dev` na barra
+manuais mostram um identificador como `1.2.0-dev` ou `1.2.0-rc.2.dev` na barra
 lateral. Atualize esses pacotes manualmente. Os pacotes oficiais usam a versão
-exata da etiqueta de lançamento protegida, como `1.1.0` ou `1.1.0-rc.2`.
+exata da etiqueta de lançamento protegida, como `1.2.0` ou `1.2.0-rc.2`.
 
 Após atualizar manualmente da série v1.0.x para uma versão com o gestor de atualizações, abra **Definições > Atualizações de software**. Por predefinição, a aplicação verifica diariamente o canal Estável e notifica quando há novidades. Pode verificar ao iniciar (intervalo mínimo de uma hora), diariamente ou semanalmente. No modo manual só há pedidos quando o utilizador verifica. Sem ligação, pode continuar a trabalhar. O limite de pedidos do GitHub também se aplica à verificação manual.
 
@@ -179,9 +179,9 @@ v1.1.0 includes the Desktop update manager. Upgrade from v1.0.1 by installing
 the new version manually.
 
 Local, pull request and manual workflow packages show a development identifier
-such as `1.1.0-dev` or `1.1.0-rc.2.dev` in the sidebar. Update those packages
+such as `1.2.0-dev` or `1.2.0-rc.2.dev` in the sidebar. Update those packages
 manually. Official packages use the exact protected release tag version, such
-as `1.1.0` or `1.1.0-rc.2`.
+as `1.2.0` or `1.2.0-rc.2`.
 
 After manually upgrading from v1.0.x to an updater-enabled release, open **Settings > Software Updates**. Stable, notify-only and daily checks are the defaults. Choose startup (one-hour cooldown), daily or weekly checks. Manual mode sends a request only when you check. A failed or offline check keeps the last successful time. Normal work stays available. A rate limit also applies to manual checks.
 

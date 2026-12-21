@@ -169,7 +169,10 @@ To test an optional baseline, use `baseline-image` on manual dispatch or
 `SELF_HOSTED_BASELINE_IMAGE` on optional workflow runs. The value must be an
 official versioned GHCR reference with an explicit digest.
 
-The workflow pins the published v1.0.1 image for v1.1.0.
+The workflow pins the published v1.0.1 image for v1.1.0 and the published
+v1.1.0 image for v1.2.0. Manual candidate archive retention for v1.2.0 requires
+`require-upgrade` and the explicit v1.1.0 digest reference
+`ghcr.io/gabrielalmd/maker-track-studio:v1.1.0@sha256:9486d8a60237cfa9b869c412d97ee51f1561df76f889703d3852af1369a74e4e`.
 For subsequent releases it reads the immutable reference from
 `self-hosted-image.txt` on the latest published stable release in the official
 repository. That release's version must precede the candidate. A missing

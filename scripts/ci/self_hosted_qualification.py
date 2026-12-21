@@ -13,6 +13,8 @@ ARCHES = {"amd64": "x86_64", "arm64": "aarch64"}
 REPOSITORY = "GabrielAlmd/maker-track-studio"
 IMAGE = "ghcr.io/" + REPOSITORY.lower()
 V101_DIGEST = "sha256:6a9ed4b1e2915dd447059eb553cf1459c366eee96fa7f3f7874d924270335483"
+V110_DIGEST = "sha256:9486d8a60237cfa9b869c412d97ee51f1561df76f889703d3852af1369a74e4e"
+PINNED_BASELINES = {"1.1.0": ("1.0.1", V101_DIGEST), "1.2.0": ("1.1.0", V110_DIGEST)}
 DIGEST = r"sha256:[0-9a-f]{64}"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 REFERENCE = re.compile(rf"{re.escape(IMAGE)}:v(?P<version>{VERSION})@(?P<digest>{DIGEST})")
@@ -55,9 +57,10 @@ def baseline_ref(reference, candidate_version=None):
     if candidate_version:
         require(tuple(map(int, match["version"].split("."))) < tuple(map(int, candidate_version.split("."))),
                 "baseline must precede the candidate release")
-        if candidate_version == "1.1.0":
-            require(match["version"] == "1.0.1" and match["digest"] == V101_DIGEST,
-                    "v1.1.0 requires the published v1.0.1 image digest")
+        if candidate_version in PINNED_BASELINES:
+            baseline_version, baseline_digest = PINNED_BASELINES[candidate_version]
+            require(match["version"] == baseline_version and match["digest"] == baseline_digest,
+                    f"v{candidate_version} requires the published v{baseline_version} image digest")
     return match
 
 
@@ -65,8 +68,9 @@ def resolve(required, requested, version):
     if not required:
         baseline_ref(requested)
         return requested
-    if version == "1.1.0":
-        reference = f"{IMAGE}:v1.0.1@{V101_DIGEST}"
+    if version in PINNED_BASELINES:
+        baseline_version, baseline_digest = PINNED_BASELINES[version]
+        reference = f"{IMAGE}:v{baseline_version}@{baseline_digest}"
     else:
         latest = json.loads(command("gh", "release", "view", "--repo", REPOSITORY,
                                     "--json", "tagName,isDraft,isPrerelease"))
