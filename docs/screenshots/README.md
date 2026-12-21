@@ -25,7 +25,7 @@ The catalogue covers:
 - the low-stock filter using verified physical balances, excluding unknown stock;
 - Inventory lifecycle controls for an archived filament with tracking paused on desktop and narrow screens;
 - physical printer profiles, default/archive states and printer-specific costs;
-- the Dashboard's production cost composition and recorded-expense breakdown, including a 390 px PT-PT view with Business disabled, first-run migration entry point and the feature-gated Business Dashboard with completed-order financial metrics and recent Orders;
+- the Dashboard's production cost composition and recorded-expense breakdown, including a 390 px PT-PT view with Business disabled, first-run migration entry point, optional setup checklist and partial Portuguese setup, and the feature-gated Business Dashboard with completed-order financial metrics and recent Orders;
 - the Business Operations overview and pending actions, Portuguese model search on a narrow Quick Sale form, the mobile Proposals list, issued proposal actions, a declined proposal on a narrow Portuguese (Portugal) screen, and attachments and activity on a proposal-backed order;
 - the Orders list at wide and compact desktop widths, its active-filter menu, the new Order form at wide, compact and narrow widths, active production allocations, completed locked history and inline Sales Channel creation;
 - Quick Sale with an explicit workspace cost basis and a weighted reference from two physical printers, actual costs for a Print Job and expanded recorded-run provenance, and dispatched costs and returned stock in order Finance;

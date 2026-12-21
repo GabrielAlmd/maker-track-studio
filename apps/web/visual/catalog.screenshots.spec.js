@@ -70,6 +70,13 @@ const ready = {
   sales: (page) => expect(page.getByRole('link', { name: 'WEB-1042' })).toBeVisible(),
 };
 
+const emptySetupSummary = {
+  total_models: 0, total_filaments: 0, total_purchases: 0, total_print_jobs: 0,
+  cost_stats: { total_units_printed: 0, total_filament_weight_g: 0, calculated_jobs: 0, total_filament_cost: 0, total_electricity_cost: 0, total_wear_cost: 0, total_labor_cost: 0, total_cost: 0 },
+  expenses: { printer_cost: 0, filament_cost: 0, spare_parts_cost: 0, additional_cost: 0, other_cost: 0, total_expenses: 0 },
+  recent_print_jobs: [],
+};
+
 const scenarios = [
   ...['en', 'pt-PT'].map(locale => ({
     slug: `help-center-${locale}`, route: 'help/material-consumption/overview', locale,
@@ -250,15 +257,31 @@ const scenarios = [
   {
     slug: 'dashboard-first-run', route: 'dashboard', fullPage: true,
     setup: async (page) => {
+      await page.route('http://127.0.0.1:4173/api/printers?*', (route) => route.fulfill({ status: 200, json: [] }));
+      await page.route('**/api/v2/inventory/materials', route => route.fulfill({ json: [] }));
       await page.route('http://127.0.0.1:4173/api/features', (route) => route.fulfill({ status: 200, json: { sales_orders: false } }));
-      await page.route('http://127.0.0.1:4173/api/print-jobs/dashboard-summary', (route) => route.fulfill({ status: 200, json: {
-        total_models: 0, total_filaments: 0, total_purchases: 0, total_print_jobs: 0,
-        cost_stats: { total_units_printed: 0, total_filament_weight_g: 0, calculated_jobs: 0, total_filament_cost: 0, total_electricity_cost: 0, total_wear_cost: 0, total_labor_cost: 0, total_cost: 0 },
-        expenses: { printer_cost: 0, filament_cost: 0, spare_parts_cost: 0, additional_cost: 0, other_cost: 0, total_expenses: 0 },
-        recent_print_jobs: [],
-      } }));
+      await page.route('http://127.0.0.1:4173/api/print-jobs/dashboard-summary', route => route.fulfill({ json: emptySetupSummary }));
     },
-    prepare: (page) => expect(page.getByRole('heading', { name: 'Already have spreadsheet records?' })).toBeVisible(),
+    prepare: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Already have spreadsheet records?' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Set up your first print' })).toBeVisible();
+      await expect(page.getByText('0 of 5 setup steps complete')).toBeVisible();
+      await expect(page.getByText('Remaining', { exact: true })).toHaveCount(5);
+    },
+  },
+  {
+    slug: 'dashboard-setup-partial-pt', route: 'dashboard', locale: 'pt-PT',
+    viewport: { width: 390, height: 844 }, fullPage: true,
+    setup: async page => {
+      await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));
+      await page.route('**/api/print-jobs/dashboard-summary', route => route.fulfill({ json: { ...emptySetupSummary, total_models: 1, total_filaments: 1, total_purchases: 1 } }));
+      await page.route('**/api/v2/inventory/materials', route => route.fulfill({ json: [] }));
+    },
+    prepare: async page => {
+      await expect(page.getByRole('heading', { name: 'Prepare a primeira impressão' })).toBeVisible();
+      await expect(page.getByText('3 de 5 passos concluídos')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    },
   },
   { slug: 'models', route: 'models', prepare: ready.models },
   {
@@ -1402,6 +1425,70 @@ const scenarios = [
 test.beforeEach(async ({ page }) => {
   await installApiFixtures(page);
 });
+
+for (const desktop of [false, true]) {
+  test(`setup guidance lifecycle in ${desktop ? 'Desktop' : 'Self-Hosted'} renderer`, async ({ page }) => {
+    let summary = emptySetupSummary;
+    let printers = [];
+    let scope = 'a16e8539-bbc1-43d0-a5c1-cbcc92132ea3';
+    const writes = [];
+    const origin = desktop ? 'http://127.0.0.1:4174' : 'http://127.0.0.1:4173';
+    const api = desktop ? 'http://127.0.0.1:8080' : `${origin}/api`;
+    await page.addInitScript(() => {
+      localStorage.setItem('maker-track-studio-locale', 'en');
+      window.go = { main: { App: {
+        GetVersion: async () => '1.2.0',
+        GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+      } } };
+    });
+    page.on('request', request => {
+      if (request.url().startsWith(`${api}/`) && !['GET', 'OPTIONS'].includes(request.method())) writes.push(request.method());
+    });
+    const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
+    await page.route(`${api}/**`, async route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const path = new URL(request.url()).pathname.replace(/^\/api/, '');
+      const responses = {
+        '/features': { sales_orders: false }, '/workflow-draft-scope': { scope },
+        '/print-jobs/dashboard-summary': summary, '/printers': printers, '/health/ready': { status: 'ready' },
+      };
+      if (Object.hasOwn(responses, path)) return route.fulfill({ headers, json: responses[path] });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`${origin}/#/dashboard`);
+    const checklist = page.getByRole('region', { name: 'Set up your first print' });
+    await expect(checklist.getByText('Remaining', { exact: true })).toHaveCount(5);
+    await expect(page.getByRole('link', { name: 'Start data migration' })).toBeVisible();
+    const help = checklist.getByRole('link', { name: 'Help: Calculate a print job' });
+    await help.focus();
+    await help.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Record your first print' })).toBeVisible();
+    await page.goBack();
+    await expect(checklist).toBeVisible();
+    await checklist.getByRole('button', { name: 'Skip for now' }).click();
+    await expect(page.getByRole('button', { name: 'Open setup guidance' })).toBeFocused();
+    await page.reload();
+    await page.getByRole('button', { name: 'Open setup guidance' }).click();
+    await expect(checklist).toBeVisible();
+    await checklist.getByRole('button', { name: 'Reset setup preference' }).click();
+    expect(await page.evaluate(() => localStorage.getItem('maker-track-studio-onboarding'))).toBeNull();
+    // Synthetic response changes represent imported records and a replacement workspace.
+    summary = { ...emptySetupSummary, total_models: 1, total_purchases: 1 };
+    printers = [{ id: 'synthetic-printer' }];
+    await page.reload();
+    await expect(checklist.getByText('3 of 5 setup steps complete')).toBeVisible();
+    await checklist.getByRole('button', { name: 'Skip for now' }).click();
+    scope = 'b16e8539-bbc1-43d0-a5c1-cbcc92132ea3';
+    await page.reload();
+    await expect(checklist.getByText('3 of 5 setup steps complete')).toBeVisible();
+    summary = { ...summary, total_print_jobs: 1, cost_stats: { ...summary.cost_stats, calculated_jobs: 1 } };
+    await page.reload();
+    await page.getByRole('button', { name: 'Open setup guidance' }).click();
+    await expect(checklist.getByText('5 of 5 setup steps complete')).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}
 
 test('help search is local and keyboard accessible with stable links', async ({ page }) => {
   await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));

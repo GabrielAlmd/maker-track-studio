@@ -47,6 +47,55 @@ export default {
     "equalAttempted": "Allocation uses equal cost per attempted piece.",
     "weightedAllocation": "Allocation uses recorded item weights."
   },
+  onboarding: {
+    "loading": "Loading…",
+    "helpAction": "Help",
+    "showDetails": "Show all step details",
+    "hideDetails": "Hide extra details",
+    "filaments": "Open filament catalogue",
+    "title": "Set up your first print",
+    "description": "Follow the steps at your own pace. Your progress follows the records in this workspace.",
+    "open": "Open setup guidance",
+    "skip": "Skip for now",
+    "reset": "Reset setup preference",
+    "progress": "{{count}} of 5 setup steps complete",
+    "next": "Next step:",
+    "done": "Complete",
+    "remaining": "Remaining",
+    "unknown": "Unavailable",
+    "optional": "Optional",
+    "help": "Help: {{step}}",
+    "reviewHelp": "Review the saved cost inputs and your printer profiles. If the values are appropriate, confirm your review.",
+    "review": "Confirm cost review",
+    "reviewed": "Cost review confirmed",
+    "return": "Return to Dashboard",
+    "steps": {
+      "printer": {
+        "title": "Configure a printer",
+        "help": "Identify the machine used to estimate production costs."
+      },
+      "costs": {
+        "title": "Review production costs",
+        "help": "Check electricity, labour and machine cost inputs."
+      },
+      "material": {
+        "title": "Register filament or a purchase",
+        "help": "Record material and its purchase price for cost calculations."
+      },
+      "model": {
+        "title": "Add or import a model",
+        "help": "Reuse print time and material estimates from your models."
+      },
+      "job": {
+        "title": "Calculate a print job",
+        "help": "Record a print job and review its calculated cost."
+      },
+      "business": {
+        "title": "Explore Business Operations",
+        "help": "Manage orders and pricing when you need them."
+      }
+    }
+  },
   help: {
     "title": "Help Center",
     "search": "Search help",
