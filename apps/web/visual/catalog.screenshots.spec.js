@@ -1491,6 +1491,78 @@ for (const desktop of [false, true]) {
   });
 }
 
+for (const locale of ['en', 'pt-PT']) {
+  test(`calculation settings guard navigation and save in ${locale}`, async ({ page }) => {
+    const pt = locale === 'pt-PT';
+    const settingsURL = '/#/settings?section=calculations&onboarding=1';
+    const configs = Object.entries(printers[0].cost_config).map(([key, value]) => ({ key, value: String(value), type: 'number' }));
+    const writes = [];
+    await page.route('**/api/app-config', route => route.fulfill({ json: configs }));
+    await page.route('**/api/app-config/labor_cost_hour', async route => {
+      const payload = route.request().postDataJSON();
+      configs.find(config => config.key === 'labor_cost_hour').value = payload.value;
+      await route.fulfill({ json: payload });
+    });
+    page.on('request', request => {
+      if (request.url().includes('/api/') && !['GET', 'OPTIONS'].includes(request.method())) {
+        writes.push({ path: new URL(request.url()).pathname, method: request.method(), body: request.postDataJSON() });
+      }
+    });
+    await page.addInitScript(language => localStorage.setItem('maker-track-studio-locale', language), locale);
+    await page.goto(settingsURL);
+    const labor = page.getByRole('textbox', { name: pt ? 'Custo de mão de obra (por hora)' : 'Labor Cost (per hour)', exact: true });
+    const save = page.getByRole('button', { name: pt ? 'Guardar alterações' : 'Save changes', exact: true });
+    const dashboard = page.getByRole('link', { name: pt ? 'Voltar ao Painel' : 'Return to Dashboard', exact: true });
+    const help = page.getByRole('link', { name: pt ? 'Centro de ajuda' : 'Help Center', exact: true });
+    const prompts = [];
+    let discard = false;
+    page.on('dialog', async dialog => {
+      prompts.push(dialog.message());
+      if (discard) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    await expect(labor).toHaveValue('18');
+    await labor.fill(pt ? '37,89' : '37.89');
+    await expect(save).toBeEnabled();
+    for (const link of [dashboard, help]) {
+      await link.focus();
+      await link.press('Enter');
+      await expect.poll(() => prompts.length).toBe(link === dashboard ? 1 : 2);
+      await expect(labor).toHaveValue(pt ? '37,89' : '37.89');
+      await expect(link).toBeFocused();
+      await expect(page).toHaveURL(/section=calculations&onboarding=1$/);
+    }
+    expect(prompts).toEqual(Array(2).fill(pt ? 'Sair deste editor? As alterações sem rascunho local serão perdidas.' : 'Leave this editor? Changes without a local draft will be lost.'));
+    expect(writes).toEqual([]);
+    await save.click();
+    await expect(save).toBeDisabled();
+    expect(writes).toEqual([{ path: '/api/app-config/labor_cost_hour', method: 'PUT', body: { value: '37.89', type: 'number' } }]);
+    await dashboard.focus();
+    await dashboard.press('Enter');
+    await expect(page).toHaveURL(/dashboard$/);
+    await expect(labor).toHaveCount(0);
+    await page.goto(settingsURL);
+    await expect(labor).toHaveValue('37.89');
+    await help.focus();
+    await help.press('Enter');
+    await expect(page).toHaveURL(/#\/help/);
+    await expect(labor).toHaveCount(0);
+    expect(prompts).toHaveLength(2);
+    await page.goto(settingsURL);
+    await expect(labor).toHaveValue('37.89');
+    await labor.fill('40');
+    discard = true;
+    await dashboard.focus();
+    await dashboard.press('Enter');
+    await expect(page).toHaveURL(/dashboard$/);
+    await expect(labor).toHaveCount(0);
+    await page.goto(settingsURL);
+    await expect(labor).toHaveValue('37.89');
+    expect(prompts).toHaveLength(3);
+    expect(writes).toHaveLength(1);
+  });
+}
+
 test('help search is local and keyboard accessible with stable links', async ({ page }) => {
   await page.route('**/api/features', route => route.fulfill({ json: { sales_orders: false } }));
   await page.addInitScript(() => localStorage.setItem('maker-track-studio-locale', 'pt-PT'));
