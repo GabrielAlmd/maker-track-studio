@@ -1,5 +1,5 @@
 # Direction C foundation proposal
 
-The maintainer approved Direction C — Balanced Visual Workspace on 15 December 2026. The [authoritative visual foundation](../../architecture/VISUAL_FOUNDATION.md) now owns the spacing, typography, visual semantics, component and icon conventions.
+The [authoritative visual foundation](../../architecture/VISUAL_FOUNDATION.md) owns the approved spacing, typography, visual semantics, component and icon conventions since 15 December 2026.
 
-The [original proposed specification at the Phase A revision](https://github.com/GabrielAlmd/maker-track-studio/blob/a6e129639bcdb4eacbe694cf63d52d820415b4ce/docs/development/ux-design-v1.2.0/foundation-proposal.md), [design comparison and measured layouts](direction-c.md) and [iconography explorations](iconography.md) remain available for #99. Review PNGs and recorded measurements represent that revision. The isolated preview uses shared app components, so reproducing the original measurements requires the Phase A revision.
+For design decision provenance, see the [original Phase A proposal](https://github.com/GabrielAlmd/maker-track-studio/blob/a6e129639bcdb4eacbe694cf63d52d820415b4ce/docs/development/ux-design-v1.2.0/foundation-proposal.md), [Direction C measured comparison](direction-c.md) and [iconography review](iconography.md). The [pre-cleanup proposal record](https://github.com/GabrielAlmd/maker-track-studio/blob/b9a33a5c483af66a424f34eccce503a8c7ae3a61/docs/development/ux-design-v1.2.0/foundation-proposal.md) is archived at the qualified candidate.
