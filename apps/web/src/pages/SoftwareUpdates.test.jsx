@@ -11,7 +11,7 @@ const current = {
 };
 
 function native(status = current) {
-  const app = { SetUpdatePreferences: vi.fn(), DownloadUpdate: vi.fn(), CloseForManualUpgrade: vi.fn() };
+  const app = { SetUpdatePreferences: vi.fn(), DownloadUpdate: vi.fn(), CloseForManualUpgrade: vi.fn(), ExportUpdateInstaller: vi.fn() };
   render(<UpdateContext.Provider value={{ app, status, refresh: vi.fn() }}><SoftwareUpdates /></UpdateContext.Provider>);
   return app;
 }
@@ -37,4 +37,26 @@ it('keeps desktop controls out of the web settings deep link', () => {
   render(<MemoryRouter initialEntries={['/settings?section=updates']}><Settings /></MemoryRouter>);
   expect(screen.queryByRole('tab', { name: 'Software Updates' })).toBeNull();
   expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('exports only a verified NSIS installer and does not close the app', async () => {
+  const app = native({ ...current, phase: 'verified', path: 'C:/Synthetic/Updates/setup.exe' });
+  const user = userEvent.setup();
+  const button = screen.getByRole('button', { name: 'Save installer copy…' });
+  app.ExportUpdateInstaller.mockResolvedValueOnce('');
+  await user.click(button);
+  expect(screen.queryByText(/Installer copy saved/)).toBeNull();
+  app.ExportUpdateInstaller.mockResolvedValueOnce('C:/Synthetic/Downloads/setup.exe');
+  await user.click(button);
+  expect(await screen.findByText(/Installer copy saved.*Downloads\/setup.exe/)).toBeVisible();
+  expect(app.ExportUpdateInstaller).toHaveBeenCalledTimes(2);
+  expect(app.CloseForManualUpgrade).not.toHaveBeenCalled();
+});
+it.each([
+  { phase: 'available', distribution: 'nsis' },
+  { phase: 'verified', distribution: 'portable' },
+  { phase: 'verified', distribution: 'linux' },
+])('does not expose NSIS export in %j', (state) => {
+  native({ ...current, ...state });
+  expect(screen.queryByRole('button', { name: 'Save installer copy…' })).toBeNull();
 });

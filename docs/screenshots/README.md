@@ -75,7 +75,7 @@ The fixture applies its theme before React mounts and waits for bundled fonts,
 avoiding an initial dark-theme paint in light-theme captures.
 
 
-Desktop Software Updates uses a synthetic Wails bridge in the packaged desktop frontend. English [light](software-updates-light.png) and [dark](software-updates-dark.png) and Portuguese [light](software-updates-pt-light.png) and [dark](software-updates-pt-dark.png) show an eligible release candidate.
+Desktop Software Updates uses a synthetic Wails bridge in the packaged desktop frontend. English [light](software-updates-light.png) and [dark](software-updates-dark.png) and Portuguese [light](software-updates-pt-light.png) and [dark](software-updates-pt-dark.png) show an eligible release candidate. The verified NSIS manual installer copy is shown in English [light](software-updates-nsis-verified-light.png) and [dark](software-updates-nsis-verified-dark.png), and Portuguese [light](software-updates-nsis-verified-pt-light.png) and [dark](software-updates-nsis-verified-pt-dark.png).
 
 The release-channel help popover is also captured at 390 px in English
 ([light](software-updates-help-narrow-light.png), [dark](software-updates-help-narrow-dark.png))
