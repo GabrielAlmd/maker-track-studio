@@ -1561,7 +1561,8 @@ for (const locale of ['en', 'pt-PT']) {
     expect(prompts).toEqual(Array(2).fill(pt ? 'Sair deste editor? As alterações sem rascunho local serão perdidas.' : 'Leave this editor? Changes without a local draft will be lost.'));
     expect(writes).toEqual([]);
     await save.click();
-    await expect(save).toBeDisabled();
+    // The button is also disabled during submission. Wait for the save to finish before navigating.
+    await expect(page.getByText(pt ? 'Todas as alterações estão guardadas' : 'All changes saved', { exact: true })).toBeVisible();
     expect(writes).toEqual([{ path: '/api/app-config/labor_cost_hour', method: 'PUT', body: { value: '37.89', type: 'number' } }]);
     await dashboard.focus();
     await dashboard.press('Enter');
