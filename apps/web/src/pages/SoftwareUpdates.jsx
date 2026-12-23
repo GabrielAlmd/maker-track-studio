@@ -16,12 +16,21 @@ export default function SoftwareUpdates() {
   const { app, status, refresh } = useSoftwareUpdates();
   const [confirm, setConfirm] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [exported, setExported] = useState(null);
   const label = (key, args) => t('updates.' + key, args);
   const command = async (method, ...args) => {
     setSaving(true);
     try { await app[method](...args); await refresh(); }
     catch { toast.error(label('commandError')); }
     finally { setSaving(false); }
+  };
+  const exportInstaller = async () => {
+    setSaving(true);
+    try {
+      const path = await app.ExportUpdateInstaller();
+      if (path) setExported({ source: status.path, path });
+    } catch { toast.error(label('exportError')); }
+    finally { try { await refresh(); } finally { setSaving(false); } }
   };
   if (!status?.preferences) return <p role="status">{label(status ? 'unavailable' : 'loading')}</p>;
   const p = status.preferences;
@@ -63,12 +72,14 @@ export default function SoftwareUpdates() {
         <p className="max-h-52 overflow-auto whitespace-pre-wrap break-words text-sm">{status.notes || label('noNotes')}</p></div>}
       <p className="text-sm ui-text-muted">{label('manualHelp')}</p>
       {status.path && <p className="break-all text-sm">{label('file', { path: status.path })}</p>}
+      {status.phase === 'verified' && exported?.source === status.path && exported?.path && <p role="status" className="break-all text-sm">{label('exportedInstaller', { path: exported.path })}</p>}
       {status.backup && <p className="break-all text-sm">{label('backup', { path: status.backup })}</p>}
       <div className="flex flex-wrap gap-3">
         {!busy && !handoff && status.phase !== 'unsupported' && action('CheckForUpdates', 'check', true)}
         {status.phase === 'available' && action('DownloadUpdate', 'downloadButton')}
         {busy && action('CancelUpdate', 'cancel')}
-        {status.phase === 'verified' && <button type="button" className="page-action page-action-secondary" onClick={() => setConfirm({ key: 'close' })}>{label('prepare')}</button>}
+        {status.phase === 'verified' && status.distribution === 'nsis' && app?.ExportUpdateInstaller && <button type="button" disabled={saving} className="page-action page-action-secondary" onClick={exportInstaller}>{label('exportInstaller')}</button>}
+        {status.phase === 'verified' && <button type="button" disabled={saving} className="page-action page-action-secondary" onClick={() => setConfirm({ key: 'close' })}>{label('prepare')}</button>}
         {['success', 'recovery'].includes(status.phase) && action('AcknowledgeUpdate', 'ack')}
       </div>
     </div>

@@ -107,6 +107,32 @@ const scenarios = [
     },
     prepare: page => expect(page.getByRole('button', { name: locale === 'en' ? 'Download package' : 'Descarregar pacote' })).toBeVisible(),
   })),
+  ...['en', 'pt-PT'].map(locale => ({
+    slug: locale === 'en' ? 'software-updates-nsis-verified' : 'software-updates-nsis-verified-pt',
+    route: 'settings?section=updates', desktop: true, locale, fullPage: true, verifiedUpdate: true,
+    setup: async page => {
+      await page.route('http://127.0.0.1:8080/**', route => route.fulfill({ json: { sales_orders: false } }));
+      await page.addInitScript(() => {
+        const name = 'maker-track-studio-windows-amd64-1.2.0-rc.2-installer.exe';
+        window.go = { main: { App: {
+          GetVersion: async () => '1.1.0',
+          GetRuntimeStatus: async () => ({ api_ready: true, logs_available: true }),
+          GetUpdateStatus: async () => ({
+            installed: '1.1.0', latest: 'v1.2.0-rc.2', distribution: 'nsis',
+            phase: 'verified', size: 41943040, lastCheck: 1795258800,
+            path: 'C:/Synthetic/Updates/' + name,
+            notes: 'Improved desktop backup verification.',
+            preferences: { channel: 'rc', mode: 'notify', frequency: 'daily' },
+          }),
+          ExportUpdateInstaller: async () => 'C:/Synthetic/Downloads/' + name,
+        } } };
+      });
+    },
+    prepare: async page => {
+      await page.getByRole('button', { name: locale === 'en' ? 'Save installer copy…' : 'Guardar cópia do instalador…' }).click();
+      await expect(page.getByText(/C:\/Synthetic\/Downloads\/maker-track-studio/)).toBeVisible();
+    },
+  })),
   ...[false, true].map(mobile => ({
     slug: mobile ? 'inventory-mobile' : 'inventory',
     route: 'inventory',
@@ -1535,7 +1561,8 @@ for (const locale of ['en', 'pt-PT']) {
     expect(prompts).toEqual(Array(2).fill(pt ? 'Sair deste editor? As alterações sem rascunho local serão perdidas.' : 'Leave this editor? Changes without a local draft will be lost.'));
     expect(writes).toEqual([]);
     await save.click();
-    await expect(save).toBeDisabled();
+    // The button is also disabled during submission. Wait for the save to finish before navigating.
+    await expect(page.getByText(pt ? 'Todas as alterações estão guardadas' : 'All changes saved', { exact: true })).toBeVisible();
     expect(writes).toEqual([{ path: '/api/app-config/labor_cost_hour', method: 'PUT', body: { value: '37.89', type: 'number' } }]);
     await dashboard.focus();
     await dashboard.press('Enter');
@@ -1780,7 +1807,7 @@ for (const theme of ['light', 'dark']) {
         screenshotOptions.maxDiffPixels = 650;
       }
       await expect(page).toHaveScreenshot(`${scenario.slug}-${theme}.png`, screenshotOptions);
-      if (scenario.desktop && scenario.route === 'settings?section=updates') {
+      if (scenario.desktop && scenario.route === 'settings?section=updates' && !scenario.verifiedUpdate) {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('[data-help-topic="update-channels"] button').click();
         const help = page.getByRole('dialog');
