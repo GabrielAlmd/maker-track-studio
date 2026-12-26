@@ -3,10 +3,10 @@
 The image workflow builds AMD64 and ARM64 using Buildx
 (native AMD64 and ARM64 build/test runners). The publisher copies the scanned
 OCI archives without rebuilding. Publication occurs through the Desktop release workflow on version tags.
-This guide describes the v1.1.0 source tree. The [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+This guide describes the v1.2.0 source tree, including the shared offline Help Center and optional setup guidance. The [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
 lists the published image and pinned digest. Use deployment files from the same
 release when installing a published image. See the
-[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for reviewed evidence.
+[v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for reviewed evidence and the v1.1.0 upgrade baseline.
 
 ## Installation
 
@@ -169,7 +169,10 @@ To test an optional baseline, use `baseline-image` on manual dispatch or
 `SELF_HOSTED_BASELINE_IMAGE` on optional workflow runs. The value must be an
 official versioned GHCR reference with an explicit digest.
 
-The workflow pins the published v1.0.1 image for v1.1.0.
+The workflow pins the published v1.0.1 image for v1.1.0 and the published
+v1.1.0 image for v1.2.0. Manual candidate archive retention for v1.2.0 requires
+`require-upgrade` and the explicit v1.1.0 digest reference
+`ghcr.io/gabrielalmd/maker-track-studio:v1.1.0@sha256:9486d8a60237cfa9b869c412d97ee51f1561df76f889703d3852af1369a74e4e`.
 For subsequent releases it reads the immutable reference from
 `self-hosted-image.txt` on the latest published stable release in the official
 repository. That release's version must precede the candidate. A missing

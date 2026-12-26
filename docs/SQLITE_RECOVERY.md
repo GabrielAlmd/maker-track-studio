@@ -115,7 +115,11 @@ credentials, HTTPS/origin checks and request limits as other server routes.
 
 1. Export a current ZIP through **Settings > Data & Backups** and retain it away
    from the device. Verify the destination and stop other users' work.
-2. Import the selected ZIP through the same protected application UI. The server
+2. Select the ZIP in **Settings > Data & Backups** and activate **Import Backup**.
+   Review the filename and consequences in the confirmation. Cancel or Escape
+   preserves the current workspace and selected file. Choose **Restore Backup**
+   to replace the entire active workspace. Records added or changed since the
+   backup may disappear. The server
    rejects unsupported/duplicate entries, oversized decompressed entries,
    incompatible versions, invalid SQLite integrity and invalid module data.
 3. After validation and before replacing data, the owning runtime writes a
@@ -129,7 +133,18 @@ credentials, HTTPS/origin checks and request limits as other server routes.
    restore operates on the restored workspace; refresh other browser devices.
 5. Check record counts, relationships, reports, Print Job costs and optional
    Sales allocations. To undo a completed restore, import the retained recovery
-   ZIP through the same UI. No files need to be copied into an active database.
+   ZIP through the same UI and confirm restoration. For Desktop, locate the ZIP
+   in `app.db.recovery` beside the database. For Self-Hosted, the server
+   administrator retrieves the ZIP from `server.db.recovery` in the persistent
+   database directory (or `<database>.recovery` for a custom path). No files need
+   to be copied into an active database.
+
+For the localized Help Center article (#98), cover both confirmation actions,
+Escape, the replacement warning, recovery folder paths for both runtimes,
+retrieving and restoring the retained ZIP, the five-snapshot retention policy,
+and what to do if archive validation or recovery verification fails. Include
+English and Portuguese (Portugal) instructions and advise checking restored
+records and refreshing other browser devices.
 
 A full or unavailable recovery volume intentionally blocks restore. Correct the
 storage problem first. The ZIP file and each of its two expanded entries have a 64 MiB import limit.
@@ -148,8 +163,7 @@ adds a restore pass while the workspace gate is held.
 
 ## Compatibility and upgrade procedure
 
-v1.1.0 uses backup schema 27 and ZIP format 1 in both Desktop and
-Self-Hosted. Schema 27 (Sales module version 12) adds an internal decline record
+v1.2.0 retains backup schema 27 and ZIP format 1 from v1.1.0 in both Desktop and Self-Hosted. The restore confirmation is a v1.2.0 UI safeguard; the existing archive validation, verified recovery ZIP and transactional replacement contracts remain in place. See the [v1.2.0 qualification](RELEASE_READINESS_1.2.0.md). Schema 27 (Sales module version 12) adds an internal decline record
 for an issued proposal revision. Startup creates the new table and leaves
 existing commercial records intact. Restore checks the issued revision, reason,
 time, acceptance state and operation receipt. Supported schema 26 and older

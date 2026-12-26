@@ -4,8 +4,8 @@ Welcome to the Maker Track Studio developer wiki. Use this page to find the
 project map, local setup, implementation guides, and operational references.
 The repository's [contributor guide](../CONTRIBUTING.md) covers pull request
 expectations; the [development guide](DEVELOPMENT.md) is the recommended first
-read for setting up and changing the code. These guides describe the v1.1.0
-source tree. Use the [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+read for setting up and changing the code. These guides describe the v1.2.0
+source tree, building on the established v1.1.0 contracts. Use the [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
 for published packages.
 
 ## Start here
@@ -20,7 +20,10 @@ for published packages.
 | --- | --- |
 | Understand the codebase and run it locally | [Development guide](DEVELOPMENT.md) |
 | Change or add an API resource | [API README](../apps/api/README.md), then [data migration](DATA_MIGRATION.md) or [SQLite recovery](SQLITE_RECOVERY.md) for persisted data |
-| Change a screen, form, or frontend service | [Shared UI catalogue](architecture/SHARED_UI_CATALOGUE.md) and [web README](../apps/web/README.md) |
+| Change a screen, form, or frontend service | [Visual foundation](architecture/VISUAL_FOUNDATION.md), [shared UI catalogue](architecture/SHARED_UI_CATALOGUE.md) and [web README](../apps/web/README.md) |
+| Update in-app guidance or onboarding | [Offline Help Center](architecture/HELP_CENTER.md) and [setup guidance](development/setup-guidance.md) |
+| Retest the v1.2.0 product experience | [UX-01 audit and task baselines](development/ux-audit-v1.2.0/README.md), [qualification](RELEASE_READINESS_1.2.0.md) |
+| Run moderated v1.2.0 usability sessions | [UX-02 study materials](development/ux-study-v1.2.0/README.md) |
 | Add or change a built-in module | [Module architecture](MODULE_ARCHITECTURE.md) |
 | Change cost calculations or printer data | [Advanced cost settings](ADVANCED_COST_SETTINGS.md) and [printer profiles](PRINTER_PROFILES.md) |
 | Change backup, import, or persisted data | [Data migration](DATA_MIGRATION.md) and [SQLite recovery](SQLITE_RECOVERY.md) |
@@ -33,6 +36,8 @@ for published packages.
 | Record Print Job filament weights | [Print Job materials](PRINT_JOB_MATERIALS.md) |
 
 ## Architecture and implementation contracts
+
+- [v1.2.0 visual foundation](architecture/VISUAL_FOUNDATION.md), [Help Center](architecture/HELP_CENTER.md) and [optional setup guidance](development/setup-guidance.md) define the current product experience. The canonical production and Business rules below still apply.
 
 - [v1.1.0 canonical architecture and costing contracts](architecture/CANONICAL_CONTRACTS_V1_1.md)
   covers cross-module ownership, cost and printer provenance, reference costs,
@@ -76,7 +81,8 @@ for published packages.
 - [Dependency security](DEPENDENCY_SECURITY.md) — dependency and image scan
   policy and evidence.
 - [Release qualification](PUBLIC_RELEASE.md) and [roadmap](ROADMAP.md) —
-  [v1.1.0 release notes](RELEASE_NOTES_1.1.0.md) and [qualification evidence and decisions](RELEASE_READINESS_1.1.0.md).
+  [v1.2.0 release notes](RELEASE_NOTES_1.2.0.md) and [qualification evidence and decisions](RELEASE_READINESS_1.2.0.md).
+  Historical [v1.1.0 notes](RELEASE_NOTES_1.1.0.md) and [qualification](RELEASE_READINESS_1.1.0.md) remain available.
 
 ## Product and contributor references
 

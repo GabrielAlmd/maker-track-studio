@@ -5,7 +5,7 @@ import { afterEach } from 'vitest';
 import Layout from './Layout';
 import { FeatureContext } from '../../contexts/featureState';
 
-const navigationItems = ['Dashboard', 'Print Jobs', 'Printers', 'Models', 'Filaments', 'Purchases', 'Business Operations', 'Settings'];
+const navigationItems = ['Dashboard', 'Print Jobs', 'Printers', 'Models', 'Filaments', 'Purchases', 'Business Operations', 'Settings', 'Help Center'];
 
 function renderLayout(initialEntry = '/dashboard', salesOrders = true) {
   const features = { features: { sales_orders: salesOrders }, loading: false };
@@ -45,6 +45,7 @@ describe('compact sidebar', () => {
     ['/purchases', 'Purchases'],
     ['/business', 'Business Operations'],
     ['/settings', 'Settings'],
+    ['/help/material-consumption/overview', 'Help Center'],
   ])('makes %s visibly active for %s', (path, name) => {
     renderLayout(path);
 
@@ -58,6 +59,10 @@ describe('compact sidebar', () => {
     const user = userEvent.setup();
     renderLayout();
 
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'All sections' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'All sections' })).toHaveAttribute('aria-expanded', 'true');
     await user.tab();
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveFocus();
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveClass('app-nav-item');

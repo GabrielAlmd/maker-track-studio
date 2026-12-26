@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '../i18n';
+import { DraftContext } from '../drafts/context';
+import { draftKey, writeDraft } from '../drafts/storage';
 import api from '../services/api';
 import ProductionModal from './ProductionModal';
 
@@ -70,7 +72,9 @@ it('keeps imported plate grams and duration when selecting a model and changing 
   fireEvent.change(screen.getByLabelText('Import slicer estimates'), {
     target: { files: [{ name: 'plate.gcode', size: text.length, text: async () => text }] },
   });
-  const run = within(await screen.findByRole('group', { name: 'Run 2' }));
+  await screen.findByText('plate.gcode', { exact: true });
+  const run = within(screen.getByRole('group', { name: 'Run 1' }));
+  expect(screen.queryByRole('group', { name: 'Run 2' })).not.toBeInTheDocument();
   await chooseModel(user, run, 'Bracket');
   fireEvent.change(run.getByLabelText('planned'), { target: { value: '2' } });
   expect(run.getByLabelText('Total grams')).toHaveValue(28);
@@ -132,13 +136,54 @@ it('blocks fractional unit counts before sending a request', async () => {
   expect(api.request).not.toHaveBeenCalled();
 });
 
+it('allows correcting actual values carried by a restored planned run', async () => {
+  const scope = '48e347a3-0696-4386-ae0c-63b02daea815';
+  const key = draftKey(scope, ['production', 'new']);
+  const item = { planned: 1, attempted: 0, accepted: 0, rejected: 0, model_id: null };
+  const run = { status: 'planned', labor_hours: 0, print_time_minutes: null, estimated_time_minutes: null, items: [item], materials: [] };
+  const base = {
+    printer_id: 'printer-1', print_date: new Date().toISOString().slice(0, 10), expected_revision: 0,
+    printer_needs_review: false, runs: [run],
+  };
+  writeDraft(key, {
+    revision: 0, base, values: { ...base, runs: [{ ...run, items: [{ ...item, attempted: 1 }], materials: [
+      { filament_id: 'f1', weight_used: 5, measurement_state: 'verified' },
+    ] }] },
+  });
+  try {
+    const user = userEvent.setup();
+    render(<DraftContext.Provider value={{ scope, refresh: async () => scope }}>
+      <ProductionModal printers={printers} filaments={[{ id: 'f1', brand: 'Test', type: 'PLA', color: 'Blue' }]}
+        onClose={vi.fn()} onSaved={vi.fn()} />
+    </DraftContext.Provider>);
+    await user.click(await screen.findByRole('button', { name: 'Restore draft' }));
+    const attempted = await screen.findByLabelText('attempted', { exact: true });
+    expect(attempted).toHaveValue(1);
+    await user.click(attempted);
+    fireEvent.change(attempted, { target: { value: '0' } });
+    expect(attempted).toHaveFocus();
+    const measurement = screen.getByLabelText('Measurement');
+    await user.click(measurement);
+    await user.selectOptions(measurement, 'estimated');
+    expect(measurement).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Save production' }));
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    expect(api.request.mock.calls[0][0].data.runs[0]).toMatchObject({
+      status: 'planned', items: [{ attempted: 0, accepted: 0, rejected: 0 }],
+      materials: [{ filament_id: 'f1', weight_used: 5, measurement_state: 'estimated' }],
+    });
+  } finally {
+    localStorage.removeItem(key);
+  }
+});
+
 it('appends imported estimates, preserves manual runs and requires review before atomic save', async () => {
   api.request.mockResolvedValue({});
   render(<ProductionModal printers={printers} filaments={[{ id: 'f1', brand: 'Test', type: 'PLA', color: 'Blue' }]} onClose={() => {}} onSaved={() => {}} />);
   fireEvent.change(screen.getByLabelText('planned'), { target: { value: '7' } });
   const text = '; filament used [g] = 12.5\n; estimated printing time (normal mode) = 2m';
   fireEvent.change(screen.getByLabelText('Import slicer estimates'), { target: { files: [{ name: 'plate.gcode', size: text.length, text: async () => text }] } });
-  await screen.findByText(/Imported estimate: plate.gcode/);
+  await screen.findByText('plate.gcode', { exact: true });
   expect(screen.getAllByLabelText('planned')[0]).toHaveValue(7);
   expect(screen.getAllByLabelText('planned')[1]).toHaveValue(null);
   expect(screen.getAllByLabelText('Estimated time (minutes)')[1]).toHaveValue(2);
@@ -190,7 +235,7 @@ it.each([
   fireEvent.change(input, { target: { files: [validGcode, new File(['layout'], 'valid.3mf')] } });
   await screen.findByText(/3MF plate 1/);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(screen.getAllByLabelText(planned)).toHaveLength(3);
+  expect(screen.getAllByLabelText(planned)).toHaveLength(2);
   expect(api.request).not.toHaveBeenCalled();
 });
 
@@ -204,7 +249,7 @@ it.each([
   const files = [new File(['layout'], 'layout.3mf')];
   api.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503, data: { code: 'APP_STATE_UNSAFE' } } })
     .mockRejectedValueOnce({ isAxiosError: true })
-    .mockResolvedValueOnce({ data: { plates: Array.from({ length: 100 }, () => ({})) } });
+    .mockResolvedValueOnce({ data: { plates: Array.from({ length: 101 }, () => ({})) } });
   for (const message of [restart, connection, limit]) {
     await act(async () => fireEvent.change(input, { target: { files } }));
     expect(screen.getByRole('alert')).toHaveTextContent(message);
@@ -263,7 +308,8 @@ it('requires a new review when an uncatalogued G-code plate quantity is edited a
   fireEvent.change(screen.getByLabelText('Import slicer estimates'), {
     target: { files: [{ name: 'plate.gcode', size: text.length, text: async () => text }] },
   });
-  const run = within(await screen.findByRole('group', { name: 'Run 2' }));
+  await screen.findByText('plate.gcode', { exact: true });
+  const run = within(screen.getByRole('group', { name: 'Run 1' }));
   fireEvent.change(run.getByLabelText('planned'), { target: { value: '2' } });
   expect(run.queryByRole('button', { name: 'Keep current estimates' })).toBeNull();
   fireEvent.change(run.getByLabelText('planned'), { target: { value: '5' } });

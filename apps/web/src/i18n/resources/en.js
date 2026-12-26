@@ -1,4 +1,166 @@
 export default {
+  costExplanation: {
+    "capturedLabor": "Captured labor hours",
+    "coveredUnits": "Units covered by actual cost",
+    "variance": "Cost variance compares the recorded actual production cost with the quoted production total. The quoted total can cover a different quantity. A positive variance means recorded cost is higher. Payments and receipts are reconciled separately.",
+    "financeEstimate": "Quoted production cost and estimated profit use the saved commercial estimate and agreed net price. Actual cost can differ from this estimate.",
+    "filamentId": "Filament ID",
+    "inspect": "Inspect cost basis",
+    "basis": "Cost basis",
+    "calculator": "Calculator version",
+    "captured": "Captured at",
+    "unitCost": "Unit cost",
+    "lineCost": "Line total",
+    "lineComponents": "Line cost components",
+    "unitComponents": "Per-unit cost components",
+    "postProcess": "Post-processing",
+    "other": "Other costs",
+    "timePerAttempt": "Time per attempt",
+    "consumption": "Captured material consumption",
+    "waste": "Waste within consumption",
+    "rate": "Price (€/kg)",
+    "mixUnits": "Expected accepted units in mix",
+    "plateShare": "Plate allocation weight / total weight",
+    "missingInputs": "Captured cost inputs are unavailable.",
+    "savedEstimate": "Saved estimate from this budget revision. Unsaved changes and current settings may differ.",
+    "previewEstimate": "Estimated cost based on the inputs captured at calculation. Actual production may differ.",
+    "weighted": "The reference weights costs by expected accepted output. Attempted quantities and accepted yield affect each machine’s cost per accepted unit. Mixed plates use the captured allocation weight relative to total plate weight. For example, 60 units at €1.50 and 40 at €1.30 give €142 for 100 units, or €1.42 per unit. The displayed average is rounded; use the recorded total for reconciliation.",
+    "manualEstimate": "The entered unit cost is the estimate basis. Material and machine breakdowns are unavailable for manual costs.",
+    "actualJob": "Actual cost comes from recorded run measurements and captured rates. Failed attempts can incur expenses even with no accepted output. Inspect individual runs for their allocation and snapshot.",
+    "legacySnapshot": "Legacy estimate uses saved printer inputs and current material catalogue averages. The printer snapshot alone does not freeze the total.",
+    "legacyLive": "Legacy estimate uses current workspace cost settings and material averages. Missing recorded duration may use the model estimate.",
+    "dispatched": "Cost is frozen from dispatched unit allocations. Returned stock is tracked separately.",
+    "allocated": "Actual production cost covers allocated accepted units, including their item share of rejection costs and applicable recorded expenses.",
+    "frozenLegacy": "The completed order retains its frozen cost and agreed prices.",
+    "liveLegacy": "Live order estimate uses current eligible production costs. Costs may change until frozen.",
+    "profit": "Profit is revenue after applicable discounts less attributable production and other order costs. Margin uses revenue as its denominator.",
+    "missingCost": "Incomplete cost evidence means profitability is unavailable. A verified zero cost is a distinct value.",
+    "proposal": "Internal pricing uses the saved budget revision and calculated discounts. Issued terms retain their agreed prices.",
+    "budgetRevision": "Budget revision",
+    "gross": "Gross selling price",
+    "lineDiscount": "Line discounts",
+    "orderDiscount": "Order discount",
+    "runSnapshot": "Recorded run cost uses the captured printer configuration and measured material valuation. Each item’s share includes its rejected pieces and is allocated to its accepted units. If an item has no accepted output, its share remains an expense without a unit cost.",
+    "materialValued": "Material rates captured at",
+    "allocation": "Allocated item cost",
+    "actualPerItem": "Actual item cost",
+    "equalAttempted": "Allocation uses equal cost per attempted piece.",
+    "weightedAllocation": "Allocation uses recorded item weights."
+  },
+  onboarding: {
+    "loading": "Loading…",
+    "helpAction": "Help",
+    "showDetails": "Show all step details",
+    "hideDetails": "Hide extra details",
+    "filaments": "Open filament catalogue",
+    "title": "Set up your first print",
+    "description": "Follow the steps at your own pace. Your progress follows the records in this workspace.",
+    "open": "Open setup guidance",
+    "skip": "Skip for now",
+    "reset": "Reset setup preference",
+    "progress": "{{count}} of 5 setup steps complete",
+    "next": "Next step:",
+    "done": "Complete",
+    "remaining": "Remaining",
+    "unknown": "Unavailable",
+    "optional": "Optional",
+    "help": "Help: {{step}}",
+    "reviewHelp": "Review the saved cost inputs and your printer profiles. If the values are appropriate, confirm your review.",
+    "review": "Confirm cost review",
+    "reviewed": "Cost review confirmed",
+    "return": "Return to Dashboard",
+    "steps": {
+      "printer": {
+        "title": "Configure a printer",
+        "help": "Identify the machine used to estimate production costs."
+      },
+      "costs": {
+        "title": "Review production costs",
+        "help": "Check electricity, labour and machine cost inputs."
+      },
+      "material": {
+        "title": "Register filament or a purchase",
+        "help": "Record material and its purchase price for cost calculations."
+      },
+      "model": {
+        "title": "Add or import a model",
+        "help": "Reuse print time and material estimates from your models."
+      },
+      "job": {
+        "title": "Calculate a print job",
+        "help": "Record a print job and review its calculated cost."
+      },
+      "business": {
+        "title": "Explore Business Operations",
+        "help": "Manage orders and pricing when you need them."
+      }
+    }
+  },
+  help: {
+    "title": "Help Center",
+    "search": "Search help",
+    "browse": "Browse articles",
+    "results": "{{count}} articles found",
+    "choose": "Choose an article to read.",
+    "missing": "This help destination is unavailable.",
+    "readArticle": "Read article",
+    "related": "Related articles",
+    "availability": {
+      "business": "Business module",
+      "desktop": "Supported Desktop distributions"
+    },
+    "disabled": "Currently disabled",
+    "sections": {
+      "prerequisites": "Before you start",
+      "steps": "Steps",
+      "example": "Example and expected result",
+      "troubleshooting": "Troubleshooting",
+      "overview": "Overview",
+      "practice": "In practice"
+    },
+    "categories": {
+      "gettingStarted": "Getting started",
+      "printers": "Printers and configuration",
+      "models": "Models and filaments",
+      "production": "Print jobs and production",
+      "inventory": "Inventory and stock",
+      "costs": "Costs and pricing",
+      "business": "Business operations",
+      "settings": "Settings, backups and updates",
+      "glossary": "Glossary"
+    }
+  },
+  helpTopics: {
+    discounts: {"title": "Discounts", "body": "Line discounts apply first, then the order discount applies to the remaining subtotal. Each applied discount is rounded to cents. Profit uses the resulting net selling price."},
+    'printer-cost-mode': {
+      title: "Machine cost calculation",
+      body: "Simple uses the configured wear and electricity charges per hour. Advanced uses average power (W), the electricity tariff (€/kWh), investment, maintenance and expected printing hours to calculate a buffered hourly rate.",
+    },
+    'filament-waste-factor': {
+      title: "Filament waste factor",
+      body: "A multiplier for material cost estimates. For example, 1.10 adds 10% to the portion it applies to. For new calculations, measured consumption and separately itemised waste are charged once. This factor does not change stock quantities.",
+    },
+    'material-consumption': {
+      title: "Material consumption",
+      body: "Model values are estimates. Enter total grams consumed, including supports, purge and other waste. Any waste grams identify a portion of that total. Choose Measured and enter the actual total when available. Leave waste blank if its share is unknown, or enter zero if none was produced.",
+    },
+    'margin-markup': {
+      title: "Margin and markup",
+      body: "Margin is profit as a percentage of the selling price. Markup is profit as a percentage of the cost.\n\nWith a €10 cost and a €12.50 selling price, the €2.50 difference is a 20% margin or a 25% markup. The pricing method sets the basis for the suggested price.",
+    },
+    'inventory-stock-state': {
+      title: "Stock balances and verification",
+      body: "On hand is recorded stock in grams. Available subtracts reserved stock. An unverified balance is unknown until reconciled with a physical count. When tracking is off, the app cannot confirm what is available.",
+    },
+    'production-completion': {
+      title: "Production completion",
+      body: "Record attempted, accepted and rejected quantities in whole pieces. Accepted plus rejected must equal attempted. Only verified accepted pieces from a completed run can be allocated.",
+    },
+    'update-channels': {
+      title: "Release channels",
+      body: "Stable offers final releases. Release Candidate offers versions being checked for release. Beta offers earlier preview builds, and Alpha offers the earliest, least tested builds.\n\nChanging channels changes which future updates are eligible. It does not downgrade the installed app. Checking for or downloading updates requires an internet connection.",
+    },
+  },
   updates: {
     "title": "Software Updates",
     "source": "Check the official Maker Track Studio releases on GitHub.",
@@ -42,6 +204,9 @@ export default {
     "recoveryHelp": "If startup failed after an upgrade, preserve the current workspace. Use the previous version only with a separate restored pre-upgrade backup. See the installation guide.",
     "check": "Check for updates",
     "downloadButton": "Download package",
+    "exportInstaller": "Save installer copy…",
+    "exportedInstaller": "Installer copy saved — {{path}}",
+    "exportError": "Could not save an installer copy. Choose another writable folder without an existing copy, or use the verified package location.",
     "prepare": "Back up and close for manual installation",
     "ack": "Acknowledge and resume checks",
     "notes": "Release notes",
@@ -112,6 +277,7 @@ export default {
     "reviewLatest": "Review latest saved version"
   },
   inventory: {
+    balanceThreshold: 'Low-stock threshold {{weight}}',
     materials: 'Materials', material: 'Material', onHand: 'On hand', stockState: 'Stock status',
     allStates: 'All stock states', verified: 'Verified', unverified: 'Unverified', unknown: 'Unknown',
     inspect: 'Details', inspectMaterial: 'Details for {{name}}', physicalCount: 'Physical count',
@@ -177,7 +343,13 @@ export default {
     "imported": "Imported estimate",
     "tool": "Imported tool {{number}} — map to a filament",
     "reading": "Reading slicer summaries…",
-    "review": "Runs appended; existing entries preserved. Review model quantities and filament mappings before save. Enter missing quantities and included waste manually. Estimates do not deduct stock.",
+    reviewPlates_one: '{{count}} plate imported. Review quantities and filament mappings before saving.',
+    reviewPlates_other: '{{count}} plates imported. Review quantities and filament mappings before saving.',
+    mappingNeeded: 'Needs filament mapping',
+    quantityNeeded: 'Needs planned quantity',
+    reviewNeeded: 'Needs estimate review',
+    plateReviewed: 'Imported estimates',
+    extraMaterials: 'Additional materials',
     "invalid": "Could not import the selected files. Re-export a PrusaSlicer-style text .gcode file with weight or time estimates, or a Bambu .3mf plate layout. Check the file limits above and try again. No runs were added.",
     "inspectionUnavailable": "Could not inspect the 3MF files. Check your connection to the application and try again. No runs were added.",
     "restart": "Restart the application before importing. Backup recovery remains available. No runs were added.",
@@ -276,6 +448,8 @@ export default {
     "terminal": "This execution is retained as recorded. Add a new run for a reprint.",
     "quantities": "On completion, accepted + rejected must equal attempted. Failed and cancelled runs accept zero units.",
     "weights": "Total measured grams include physical waste. Estimates do not represent recorded consumption.",
+    planEstimates: 'Estimates do not represent recorded consumption.',
+    reviewPlannedActuals: 'For a planned run, set actual counts to zero and keep material amounts as estimates.',
     "validation": "Check the printer, quantities, time and material weights. Counts must be whole numbers and weights must be positive."
   },
   common: {
@@ -294,7 +468,7 @@ export default {
     saveError: 'Could not save the language preference. Try again.',
   },
   nav: {
-    primary: 'Primary navigation', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
+    primary: 'Primary navigation', sections: 'All sections', tagline: 'Track Every Layer', dashboard: 'Dashboard', printJobs: 'Print Jobs', printers: 'Printers',
     models: 'Models', inventory: 'Inventory', filaments: 'Filaments', purchases: 'Purchases', reports: 'Reports & Export', settings: 'Settings',
   },
   reports: {
@@ -318,10 +492,16 @@ export default {
     loadingFeatures: 'Loading feature settings', featuresLoadError: 'Could not load feature settings', featuresSaved: 'Feature settings saved', featuresSaveError: 'Could not save feature settings',
   },
   backups: {
+    invalidArchive: 'This backup ZIP could not be validated. Choose a valid, compatible backup and try again. Your workspace was not replaced.',
+    confirmTitle: 'Restore this backup?', restoreConfirm: 'Restore Backup',
+    replaceWarning: 'This will replace the entire active workspace.',
+    newerRecords: 'Records created or modified after this backup may disappear from the active workspace.',
+    recoveryPoint: 'Before replacement, the app must create and verify a recovery ZIP in the database’s .recovery folder (app.db.recovery or server.db.recovery by default). If this fails, restoration stops.',
+    recoveryInstructions: 'To undo a restore, select the pre-restore ZIP from that folder and restore it here. For Self-Hosted installations, ask the server administrator to retrieve the ZIP from the server’s database directory.',
     workspaceLimit: 'The workspace exceeds the portable backup size limit. Stop the application and make an offline copy of the workspace before continuing.',
     archiveLimit: 'Choose a ZIP within the upload limit (64 MiB) with each expanded file at most 64 MiB.',
     creationFailed: 'Could not verify a recovery backup. Check free space and write access to the backup and temporary folders before retrying. If verification keeps failing, stop the application, keep an offline copy of this workspace and restore a known-good ZIP in a separate installation.',
-    savedTo: 'Backup saved to {{path}}', downloadStarted: 'Backup download started', exportError: 'Could not export backup', imported: 'Desktop backup imported successfully', importError: 'Could not import backup. Your existing data has not been changed.',
+    savedTo: 'Backup saved to {{path}}', downloadStarted: 'Backup download started', exportError: 'Could not export backup', imported: 'Desktop backup imported successfully', importError: 'Could not confirm the restore result. Check the current workspace and recovery folder before retrying.',
     exportTitle: 'Export local backup', exportHelp: 'Save a ZIP backup of your local data before moving to another PC.', exporting: 'Exporting…', export: 'Export Data',
     importTitle: 'Restore desktop backup', importHelp: 'Import a backup ZIP to restore all local application data, including during first-use recovery.', file: 'Desktop backup file', importing: 'Importing…', import: 'Import Backup',
   },
@@ -364,9 +544,11 @@ export default {
     diagnostics: 'Diagnostic files are unavailable. The application is keeping only limited diagnostics in memory.', supportCode: 'Support code: {{code}}', displayError: 'The application could not display this screen.', restart: 'Restart the application to continue. Technical diagnostics have been requested.',
   },
   dashboard: {
+    costCalculated: 'Calculated', costStatus: 'Cost status', recordedRunPrinter: 'Captured for a run', savedJobAssignment: 'Saved job assignment', mixedCostBasis: 'Actual costs and estimates', costCoverage: '{{basis}} · {{jobs}}',
+    printerUnavailable: 'Printer unavailable',
     productionCostHeading: 'Production cost',
     title: 'Dashboard', description: 'Your printing activity and costs at a glance.', loadError: 'Could not load dashboard', loading: 'Loading dashboard',
-    production: 'Production', productionHelp: 'Printing activity, output and estimated production costs.',
+    production: 'Production', productionHelp: 'Recorded print activity, output and production costs.',
 
     overview: 'Operational overview', printJobs: 'Print Jobs', unitsPrinted: 'Units Printed', filamentUsed: 'Filament Used', estimatedCost: 'Estimated Cost',
     basedOn_one: 'Based on {{count}} calculated print job', basedOn_other: 'Based on {{count}} calculated print jobs', noCalculated: 'No calculated print jobs',
@@ -422,6 +604,7 @@ export default {
     addTools: 'Add draft requirements from tools',
   },
   models: {
+    materialRequirements_one: '{{count}} material requirement', materialRequirements_other: '{{count}} material requirements',
     title: 'Models', description: 'Your models, material estimates and print times.', add: 'Add New Model', name: 'Name', printTime: 'Print time', dateAdded: 'Date added',
     multicolor: 'Multicolor', printJobs: 'Print jobs', hasJobs: 'Has print jobs', noJobs: 'No print jobs', printTimeRange: 'Print time range (min)',
     materialRange: 'Material range (g)', wasteRange: 'Waste range (g)', minimumPrintTime: 'Minimum print time', maximumPrintTime: 'Maximum print time',
@@ -475,6 +658,7 @@ export default {
   },
   purchaseBatch: { selectExisting: 'Select an existing filament', help: 'Add each filament bought together, with its total price and quantity.', filamentNumber: 'Filament {{number}}', createFilament: 'Create new filament', averageHelp: 'Average price per kg is calculated from this line.', removeFilament: 'Remove filament {{number}}', addAnother: 'Add another filament', total: 'Total' },
   printers: {
+    configuredPurchaseCost: 'Configured purchase cost',
     assignedEquipmentHelp: 'Enter upgrades and any assigned share of shared equipment for this printer. Allocate the shared expense once across the printers that use it.',
     title: 'Printers', description: 'Manage physical machines, defaults and independent cost settings.', add: 'Add Printer', editTitle: 'Edit Printer', create: 'Create printer',
     name: 'Name or nickname', manufacturer: 'Manufacturer', model: 'Model', notes: 'Notes (optional)', updated: 'Printer updated', created: 'Printer created', saveError: 'Could not save printer',
@@ -493,7 +677,7 @@ export default {
     printer: 'Printer', selectPrinter: 'Select printer', archivedPrinter: 'Archived printer', printerCostHelp: "The selected printer's current cost inputs are saved with this job.",
     modelOptional: 'Model (optional)', createModel: 'Create new model', noModel: 'No model', printDate: 'Print Date', laborHours: 'Labor Hours', printTimeOptional: 'Print Time (min, optional)',
     estimatesHelp: 'Selecting a model estimates time and material for the units printed. Review the suggested filaments and adjust the weights as needed.',
-    filamentsUsed: 'Filaments Used', addFilament: 'Add filament', noFilamentsYet: 'No filaments added yet.', removeFilament: 'Remove filament', totalMaterial: 'Total material', verifiedMaterial: 'Verified actual', wasteGrams: 'Waste g', estimateLabel: 'Estimate', materialHelp: 'Model values are estimates. Choose Measured actual if shown, then enter the measured total. Total grams include waste.', materialState: { estimated: 'Estimate', verified: 'Measured', legacy_unverified: 'Unverified legacy' },
+    filamentsUsed: 'Filaments Used', addFilament: 'Add filament', noFilamentsYet: 'No filaments added yet.', removeFilament: 'Remove filament', totalMaterial: 'Total material', verifiedMaterial: 'Verified actual', wasteGrams: 'Waste g', estimateLabel: 'Estimate', materialState: { estimated: 'Estimate', verified: 'Measured', legacy_unverified: 'Unverified legacy' },
     updated: 'Print job updated successfully', created: 'Print job created successfully', saveError: 'Could not save print job. Your existing data has not been changed.',
     needPrinter: 'Add an active printer before creating a Print Job', confirmDelete: 'Delete this print job? This cannot be undone.', deleted: 'Print job deleted',
     addActivePrefix: 'Add an active printer on the', printersPage: 'Printers page', addActiveSuffix: 'before creating a new Print Job.', sort: 'Sort print jobs', newest: 'Newest first', oldest: 'Oldest first',
@@ -502,7 +686,7 @@ export default {
   },
   printJobCard: {
     loadingCosts: 'Loading cost breakdown…', costError: 'Could not load cost details.', notCalculated: 'Not calculated: {{reason}}.', dataUnavailable: 'required data is unavailable', total: 'Total',
-    label: '{{name}} print job', printer: 'Printer', materialUsed: 'Material used', noFilaments: 'No filaments recorded',
+    label: '{{name}} print job', printer: 'Printer', recordedMaterial: 'Recorded material use', materialUsed: 'Material used', noFilaments: 'No filaments recorded',
     hideCosts: 'Hide cost details', showCosts: 'Cost breakdown', modelNotAssigned: 'Model not assigned', unavailableFilament: 'Unavailable filament',
     modelDeleted: 'Deleted model', estimateSuffix: '(estimate)',
     acceptedUnits_one: 'Accepted unit: {{formattedCount}}', acceptedUnits_other: 'Accepted units: {{formattedCount}}',

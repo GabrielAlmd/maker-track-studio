@@ -139,10 +139,10 @@ jobs:
           "build/releases/maker-track-studio-linux-amd64-${RELEASE_ID}.tar.gz"
       - name: Qualify Linux portable upgrade and isolated recovery
         run: |
-          curl --fail --location --proto '=https' --proto-redir '=https' --output "$RUNNER_TEMP/baseline.tar.gz" https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.0.1/maker-track-studio-linux-amd64-1.0.1.tar.gz
-          echo "54a0d6257d335e53164c17e701eba0af6473f544680f4046813a77db53616567  $RUNNER_TEMP/baseline.tar.gz" | sha256sum --check
+          curl --fail --location --proto '=https' --proto-redir '=https' --output "$RUNNER_TEMP/baseline.tar.gz" https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.1.0/maker-track-studio-linux-amd64-1.1.0.tar.gz
+          echo "da66d15776ebe6dc51630a39066ad4bebc3a53eb1a83270edf32f0781b271b65  $RUNNER_TEMP/baseline.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/baseline.tar.gz" -C "$RUNNER_TEMP"
-          xvfb-run -a python3 apps/desktop/scripts/qualify-upgrade.py --baseline "$RUNNER_TEMP/maker-track-studio-linux-amd64-1.0.1/Maker Track Studio" --candidate "apps/desktop/build/releases/maker-track-studio-linux-amd64-$RELEASE_ID/Maker Track Studio" --version "$BUILD_VERSION"
+          xvfb-run -a python3 apps/desktop/scripts/qualify-upgrade.py --baseline "$RUNNER_TEMP/maker-track-studio-linux-amd64-1.1.0/Maker Track Studio" --candidate "apps/desktop/build/releases/maker-track-studio-linux-amd64-$RELEASE_ID/Maker Track Studio" --version "$BUILD_VERSION"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux
@@ -271,13 +271,23 @@ jobs:
         run: ./apps/desktop/scripts/smoke-test-windows-bundle.ps1 -ArchivePath apps/desktop/build/releases/maker-track-studio-windows-amd64-$env:RELEASE_ID.zip
       - name: Test Windows installer
         run: ./apps/desktop/scripts/smoke-test-windows-installer.ps1 -InstallerPath apps/desktop/build/releases/maker-track-studio-windows-amd64-$env:RELEASE_ID-installer.exe
+      - name: Qualify Windows portable upgrade and isolated recovery
+        shell: pwsh
+        run: |
+          $oldArchive = Join-Path $env:RUNNER_TEMP 'mts-baseline-portable.zip'
+          Invoke-WebRequest 'https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.1.0/maker-track-studio-windows-amd64-1.1.0.zip' -OutFile $oldArchive
+          if ((Get-FileHash -Algorithm SHA256 $oldArchive).Hash -ne '0ab54fe19c677237ac84f4e8f62f32e3252c43d0f4635e5cc4525ae1d015aeb4') { throw 'Unexpected baseline archive checksum' }
+          Expand-Archive -LiteralPath $oldArchive -DestinationPath $env:RUNNER_TEMP
+          $old = Join-Path $env:RUNNER_TEMP 'maker-track-studio-windows-amd64-1.1.0/Maker Track Studio.exe'
+          $candidate = "apps/desktop/build/releases/maker-track-studio-windows-amd64-$env:RELEASE_ID/Maker Track Studio.exe"
+          python apps/desktop/scripts/qualify-upgrade.py --baseline $old --candidate $candidate --version $env:BUILD_VERSION
       - name: Qualify a distinct published Windows installer upgrade
         shell: pwsh
         env:
           CANDIDATE: ${{ steps.locate_installer.outputs.installer_path }}
         run: |
           $old = Join-Path $env:RUNNER_TEMP 'mts-baseline-installer.exe'
-          Invoke-WebRequest 'https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.0.1/maker-track-studio-windows-amd64-1.0.1-installer.exe' -OutFile $old
+          Invoke-WebRequest 'https://github.com/GabrielAlmd/maker-track-studio/releases/download/v1.1.0/maker-track-studio-windows-amd64-1.1.0-installer.exe' -OutFile $old
           python apps/desktop/scripts/qualify-upgrade.py --baseline $old --candidate $env:CANDIDATE --installer --version $env:BUILD_VERSION
       - uses: actions/upload-artifact@v7
         with:

@@ -57,7 +57,9 @@ def running(command, env, log):
                 process.wait()
 
 
-def run(api, nginx, helper, web_root=None, browser=False):
+def run(api, nginx, helper, web_root=None, browser=False, study=None):
+    if (browser or study) and not web_root:
+        raise ValueError("A browser session requires --web-root with the production build")
     repository = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="maker-lan-test-") as temp:
         root = Path(temp)
@@ -110,7 +112,7 @@ def run(api, nginx, helper, web_root=None, browser=False):
             "@@TLS@@": str(tls_dir), "@@KEY@@": key,
             "/etc/maker-track/auth.htpasswd": str(auth_file),
             "/tmp/nginx": str(root / "nginx"),
-            "listen 8443": f"listen {tls_port}",
+            "listen 8443": f"listen {'127.0.0.1:' if study else ''}{tls_port}",
             "127.0.0.1:8080": f"127.0.0.1:{api_port}",
             "/srv/maker-track/web": str(web),
         }.items():
@@ -163,6 +165,10 @@ def run(api, nginx, helper, web_root=None, browser=False):
                     return True
 
                 wait_for(proxy_ready, [backend, proxy], "verified HTTPS proxy")
+                if study:
+                    launch_browser(repository, tls_context, tls_port, origin, password, study)
+                    return
+
                 # A fresh client without the private CA must reject the certificate.
                 untrusted = http.client.HTTPSConnection(
                     "localhost", tls_port, context=ssl.create_default_context())
@@ -259,21 +265,7 @@ def run(api, nginx, helper, web_root=None, browser=False):
                     conn.close()
 
                 if browser:
-                    assert web_root, "--browser requires --web-root with the production build"
-                    with socket.create_connection(("localhost", tls_port)) as raw:
-                        with tls_context.wrap_socket(raw, server_hostname="localhost") as tls:
-                            certificate = tls.getpeercert(binary_form=True)
-                    public_key = subprocess.check_output(
-                        ["openssl", "x509", "-inform", "DER", "-pubkey", "-noout"],
-                        input=certificate)
-                    der_key = subprocess.check_output(
-                        ["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key)
-                    pin = base64.b64encode(hashlib.sha256(der_key).digest()).decode()
-                    subprocess.run(
-                        ["node", str(repository / "apps/web/integration/lan-proxy.mjs")],
-                        input=json.dumps({"origin": origin, "password": password,
-                                          "certificatePin": pin}),
-                        text=True, check=True, timeout=120)
+                    launch_browser(repository, tls_context, tls_port, origin, password, recovery_dir=root / "test.db.recovery")
 
                 write_password(rotated_password)
                 subprocess.run([nginx, "-c", str(config_file), "-s", "reload"],
@@ -285,12 +277,39 @@ def run(api, nginx, helper, web_root=None, browser=False):
                       "direct API denial, CRUD, backup export/restore and password rotation")
 
 
+def launch_browser(repository, tls_context, tls_port, origin, password, study=None, recovery_dir=None):
+    with socket.create_connection(("localhost", tls_port)) as raw:
+        with tls_context.wrap_socket(raw, server_hostname="localhost") as tls:
+            certificate = tls.getpeercert(binary_form=True)
+    public_key = subprocess.check_output(
+        ["openssl", "x509", "-inform", "DER", "-pubkey", "-noout"], input=certificate)
+    der_key = subprocess.check_output(
+        ["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key)
+    pin = base64.b64encode(hashlib.sha256(der_key).digest()).decode()
+    script = "usability-study.mjs" if study else "lan-proxy.mjs"
+    # The full LAN regression runs all workflows sequentially; study smoke is shorter.
+    timeout = 240 if study is None else 120 if study == "smoke" else None
+    started = time.monotonic()
+    if study is None:
+        print(f"Starting authenticated Chromium regression (timeout: {timeout}s)", flush=True)
+    subprocess.run(
+        ["node", str(repository / "apps/web/integration" / script)],
+        input=json.dumps({"origin": origin, "password": password, "certificatePin": pin,
+                          "study": study, "recoveryDir": str(recovery_dir) if recovery_dir else None}),
+        text=True, check=True, timeout=timeout)
+    if study is None:
+        print(f"Authenticated Chromium regression completed in {time.monotonic() - started:.1f}s", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api", required=True, help="Absolute path to the built standalone API")
     parser.add_argument("--nginx", default="nginx", help="Nginx executable")
     parser.add_argument("--helper", required=True, help="Built selfhostctl executable")
     parser.add_argument("--web-root", help="Production browser build directory (otherwise a fixture)")
-    parser.add_argument("--browser", action="store_true", help="Also exercise the real UI in Chromium")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--browser", action="store_true", help="Exercise the real UI in Chromium")
+    mode.add_argument("--study", choices=("headed", "smoke"),
+                      help="Open or verify a fresh local usability study workspace")
     args = parser.parse_args()
-    run(args.api, args.nginx, args.helper, args.web_root, args.browser)
+    run(args.api, args.nginx, args.helper, args.web_root, args.browser, args.study)

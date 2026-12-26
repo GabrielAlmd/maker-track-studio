@@ -1,3 +1,5 @@
+import EstimateExplanation from './EstimateExplanation';
+import CostExplanation from '../../../components/ui/CostExplanation';
 import { maxMinutes } from './useQuickSaleEstimateForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -169,7 +171,7 @@ export default function QuickSaleEstimate({ context, ready, fromStock, quote, on
         ['model', t('business.quickModelCost')], ['manual', t('business.quickManualCost')],
       ]} {...field('source')} />}
       {source === 'manual' && <Field label="quickManualUnit" error={errors.manual} inputMode="decimal" {...field('manual')} />}
-      <Field label="quickPriceTarget" {...field('target')} options={[
+      <Field label="quickPriceTarget" helpTopic="margin-markup" {...field('target')} options={[
         ['margin', t('business.quickMargin')], ['markup', t('business.quickMarkup')], ['', t('business.quickCostOnly')],
       ]} />
       {target && <Field label="quickTargetRate" error={errors.rate} inputMode="decimal" {...field('rate')} />}
@@ -191,6 +193,7 @@ export default function QuickSaleEstimate({ context, ready, fromStock, quote, on
       <p>{t(pricing.production?.sources?.calculator_version >= 2 ? 'business.quickRoundedCostSummary' : 'business.quickCostSummary', {
         unit: formatCurrencyFromCents(pricing.unit_cost_cents), total: formatCurrencyFromCents(pricing.total_cost_cents),
       })}</p>
+      {pricing.production ? <EstimateExplanation item={pricing.production} /> : <CostExplanation><p>{t("costExplanation.manualEstimate")}</p></CostExplanation>}
       {suggested != null && <div className="flex flex-wrap items-center gap-2">
         <span>{t('business.quickSuggestion', {
           unit: formatCurrencyFromCents(suggested), total: formatCurrencyFromCents(suggested * quantity),

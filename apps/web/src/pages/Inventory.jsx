@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import ContextualPurchaseModal from '../components/ContextualPurchaseModal';
 import ReorderLink from '../components/ReorderLink';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import { EmptyState, InlineError, LoadingState, StatusBadge } from '../component
 import Modal from '../components/ui/Modal';
 import ListToolbar from '../components/ui/ListToolbar';
 import { usePaginatedList } from '../hooks/usePaginatedList';
-import { formatDate, formatNumber } from '../utils/formatters';
+import { formatDate, formatNumber, isFiniteNumber } from '../utils/formatters';
 import PageHeader from '../components/ui/PageHeader';
 import { getFinishedGoods, getMaterialPage, getMovements, postCount, setThreshold, updateLifecycle, stockWarning } from '../services/inventoryService';
 
@@ -201,10 +202,16 @@ function MaterialsTable({ items, onInspect, onPurchase }) {
         return <tr className="hover:ui-surface-hover" key={item.id}>
           <td data-label={t(materialColumns[0])} className="px-4 py-3 font-medium break-words">{name}</td>
           <td data-label={t(materialColumns[1])} className="px-4 py-3 tabular-nums">
-            {balance.verified ? grams(balance.on_hand) : unknown}
+            {balance.verified && isFiniteNumber(balance.on_hand) ? grams(balance.on_hand) : unknown}
           </td>
-          <td data-label={t(materialColumns[2])} className="px-4 py-3 tabular-nums">{balance.verified ? grams(balance.reserved) : unknown}</td>
-          <td data-label={t(materialColumns[3])} className="px-4 py-3 tabular-nums">{balance.verified ? grams(balance.available) : unknown}</td>
+          <td data-label={t(materialColumns[2])} className="px-4 py-3 tabular-nums">{balance.verified && isFiniteNumber(balance.reserved) ? grams(balance.reserved) : unknown}</td>
+          <td data-label={t(materialColumns[3])} className="px-4 py-3 tabular-nums">
+            <span>
+              {balance.verified && isFiniteNumber(balance.available) ? grams(balance.available) : unknown}
+              {balance.verified && item.tracking_enabled !== false && item.warnings_enabled !== false && !item.archived && isFiniteNumber(item.threshold_mg) &&
+                <span className="block text-xs ui-text-secondary">{t('inventory.balanceThreshold', { weight: grams(item.threshold_mg) })}</span>}
+            </span>
+          </td>
           <td data-label={t(materialColumns[4])} className="px-4 py-3"><MaterialStatus item={item} /></td>
           <td className="px-4 py-3 text-right">
             <div className="flex flex-wrap justify-end gap-2">
@@ -370,8 +377,11 @@ export default function Inventory() {
   const [view, setView] = useState('materials');
   return <div className="space-y-6">
     <PageHeader icon={Package} title={t('dashboard.inventory')} description={t('finishedGoods.description')} />
-    <div role="group" aria-label={t('dashboard.inventory')} className="flex flex-wrap gap-2">
-      <button aria-pressed={view === 'materials'} className={`page-action ${view === 'materials' ? '' : 'page-action-secondary'}`} onClick={() => setView('materials')}>{t('inventory.materials')}</button>
+    <div role="group" aria-label={t('dashboard.inventory')} className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex items-center">
+        <button aria-pressed={view === 'materials'} className={`page-action ${view === 'materials' ? '' : 'page-action-secondary'}`} onClick={() => setView('materials')}>{t('inventory.materials')}</button>
+        {view === 'materials' && <HelpTooltip topic="inventory-stock-state" />}
+      </span>
       <button aria-pressed={view === 'finished'} className={`page-action ${view === 'finished' ? '' : 'page-action-secondary'}`} onClick={() => setView('finished')}>{t('finishedGoods.title')}</button>
     </div>
     <div hidden={view !== 'materials'}><Materials /></div>

@@ -14,6 +14,7 @@ from unittest.mock import patch
 import self_hosted_qualification as qualification
 
 BASELINE = f"{qualification.IMAGE}:v1.0.1@{qualification.V101_DIGEST}"
+BASELINE_V110 = f"{qualification.IMAGE}:v1.1.0@{qualification.V110_DIGEST}"
 CHECKOUT = "b" * 40
 CONTEXT = {"checkout": CHECKOUT, "run_id": "417", "run_attempt": "2"}
 RESULTS = {
@@ -57,6 +58,10 @@ def archive_image(path, arch, checkout=CHECKOUT):
 
 
 class WorkflowSchedulingTest(unittest.TestCase):
+    def test_archive_retention_requires_the_pinned_v110_baseline(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/self-hosted.yml").read_text(encoding="utf-8")
+        self.assertIn(f"if: inputs.retain-candidate-oci && (!inputs.require-upgrade || inputs.baseline-image != '{BASELINE_V110}')\n        run: exit 1", workflow)
+
     def test_release_jobs_handle_intentionally_skipped_ancestors(self):
         workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
         for filename, job, prerequisites in (
@@ -266,23 +271,41 @@ class QualificationTest(unittest.TestCase):
 
     def test_resolution_uses_published_version_policy(self):
         self.assertEqual(qualification.resolve(True, "", "1.1.0"), BASELINE)
+        self.assertEqual(qualification.resolve(True, "", "1.2.0"), BASELINE_V110)
+        self.assertEqual(qualification.resolve(True, BASELINE_V110, "1.2.0"), BASELINE_V110)
+        self.assertEqual(qualification.baseline_ref(BASELINE_V110, "1.2.0")["version"], "1.1.0")
+        for wrong in (BASELINE, BASELINE_V110[:-1] + "f"):
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(ValueError, "published v1.1.0"):
+                    qualification.baseline_ref(wrong, "1.2.0")
+                with self.assertRaisesRegex(ValueError, "requested baseline differs"):
+                    qualification.resolve(True, wrong, "1.2.0")
         def released(tag):
             return json.dumps({"tagName": tag, "isDraft": False, "isPrerelease": False}).encode()
 
         with patch.object(qualification, "command", side_effect=[released("v1.0.1"), (BASELINE + "\n").encode()]) as release:
-            self.assertEqual(qualification.resolve(True, "", "1.2.0"), BASELINE)
+            self.assertEqual(qualification.resolve(True, "", "1.3.0"), BASELINE)
             self.assertEqual(release.call_args.args[1:4], ("release", "download", "v1.0.1"))
         with patch.object(qualification, "command", side_effect=[released("v1.1.0"), BASELINE.encode()]):
             with self.assertRaisesRegex(ValueError, "version differs from the published release tag"):
-                qualification.resolve(True, "", "1.2.0")
+                qualification.resolve(True, "", "1.3.0")
         with patch.object(qualification, "command", side_effect=[
-            released("v1.2.0"), BASELINE.replace("1.0.1", "1.2.0").encode(),
+            released("v1.3.0"), BASELINE.replace("1.0.1", "1.3.0").encode(),
         ]):
             with self.assertRaisesRegex(ValueError, "must precede"):
-                qualification.resolve(True, "", "1.2.0")
-        with patch.object(qualification, "command", return_value=released("v1.2.0-rc.1")):
+                qualification.resolve(True, "", "1.3.0")
+        with patch.object(qualification, "command", return_value=released("v1.3.0-rc.1")):
             with self.assertRaisesRegex(ValueError, "must be a published stable version"):
-                qualification.resolve(True, "", "1.2.0")
+                qualification.resolve(True, "", "1.3.0")
+
+    def test_v120_evidence_requires_the_exact_v110_baseline(self):
+        with patch.object(qualification, "version", return_value="1.2.0"):
+            with self.assertRaisesRegex(ValueError, "published v1.1.0"):
+                self.verify()
+            for arch, result in self.results.items():
+                result["baseline"]["reference"] = BASELINE_V110
+                self.write_result(arch, result)
+            self.assertEqual(set(qualification.verify(self.directory, BASELINE_V110, CONTEXT)), set(qualification.ARCHES))
 
     def test_promotion_and_stable_gates_require_positive_exact_sha(self):
         for tagged in (False, True):

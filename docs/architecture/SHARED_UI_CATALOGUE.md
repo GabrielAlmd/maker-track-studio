@@ -7,6 +7,8 @@ calculations and recovery. The examples below describe existing entry points
 and fixtures. The interaction standards also guide future changes to screens
 that have yet to adopt them.
 
+Use the [approved visual foundation](VISUAL_FOUNDATION.md) for spacing, typography, semantic tokens, icons and visual data patterns.
+
 ## Component ownership and reuse
 
 Start with the closest screen and its tests. Reuse a component as it is when
@@ -21,6 +23,10 @@ fields, commands and rules stay in Business.
 | Owner and component | When to use it | Existing example |
 | --- | --- | --- |
 | Shared UI · [PageHeader](../../apps/web/src/components/ui/PageHeader.jsx), [KpiCard](../../apps/web/src/components/ui/KpiCard.jsx) | Use the header for the title, description and page actions. Use KPI cards for summary values and related drill-down links. | Inventory and Dashboard |
+| Shared UI · [SectionHeader](../../apps/web/src/components/ui/SectionHeader.jsx) | Use the shared section heading with optional supporting text, action and divider. Set the heading level for the page hierarchy. | Dashboard and Order Activity |
+| Shared UI · [ComparisonBar](../../apps/web/src/components/ui/ComparisonBar.jsx) | Compare a non-negative component with a positive total in the same unit. Keep the formatted amount and, when defined, the localized share visible. The track is decorative. | Dashboard production costs and recorded expenses |
+| Shared UI · [RecordedProgress](../../apps/web/src/components/ui/RecordedProgress.jsx) | Show recorded progress with an accessible scope and adjacent exact values. Supply a positive denominator for the same record. | Accepted units in the Business order summary and production plan |
+| Shared UI · [DomainIcons](../../apps/web/src/components/ui/DomainIcons.jsx) | Use the FDM printer for equipment and the filament spool for filament. Use Lucide ClipboardList for job records. | Navigation, Printers, Filaments and Print Jobs |
 | Shared UI · [ListToolbar](../../apps/web/src/components/ui/ListToolbar.jsx), [BulkActions](../../apps/web/src/components/ui/BulkActions.jsx) | Reuse search, sort, pagination and selection controls when their list contract matches. Keep resource-specific filters and cursor handling with the page. | Models actions and Print Jobs filters |
 | Shared UI · [PageState](../../apps/web/src/components/ui/PageState.jsx) | Reuse `LoadingState`, `TableSkeleton`, `InlineError`, `EmptyState`, `StatusBadge` and `MetricValue` for consistent state and value presentation. | Print Jobs and Inventory |
 | Shared UI · [Modal](../../apps/web/src/components/ui/Modal.jsx), [HelpTooltip](../../apps/web/src/components/ui/HelpTooltip.jsx), [CostDetailModal](../../apps/web/src/components/ui/CostDetailModal.jsx) | Use `Modal` for a focused dialog and `HelpTooltip` for supplementary help. `CostDetailModal` is an existing Print Job cost presentation with its own dialog markup. Use the shared shell for new dialogs and verify focus after changes to existing ones. | Print Job editor, New Order profit help and Print Job cost detail |
@@ -28,6 +34,7 @@ fields, commands and rules stay in Business.
 | Core Catalogue · [ModelSelect](../../apps/web/src/components/ModelSelect.jsx), [FilamentSelect](../../apps/web/src/components/FilamentSelect.jsx) | Reuse stable entity IDs, catalogue labels and ordering. `FilamentSelect` hides archived options from new selections by default and retains the currently selected archived value for existing records. | Print Jobs editor and filters, and the Purchases filament selector |
 | Core Catalogue · [ModelMaterials](../../apps/web/src/components/ModelMaterials.jsx) | Use the editor and details to record and display reusable per-piece requirements and reviewed slicer input. | Model creation, material suggestions and Model details |
 | Core Production · [MaterialEstimateDetails](../../apps/web/src/components/MaterialEstimateDetails.jsx) | Show the estimate's sources, mapping, stock context and unknown waste. Use `MaterialEstimateConflict` to explain which rows were kept and offer replacement when the workflow allows it. | Print Job editor, standalone Production and imported plate review |
+| Shared UI · [CostExplanation](../../apps/web/src/components/ui/CostExplanation.jsx) | Native keyboard-accessible disclosure for read-only provenance, captured configuration and exact backend component cents. Format absent information explicitly. Keep the primary totals in the existing workflow and use detail for source inputs and reconciliation. | Print Job cards, recorded runs, budgets, Quick Sale, internal proposal and order finance |
 | Core Production · [productionCostRows](../../apps/web/src/components/productionCostRows.js) | Share the component labels and order. Format the provided cents or legacy euro projection with the existing formatter. The caller supplies its own estimate, actual, aggregate and history context. | Dashboard and Print Job cost detail |
 | Core Purchases and Catalogue · [PurchaseDetailsFields](../../apps/web/src/components/PurchaseDetailsFields.jsx), [purchase validation](../../apps/web/src/utils/purchaseDetails.js) | Reuse the EUR and kg controls and the localized positive-value validators. The caller supplies the field name, unit basis and workflow-specific bounds. | Purchase batch, purchase edit and filament average EUR/kg |
 | Shared UI · [FormFeedback](../../apps/web/src/components/ui/FormFeedback.jsx) | Use `FieldError` for an associated field message and `FormError` for a failed command. Supply translated user-facing text. | Production, Purchases and Business estimates |
@@ -183,3 +190,48 @@ Keep customer data, backups, actual slicer files and private local paths out of
 fixture payloads, logs and captures. Use browser and component assertions for
 behavior a screenshot cannot establish, such as retry, revision conflicts,
 input retention and the effects of confirmed commands.
+
+### Contextual help
+
+Use `HelpTooltip topic="printer-cost-mode"` beside an ambiguous setting or
+field. The default `tooltip` variant accepts plain text and opens on mouse
+hover and keyboard focus. Activation opens a bundled article in a shared Modal
+when a topic is supplied, including by tap. Plain hints continue to open on
+activation. Its button is described by the hint.
+
+Use `variant="popover"` for longer guidance or examples. Activation opens a
+named non-modal dialog and focuses Close. Escape and Close return focus to the
+trigger. Outside pointer presses and focus moving away dismiss the panel. Keep
+the trigger beside its field label and outside HTML labels. Use the shared
+`Modal` only when the task needs the space or focus containment. Dynamic
+placements stay in the enclosing dialog's focus order and adjust on scroll and
+resize.
+
+`topic` selects bundled `helpTopics.<id>.title` and `.body` copy in English
+and Portuguese (Portugal). `label` optionally supplies the field name for the
+button's accessible name. Existing `label` plus text `children` calls remain
+supported. Use plain text in either variant. The popover provides its own
+interactive dismissal control and a Read article action for registered topics.
+
+| Stable topic ID | Context |
+| --- | --- |
+| `printer-cost-mode` | Calculation Settings and printer cost profiles |
+| `filament-waste-factor` | Estimation multiplier in Calculation Settings and printer profiles |
+| `material-consumption` | Total and waste grams in the Print Job editor |
+| `inventory-stock-state` | Recorded, available and unverified filament stock |
+| `production-completion` | Verified accepted pieces and allocation eligibility |
+| `margin-markup` | Suggested pricing in Quick Sale and proposals |
+| `update-channels` | Desktop release eligibility and connectivity |
+
+The trigger container exposes `data-help-topic` for contextual lookup. Preserve
+IDs across copy edits. #95 can reuse `margin-markup` for its pricing definition
+and #96 resolves these IDs to bundled articles. See the [Help Center registry](HELP_CENTER.md)
+for content, search, stable destinations and contribution rules.
+
+### Optional setup guidance (#97)
+
+The Dashboard uses the shared panel, `SectionHeader`, semantic action links,
+status text with labelled icons, and the native recorded-progress control.
+The spreadsheet migration entry remains available for an empty workspace.
+The checklist links to existing pages and stable Help Center article IDs.
+See [setup completion and preferences](../development/setup-guidance.md).

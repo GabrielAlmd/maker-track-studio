@@ -1,4 +1,166 @@
 export default {
+  costExplanation: {
+    "capturedLabor": "Horas de trabalho capturadas",
+    "coveredUnits": "Unidades abrangidas pelo custo real",
+    "variance": "O desvio de custo compara o custo real de produção registado com o total de produção orçamentado. O total orçamentado pode abranger uma quantidade diferente. Um desvio positivo indica um custo registado superior. Os pagamentos e recebimentos são reconciliados separadamente.",
+    "financeEstimate": "O custo de produção orçamentado e o lucro estimado utilizam a estimativa comercial guardada e o preço líquido acordado. O custo real pode divergir desta estimativa.",
+    "filamentId": "ID do filamento",
+    "inspect": "Consultar base de custo",
+    "basis": "Base de custo",
+    "calculator": "Versão do calculador",
+    "captured": "Capturado em",
+    "unitCost": "Custo unitário",
+    "lineCost": "Total da linha",
+    "lineComponents": "Componentes do custo da linha",
+    "unitComponents": "Componentes do custo unitário",
+    "postProcess": "Pós-processamento",
+    "other": "Outros custos",
+    "timePerAttempt": "Tempo por tentativa",
+    "consumption": "Consumo de material capturado",
+    "waste": "Desperdício incluído no consumo",
+    "rate": "Preço (€/kg)",
+    "mixUnits": "Unidades aceites previstas na combinação",
+    "plateShare": "Peso de atribuição da placa / peso total",
+    "missingInputs": "Os dados de custo capturados estão indisponíveis.",
+    "savedEstimate": "Estimativa guardada nesta revisão do orçamento. As alterações por guardar e as definições atuais podem divergir.",
+    "previewEstimate": "Custo estimado com os dados capturados no cálculo. A produção real pode divergir.",
+    "weighted": "A referência pondera os custos pelas unidades aceites previstas. As tentativas e o rendimento de unidades aceites influenciam o custo por unidade aceite de cada máquina. As placas mistas utilizam o peso de atribuição capturado em relação ao peso total da placa. Por exemplo, 60 unidades a 1,50 € e 40 a 1,30 € resultam em 142 € por 100 unidades, ou 1,42 € por unidade. A média apresentada é arredondada; utilize o total registado para reconciliação.",
+    "manualEstimate": "O custo unitário introduzido é a base da estimativa. Os componentes de material e máquina estão indisponíveis para custos manuais.",
+    "actualJob": "O custo real utiliza medições e taxas capturadas das execuções. As tentativas falhadas podem gerar despesas mesmo sem unidades aceites. Consulte cada execução para ver a atribuição e os dados capturados.",
+    "legacySnapshot": "A estimativa antiga utiliza os dados guardados da impressora e os preços médios atuais dos materiais. Os dados da impressora, por si só, não fixam o total.",
+    "legacyLive": "A estimativa antiga utiliza as definições atuais e os preços médios dos materiais. Na ausência de duração registada, pode utilizar a estimativa do modelo.",
+    "dispatched": "O custo fica fixado com base nas unidades expedidas. O stock devolvido é registado separadamente.",
+    "allocated": "O custo real de produção abrange as unidades aceites atribuídas, incluindo a parte do artigo nos custos das rejeições e despesas registadas aplicáveis.",
+    "frozenLegacy": "A encomenda concluída conserva os custos fixados e os preços acordados.",
+    "liveLegacy": "A estimativa da encomenda utiliza os custos de produção elegíveis atuais. Os custos podem mudar até serem fixados.",
+    "profit": "O lucro corresponde à receita após descontos aplicáveis, deduzida dos custos de produção atribuídos e restantes custos da encomenda. A margem utiliza a receita como denominador.",
+    "missingCost": "Quando faltam dados de custo, a rentabilidade está indisponível. Um custo zero verificado é um valor distinto.",
+    "proposal": "O preço interno utiliza a revisão guardada do orçamento e os descontos calculados. As condições emitidas conservam os preços acordados.",
+    "budgetRevision": "Revisão do orçamento",
+    "gross": "Preço de venda bruto",
+    "lineDiscount": "Descontos das linhas",
+    "orderDiscount": "Desconto da encomenda",
+    "runSnapshot": "O custo registado da execução utiliza a configuração capturada da impressora e a valorização do material medido. A parte de cada artigo inclui as suas peças rejeitadas e é atribuída às suas unidades aceites. Se um artigo não tiver unidades aceites, a sua parte permanece uma despesa sem custo unitário.",
+    "materialValued": "Taxas dos materiais capturadas em",
+    "allocation": "Custo atribuído ao artigo",
+    "actualPerItem": "Custo real do artigo",
+    "equalAttempted": "A atribuição utiliza custo igual por tentativa.",
+    "weightedAllocation": "A atribuição utiliza os pesos registados dos artigos."
+  },
+  onboarding: {
+    "loading": "A carregar…",
+    "helpAction": "Ajuda",
+    "showDetails": "Mostrar detalhes dos passos",
+    "hideDetails": "Ocultar detalhes adicionais",
+    "filaments": "Abrir catálogo de filamentos",
+    "title": "Prepare a primeira impressão",
+    "description": "Siga os passos ao seu ritmo. O progresso reflete os registos deste espaço de trabalho.",
+    "open": "Abrir guia de configuração",
+    "skip": "Ignorar por agora",
+    "reset": "Repor preferência de configuração",
+    "progress": "{{count}} de 5 passos concluídos",
+    "next": "Próximo passo:",
+    "done": "Concluído",
+    "remaining": "Por concluir",
+    "unknown": "Indisponível",
+    "optional": "Opcional",
+    "help": "Ajuda: {{step}}",
+    "reviewHelp": "Reveja os custos guardados e os perfis das impressoras. Se os valores forem adequados, confirme a revisão.",
+    "review": "Confirmar revisão de custos",
+    "reviewed": "Revisão de custos confirmada",
+    "return": "Voltar ao Painel",
+    "steps": {
+      "printer": {
+        "title": "Configurar uma impressora",
+        "help": "Identifique a máquina utilizada para estimar custos de produção."
+      },
+      "costs": {
+        "title": "Rever custos de produção",
+        "help": "Verifique os custos de eletricidade, mão de obra e máquina."
+      },
+      "material": {
+        "title": "Registar filamento ou uma compra",
+        "help": "Registe o material e o preço de compra para calcular custos."
+      },
+      "model": {
+        "title": "Adicionar ou importar um modelo",
+        "help": "Reutilize estimativas de tempo e material dos modelos."
+      },
+      "job": {
+        "title": "Calcular uma impressão",
+        "help": "Registe uma impressão e reveja o custo calculado."
+      },
+      "business": {
+        "title": "Explorar operações de negócio",
+        "help": "Gira encomendas e preços quando necessário."
+      }
+    }
+  },
+  help: {
+    "title": "Centro de ajuda",
+    "search": "Pesquisar ajuda",
+    "browse": "Consultar artigos",
+    "results": "{{count}} artigos encontrados",
+    "choose": "Escolha um artigo para ler.",
+    "missing": "Este artigo de ajuda não está disponível.",
+    "readArticle": "Ler artigo",
+    "related": "Artigos relacionados",
+    "availability": {
+      "business": "Módulo de negócio",
+      "desktop": "Distribuições Desktop compatíveis"
+    },
+    "disabled": "Atualmente desativado",
+    "sections": {
+      "prerequisites": "Antes de começar",
+      "steps": "Passos",
+      "example": "Exemplo e resultado esperado",
+      "troubleshooting": "Resolução de problemas",
+      "overview": "Visão geral",
+      "practice": "Na prática"
+    },
+    "categories": {
+      "gettingStarted": "Primeiros passos",
+      "printers": "Impressoras e configuração",
+      "models": "Modelos e filamentos",
+      "production": "Trabalhos de impressão e produção",
+      "inventory": "Inventário e stock",
+      "costs": "Custos e preços",
+      "business": "Operações de negócio",
+      "settings": "Definições, cópias de segurança e atualizações",
+      "glossary": "Glossário"
+    }
+  },
+  helpTopics: {
+    discounts: {"title": "Descontos", "body": "Os descontos das linhas são aplicados primeiro, seguidos do desconto da encomenda sobre o subtotal restante. Cada desconto aplicado é arredondado aos cêntimos. O lucro utiliza o preço de venda líquido resultante."},
+    'printer-cost-mode': {
+      title: "Cálculo do custo da máquina",
+      body: "O modo Simples usa os custos horários de desgaste e eletricidade configurados. O modo Avançado usa a potência média (W), a tarifa elétrica (€/kWh), o investimento, a manutenção e as horas de impressão previstas para calcular um custo horário com margem de segurança.",
+    },
+    'filament-waste-factor': {
+      title: "Fator de desperdício de filamento",
+      body: "Multiplicador para estimativas de custo de material. Por exemplo, 1,10 acrescenta 10% à parcela a que se aplica. Nos novos cálculos, o consumo medido e o desperdício discriminado são contabilizados uma única vez. Este fator não altera as quantidades em stock.",
+    },
+    'material-consumption': {
+      title: "Consumo de material",
+      body: "Os valores do modelo são estimativas. Introduza o total de gramas consumidos, incluindo suportes, purga e outros desperdícios. Os gramas de desperdício correspondem a uma parte desse total. Quando tiver uma medição, selecione Medido e introduza o total real. Deixe o desperdício em branco se for desconhecido ou indique zero se não houve desperdício.",
+    },
+    'margin-markup': {
+      title: "Margem e acréscimo",
+      body: "A margem é o lucro em percentagem do preço de venda. O acréscimo é o lucro em percentagem do custo.\n\nCom um custo de 10 € e um preço de venda de 12,50 €, a diferença de 2,50 € corresponde a uma margem de 20% ou a um acréscimo de 25%. O método de cálculo define a base do preço sugerido.",
+    },
+    'inventory-stock-state': {
+      title: "Saldos e confirmação de stock",
+      body: "Em stock é a quantidade registada em gramas. O disponível desconta a quantidade reservada. Um saldo não confirmado é desconhecido até ser reconciliado com uma contagem física. Com o controlo desativado, a aplicação não pode confirmar o disponível.",
+    },
+    'production-completion': {
+      title: "Conclusão da produção",
+      body: "Registe as quantidades tentadas, aceites e rejeitadas em peças inteiras. A soma das peças aceites e rejeitadas tem de corresponder às tentadas. Só é possível alocar peças aceites e confirmadas numa execução concluída.",
+    },
+    'update-channels': {
+      title: "Canais de lançamento",
+      body: "O canal Estável disponibiliza versões finais. O canal de versões candidatas disponibiliza versões em validação para lançamento. O canal Beta disponibiliza versões preliminares e o canal Alfa disponibiliza as versões mais iniciais, com menos testes.\n\nMudar de canal altera as futuras atualizações elegíveis. A versão instalada não regride. É necessária uma ligação à Internet para procurar ou descarregar atualizações.",
+    },
+  },
   updates: {
     "title": "Atualizações de software",
     "source": "Consulte as versões oficiais do Maker Track Studio no GitHub.",
@@ -42,6 +204,9 @@ export default {
     "recoveryHelp": "Se a aplicação não iniciar após uma atualização, preserve a área de trabalho atual. Utilize a versão anterior apenas com uma cópia prévia restaurada em separado. Consulte o guia de instalação.",
     "check": "Procurar atualizações",
     "downloadButton": "Descarregar pacote",
+    "exportInstaller": "Guardar cópia do instalador…",
+    "exportedInstaller": "Cópia do instalador guardada — {{path}}",
+    "exportError": "Não foi possível guardar a cópia do instalador. Escolha outra pasta com permissões de escrita e sem uma cópia existente, ou utilize a localização do pacote verificado.",
     "prepare": "Criar cópia e fechar para instalação manual",
     "ack": "Confirmar e retomar verificações",
     "notes": "Notas da versão",
@@ -112,6 +277,7 @@ export default {
     "reviewLatest": "Rever última versão guardada"
   },
   inventory: {
+    balanceThreshold: 'Limite de stock baixo {{weight}}',
     materials: 'Materiais', material: 'Material', onHand: 'Em stock', stockState: 'Estado do stock',
     allStates: 'Todos os estados', verified: 'Verificado', unverified: 'Não verificado', unknown: 'Desconhecido',
     inspect: 'Detalhes', inspectMaterial: 'Detalhes de {{name}}', physicalCount: 'Contagem física',
@@ -177,7 +343,13 @@ export default {
     "imported": "Estimativa importada",
     "tool": "Ferramenta importada {{number}} — associe um filamento",
     "reading": "A ler resumos do slicer…",
-    "review": "Execuções adicionadas; entradas existentes mantidas. Reveja quantidades e filamentos antes de guardar. Preencha quantidades e desperdício incluído em falta. Estimativas não deduzem stock.",
+    reviewPlates_one: '{{count}} placa importada. Reveja as quantidades e as associações de filamentos antes de guardar.',
+    reviewPlates_other: '{{count}} placas importadas. Reveja as quantidades e as associações de filamentos antes de guardar.',
+    mappingNeeded: 'Por associar filamentos',
+    quantityNeeded: 'Quantidade por indicar',
+    reviewNeeded: 'Estimativas por rever',
+    plateReviewed: 'Estimativas importadas',
+    extraMaterials: 'Materiais adicionais',
     "invalid": "Não foi possível importar os ficheiros selecionados. Volte a exportar um ficheiro de texto .gcode no formato PrusaSlicer com estimativas de peso ou tempo, ou um ficheiro Bambu .3mf com a disposição das placas. Verifique os limites indicados acima e tente novamente. Não foram adicionadas execuções.",
     "inspectionUnavailable": "Não foi possível analisar os ficheiros 3MF. Verifique a ligação à aplicação e tente novamente. Não foram adicionadas execuções.",
     "restart": "Reinicie a aplicação antes de importar. Continua a ser possível restaurar uma cópia de segurança. Não foram adicionadas execuções.",
@@ -276,6 +448,8 @@ export default {
     "terminal": "Esta execução mantém o registo original. Adicione uma execução para reimprimir.",
     "quantities": "Ao concluir, aceites + rejeitadas devem corresponder às tentadas. Execuções falhadas e canceladas não aceitam peças.",
     "weights": "Os gramas medidos incluem desperdício físico. Estimativas não representam consumo registado.",
+    planEstimates: 'As estimativas não representam consumo registado.',
+    reviewPlannedActuals: 'Numa execução planeada, coloque as contagens reais a zero e mantenha os materiais como estimativas.',
     "validation": "Verifique a impressora, quantidades, tempo e pesos. Quantidades devem ser inteiras e pesos positivos."
   },
   common: {
@@ -294,7 +468,7 @@ export default {
     saveError: 'Não foi possível guardar a preferência de idioma. Tente novamente.',
   },
   nav: {
-    primary: 'Navegação principal', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
+    primary: 'Navegação principal', sections: 'Todas as secções', tagline: 'Acompanhe cada camada', dashboard: 'Painel', printJobs: 'Impressões', printers: 'Impressoras',
     models: 'Modelos', inventory: 'Inventário', filaments: 'Filamentos', purchases: 'Compras', reports: 'Relatórios e exportação', settings: 'Definições',
   },
   reports: {
@@ -318,10 +492,16 @@ export default {
     loadingFeatures: 'A carregar definições de funcionalidades', featuresLoadError: 'Não foi possível carregar as definições de funcionalidades', featuresSaved: 'Definições de funcionalidades guardadas', featuresSaveError: 'Não foi possível guardar as definições de funcionalidades',
   },
   backups: {
+    invalidArchive: 'Não foi possível validar este ZIP. Selecione uma cópia de segurança válida e compatível e tente novamente. A área de trabalho não foi substituída.',
+    confirmTitle: 'Restaurar esta cópia de segurança?', restoreConfirm: 'Restaurar cópia',
+    replaceWarning: 'Esta operação substituirá toda a área de trabalho ativa.',
+    newerRecords: 'Os registos criados ou alterados após esta cópia podem desaparecer da área de trabalho ativa.',
+    recoveryPoint: 'Antes da substituição, a aplicação tem de criar e verificar um ZIP de recuperação na pasta .recovery da base de dados (app.db.recovery ou server.db.recovery por predefinição). Se falhar, o restauro é interrompido.',
+    recoveryInstructions: 'Para desfazer um restauro, selecione o ZIP anterior ao restauro nessa pasta e restaure-o aqui. Nas instalações em servidor próprio, peça ao administrador do servidor para obter o ZIP na pasta da base de dados do servidor.',
     workspaceLimit: 'A área de trabalho excede o limite de tamanho das cópias portáteis. Feche a aplicação e faça uma cópia offline da área de trabalho antes de continuar.',
     archiveLimit: 'Selecione um ZIP dentro do limite de envio (64 MiB), com até 64 MiB por ficheiro descomprimido.',
     creationFailed: 'Não foi possível verificar a cópia de recuperação. Verifique o espaço livre e as permissões de escrita nas pastas de cópias de segurança e de ficheiros temporários antes de tentar novamente. Se a verificação continuar a falhar, feche a aplicação, guarde uma cópia offline desta área de trabalho e restaure um ZIP válido numa instalação separada.',
-    savedTo: 'Cópia de segurança guardada em {{path}}', downloadStarted: 'Transferência da cópia de segurança iniciada', exportError: 'Não foi possível exportar a cópia de segurança', imported: 'Cópia de segurança importada com sucesso', importError: 'Não foi possível importar a cópia de segurança. Os dados existentes não foram alterados.',
+    savedTo: 'Cópia de segurança guardada em {{path}}', downloadStarted: 'Transferência da cópia de segurança iniciada', exportError: 'Não foi possível exportar a cópia de segurança', imported: 'Cópia de segurança importada com sucesso', importError: 'Não foi possível confirmar o resultado do restauro. Verifique a área de trabalho atual e a pasta de recuperação antes de tentar novamente.',
     exportTitle: 'Exportar cópia de segurança local', exportHelp: 'Guarde uma cópia ZIP dos dados locais antes de mudar para outro PC.', exporting: 'A exportar…', export: 'Exportar dados',
     importTitle: 'Restaurar cópia de segurança', importHelp: 'Importe uma cópia ZIP para restaurar todos os dados locais da aplicação, incluindo na recuperação da primeira utilização.', file: 'Ficheiro da cópia de segurança', importing: 'A importar…', import: 'Importar cópia',
   },
@@ -364,9 +544,11 @@ export default {
     diagnostics: 'Os ficheiros de diagnóstico estão indisponíveis. A aplicação mantém apenas diagnósticos limitados em memória.', supportCode: 'Código de suporte: {{code}}', displayError: 'A aplicação não conseguiu apresentar este ecrã.', restart: 'Reinicie a aplicação para continuar. Foram solicitados diagnósticos técnicos.',
   },
   dashboard: {
+    costCalculated: 'Calculado', costStatus: 'Estado do custo', recordedRunPrinter: 'Registada numa execução', savedJobAssignment: 'Atribuição guardada no trabalho', mixedCostBasis: 'Custos reais e estimativas', costCoverage: '{{basis}} · {{jobs}}',
+    printerUnavailable: 'Impressora indisponível',
     productionCostHeading: 'Custo de produção',
     title: 'Painel', description: 'A sua atividade de impressão e custos em resumo.', loadError: 'Não foi possível carregar o painel', loading: 'A carregar o painel',
-    production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos de produção estimados.',
+    production: 'Produção', productionHelp: 'Atividade de impressão, produção e custos registados.',
 
     overview: 'Resumo operacional', printJobs: 'Impressões', unitsPrinted: 'Unidades impressas', filamentUsed: 'Filamento utilizado', estimatedCost: 'Custo estimado',
     basedOn_one: 'Com base em {{count}} impressão calculada', basedOn_other: 'Com base em {{count}} impressões calculadas', noCalculated: 'Sem impressões calculadas',
@@ -422,6 +604,7 @@ export default {
     addTools: 'Adicionar requisitos em rascunho a partir das ferramentas',
   },
   models: {
+    materialRequirements_one: '{{count}} requisito de material', materialRequirements_other: '{{count}} requisitos de material',
     title: 'Modelos', description: 'Os seus modelos, estimativas de material e tempos de impressão.', add: 'Adicionar modelo', name: 'Nome', printTime: 'Tempo de impressão', dateAdded: 'Data de adição',
     multicolor: 'Multicor', printJobs: 'Impressões', hasJobs: 'Tem impressões', noJobs: 'Sem impressões', printTimeRange: 'Intervalo do tempo de impressão (min)',
     materialRange: 'Intervalo de material (g)', wasteRange: 'Intervalo de desperdício (g)', minimumPrintTime: 'Tempo mínimo de impressão', maximumPrintTime: 'Tempo máximo de impressão',
@@ -475,6 +658,7 @@ export default {
   },
   purchaseBatch: { selectExisting: 'Selecionar um filamento existente', help: 'Adicione cada filamento comprado em conjunto, com o preço total e a quantidade.', filamentNumber: 'Filamento {{number}}', createFilament: 'Criar novo filamento', averageHelp: 'O preço médio por kg é calculado a partir desta linha.', removeFilament: 'Remover filamento {{number}}', addAnother: 'Adicionar outro filamento', total: 'Total' },
   printers: {
+    configuredPurchaseCost: 'Custo de compra configurado',
     assignedEquipmentHelp: 'Introduza as melhorias e a parcela dos equipamentos partilhados atribuída a esta impressora. Distribua a despesa partilhada uma única vez.',
     title: 'Impressoras', description: 'Gira máquinas físicas, predefinições e definições de custo independentes.', add: 'Adicionar impressora', editTitle: 'Editar impressora', create: 'Criar impressora',
     name: 'Nome ou alcunha', manufacturer: 'Fabricante', model: 'Modelo', notes: 'Notas (opcional)', updated: 'Impressora atualizada', created: 'Impressora criada', saveError: 'Não foi possível guardar a impressora',
@@ -493,7 +677,7 @@ export default {
     printer: 'Impressora', selectPrinter: 'Selecionar impressora', archivedPrinter: 'Impressora arquivada', printerCostHelp: 'Os dados de custo atuais da impressora selecionada são guardados com esta impressão.',
     modelOptional: 'Modelo (opcional)', createModel: 'Criar novo modelo', noModel: 'Sem modelo', printDate: 'Data de impressão', laborHours: 'Horas de mão de obra', printTimeOptional: 'Tempo de impressão (min, opcional)',
     estimatesHelp: 'A seleção de um modelo estima o tempo e o material para as unidades impressas. Reveja os filamentos sugeridos e ajuste os pesos conforme necessário.',
-    filamentsUsed: 'Filamentos utilizados', addFilament: 'Adicionar filamento', noFilamentsYet: 'Ainda não foram adicionados filamentos.', removeFilament: 'Remover filamento', totalMaterial: 'Material total', verifiedMaterial: 'Real confirmado', wasteGrams: 'Desperdício g', estimateLabel: 'Estimativa', materialHelp: 'Os valores do modelo são estimativas. Se estiver disponível, selecione a opção de medição e introduza o total medido. O peso total inclui o desperdício.', materialState: { estimated: 'Estimativa', verified: 'Medido', legacy_unverified: 'Legado não confirmado' },
+    filamentsUsed: 'Filamentos utilizados', addFilament: 'Adicionar filamento', noFilamentsYet: 'Ainda não foram adicionados filamentos.', removeFilament: 'Remover filamento', totalMaterial: 'Material total', verifiedMaterial: 'Real confirmado', wasteGrams: 'Desperdício g', estimateLabel: 'Estimativa', materialState: { estimated: 'Estimativa', verified: 'Medido', legacy_unverified: 'Legado não confirmado' },
     updated: 'Impressão atualizada com sucesso', created: 'Impressão criada com sucesso', saveError: 'Não foi possível guardar a impressão. Os dados existentes não foram alterados.',
     needPrinter: 'Adicione uma impressora ativa antes de criar uma impressão', confirmDelete: 'Eliminar esta impressão? Esta ação não pode ser anulada.', deleted: 'Impressão eliminada',
     addActivePrefix: 'Adicione uma impressora ativa na', printersPage: 'página Impressoras', addActiveSuffix: 'antes de criar uma nova impressão.', sort: 'Ordenar impressões', newest: 'Mais recentes primeiro', oldest: 'Mais antigas primeiro',
@@ -502,7 +686,7 @@ export default {
   },
   printJobCard: {
     loadingCosts: 'A carregar discriminação de custos…', costError: 'Não foi possível carregar os detalhes de custo.', notCalculated: 'Não calculado: {{reason}}.', dataUnavailable: 'os dados necessários estão indisponíveis', total: 'Total',
-    label: 'Impressão de {{name}}', printer: 'Impressora', materialUsed: 'Material utilizado', noFilaments: 'Sem filamentos registados',
+    label: 'Impressão de {{name}}', printer: 'Impressora', recordedMaterial: 'Consumo de material registado', materialUsed: 'Material utilizado', noFilaments: 'Sem filamentos registados',
     hideCosts: 'Ocultar detalhes de custo', showCosts: 'Discriminação de custos', modelNotAssigned: 'Modelo não atribuído', unavailableFilament: 'Filamento indisponível',
     modelDeleted: 'Modelo eliminado', estimateSuffix: '(estimativa)',
     acceptedUnits_one: 'Unidade aceite: {{formattedCount}}', acceptedUnits_other: 'Unidades aceites: {{formattedCount}}',

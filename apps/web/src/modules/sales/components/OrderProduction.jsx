@@ -5,9 +5,12 @@ import { useFormDraft } from '../../../drafts/useWorkflowDraft';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
+import RecordedProgress from '../../../components/ui/RecordedProgress';
+import SectionHeader from '../../../components/ui/SectionHeader';
 import { useTranslation } from 'react-i18next';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
 import { formatDate, formatNumber } from '../../../utils/formatters';
@@ -113,7 +116,7 @@ function LinkedPlanRecovery({ orderId, item, onSaved, disabled, onBusyChange }) 
   </>;
 }
 
-export default function OrderProduction({ orderId, onLinksSaved }) {
+export default function OrderProduction({ orderId, onLinksSaved, summary = false, panelRef }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -167,9 +170,29 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
     setRequest((previous) => previous + 1);
   }
 
-  return (
-    <section className="page-panel p-5 sm:p-6" aria-labelledby="order-production">
-      <h2 id="order-production" className="text-lg font-semibold ui-text-primary">{t('sales.production.title')}</h2>
+  const canPlan = document?.editable && document.items.some(item => item.units_to_plan > 0);
+  return <>
+    {summary && <section className="page-panel p-4">
+      <SectionHeader title={t('sales.production.title')} />
+      {loadError ? <InlineError title={t('sales.production.loadError')} onRetry={reload} /> : document ?
+        <div className="space-y-2 text-sm ui-text-secondary">
+          <p>{t(`sales.production.states.${document.status}`)}</p>
+          <ul className="space-y-2">{document.items.map(item => <li key={item.sales_order_item_id}>
+            <p className="font-medium ui-text-primary">{item.model_name}</p>
+            <p>{t('sales.production.summaryQuantities', {
+              planned: formatNumber(item.units_planned), accepted: formatNumber(item.units_accepted),
+              required: formatNumber(item.units_required), allocated: formatNumber(item.units_allocated),
+            })}</p>
+            <RecordedProgress value={item.units_accepted} total={item.units_required}
+              label={t('sales.production.acceptedProgress', { model: item.model_name, accepted: formatNumber(item.units_accepted), required: formatNumber(item.units_required) })} />
+          </li>)}</ul>
+        </div> : <LoadingState />}
+      <Link to="?section=production&step=production" className={`page-action ${canPlan ? '' : 'page-action-secondary'} mt-3`}>
+        {t(canPlan ? 'sales.production.openPlan' : 'sales.production.open')}
+      </Link>
+    </section>}
+    <section ref={panelRef} tabIndex={-1} hidden={summary} className="page-panel p-5 sm:p-6" aria-label={t('sales.production.title')}>
+      <SectionHeader title={t('sales.production.title')} />
       {editor && <OrderProductionEditor orderId={orderId} {...editor}
         onClose={() => setEditor(null)} onSaved={() => {
           toast.success(t('sales.production.saved'));
@@ -196,7 +219,10 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
                   <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
                     {metrics.map((metric) => <div key={metric} className="rounded-md ui-surface-nested px-3 py-2">
                       <dt className="text-xs ui-text-muted">{t(`sales.production.${metric}`)}</dt>
-                      <dd className="font-semibold tabular-nums">{formatNumber(item[`units_${metric}`])}</dd>
+                      <dd className="metric-number">{formatNumber(item[`units_${metric}`])}
+                        {metric === 'accepted' && <RecordedProgress value={item.units_accepted} total={item.units_required}
+                          label={t('sales.production.acceptedProgress', { model: item.model_name, accepted: formatNumber(item.units_accepted), required: formatNumber(item.units_required) })} />}
+                      </dd>
                     </div>)}
                   </dl>
                   {linked.map(({ link, index }) => {
@@ -262,5 +288,5 @@ export default function OrderProduction({ orderId, onLinksSaved }) {
         </form>
       )}
     </section>
-  );
+  </>;
 }

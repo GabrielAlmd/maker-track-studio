@@ -16,6 +16,7 @@
    Sales allocations before relying on a backup.
 
 **Import replaces the workspace's database records; it does not merge them.**
+In v1.2.0, the selected ZIP and replacement consequences are shown in a confirmation dialog. Cancel or Escape retains the selection and does not import.
 Export current data first, stop other users' work, select the intended ZIP and
 choose **Import Backup**. After successful restore, refresh other browser devices
 and verify records. The runtime retains a recovery ZIP before replacement;
@@ -66,6 +67,7 @@ See the [diagnostics guide](DIAGNOSTICS.md) for log rotation and details.
    impressão e alocações de vendas antes de confiar na cópia.
 
 **A importação substitui os registos da base de dados; não junta os dados.**
+Na v1.2.0, a confirmação apresenta o ZIP selecionado e as consequências da substituição. Cancelar ou premir Escape mantém a seleção e não importa os dados.
 Exporte primeiro o estado atual, interrompa o trabalho dos restantes utilizadores,
 selecione o ZIP e importe. Depois, atualize os outros navegadores e confirme os
 registos. A aplicação guarda uma cópia de recuperação antes da substituição,

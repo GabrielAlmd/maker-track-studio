@@ -1,3 +1,4 @@
+import CostExplanation, { CostFacts } from '../../../components/ui/CostExplanation';
 import { readAttempt } from '../../../drafts/storage';
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -169,13 +170,28 @@ function CommercialDetail({ kind, id, budgetId, documentRevision, revision }) {
           ['markup', formatPercentage(record.markup_percent)],
         ].map(([label, value]) => <div key={label}><dt>{t(`business.${label}`)}</dt><dd className="font-semibold">{value}</dd></div>)}
       </dl>
+      <CostExplanation>
+        <p>{t('costExplanation.proposal')}</p>
+        <CostFacts rows={[
+          [t('costExplanation.budgetRevision'), record.budget_revision],
+          [t('costExplanation.gross'), formatCurrencyFromCents(record.gross_cents)],
+          [t('costExplanation.lineDiscount'), formatCurrencyFromCents(record.line_discount_cents)],
+          [t('costExplanation.orderDiscount'), formatCurrencyFromCents(record.order_discount_cents)],
+        ]} />
+        <p>{t('helpTopics.discounts.body')}</p>
+        <p>{t('helpTopics.margin-markup.body')}</p>
+      </CostExplanation>
       {revision ? <Link className="page-action page-action-secondary" to={`${pathFor(kind)}/${id}`}>{t('business.backToProposal')}</Link>
         : record.issued_at && <Link className="page-action page-action-secondary" to={`?document=${record.revision}`}>{t('business.viewDocument')}</Link>}
       {!revision && !record.issued_at && !record.terms.valid_until && <p className="text-sm ui-text-muted">{t('business.validityRequired')}</p>}
     </section>}
     {!revision && <ProposalEditor key={record?.revision ?? budget.id} record={record} budget={budget} customers={customers} command={command} onSave={save} onReload={refetch} onRetryCommit={retry}
-      onIssue={record && !record.issued_at ? async requestOptions => {
-        if (await command.run(`${path}/issue`, { expected_revision: record.revision }, undefined, { requestOptions })) await refetch();
+      onIssue={record && !record.issued_at ? async draft => {
+        const issued = await command.run(`${path}/issue`, { expected_revision: record.revision }, undefined, { requestOptions: draft.requestOptions });
+        if (issued) {
+          draft.saved();
+          navigate(`?document=${issued.revision}`, { replace: true });
+        }
       } : undefined} />}
     {!revision && record && <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('business.history')}</h2>

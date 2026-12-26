@@ -73,10 +73,10 @@ function PurchaseModal({ purchase, filaments, onClose, onSaved }) {
       };
       if (isEdit) {
         await updateFilamentPurchase(purchase.id, payload);
-        toast.success(t('purchases.updated'));
+        toast.success(t('purchases.updated'), { className: 'purchase-success-notice' });
       } else {
         await createFilamentPurchase(payload);
-        toast.success(t('purchases.saved'));
+        toast.success(t('purchases.saved'), { className: 'purchase-success-notice' });
       }
       onSaved();
     } catch (error) {
@@ -191,7 +191,7 @@ function Purchases() {
     setDeletingId(id);
     try {
       await deleteFilamentPurchase(id);
-      toast.success(t('purchases.deleted'));
+      toast.success(t('purchases.deleted'), { className: 'purchase-success-notice' });
       refetch();
     } catch {
       // toasted by interceptor

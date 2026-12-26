@@ -5,6 +5,7 @@ import SalesOrder from '../modules/sales/pages/SalesOrder';
 import * as salesService from '../modules/sales/services/salesService';
 import * as modelService from '../services/modelService';
 import * as printJobService from '../services/printJobService';
+import * as businessService from '../modules/sales/services/businessService';
 
 vi.mock('../modules/sales/services/salesService', () => ({
   createSalesChannel: vi.fn(), createSalesOrder: vi.fn(), deleteSalesOrder: vi.fn(), getCompatiblePrintJobs: vi.fn(), getPrintJobAllocations: vi.fn(),
@@ -50,6 +51,37 @@ describe('Sales Order workflow', () => {
     salesService.updateSalesOrder.mockResolvedValue(makeOrder());
     salesService.updateSalesOrderStatus.mockResolvedValue(makeOrder('confirmed'));
     salesService.deleteSalesOrder.mockResolvedValue();
+  });
+
+  it('refreshes the authoritative financial summary after cancelling an unshipped remainder', async () => {
+    const order = { ...makeOrder('confirmed'), workflow_version: 2, legacy_write_supported: false };
+    const cancelledOrder = { ...order, fulfilment_status: 'cancelled', profitability: { state: 'not_calculated', revenue_cents: 5000 } };
+    const ledger = { payment_status: 'unpaid', invoice_status: 'not_invoiced', entries: [], balance_cents: 5000 };
+    let cancelled = false;
+    salesService.getSalesOrder.mockImplementation(async () => cancelled ? cancelledOrder : order);
+    salesService.getOrderAcceptance.mockResolvedValue(null);
+    salesService.getOrderProduction.mockResolvedValue({ status: 'complete', revision: 1, editable: false, items: [] });
+    const read = vi.spyOn(businessService, 'getRecord').mockImplementation(async path => path.endsWith('/finance')
+      ? ledger : { status: 'unfulfilled', can_cancel: !cancelled, cancelled, lines: [] });
+    const save = vi.spyOn(businessService, 'saveRecord').mockImplementation(async () => { cancelled = true; return {}; });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const user = userEvent.setup();
+      renderOrder('/business/orders/order-1?section=financials');
+      let summary = within(await screen.findByRole('region', { name: 'Financial summary' }));
+      expect(summary.getByText('€26.00')).toBeInTheDocument();
+      await user.click(screen.getByRole('link', { name: 'Production', exact: true }));
+      await user.click(await screen.findByRole('button', { name: 'Cancel unshipped remainder' }));
+      await waitFor(() => expect(save).toHaveBeenCalledWith('orders/order-1/cancel-remainder', expect.any(Object), 'put'));
+      await user.click(await screen.findByRole('link', { name: 'Financials', exact: true }));
+      summary = within(await screen.findByRole('region', { name: 'Financial summary' }));
+      expect(summary.queryByText('€26.00')).not.toBeInTheDocument();
+      expect(summary.getByText('Net profit').nextElementSibling).toHaveTextContent('Not calculated');
+    } finally {
+      read.mockRestore();
+      save.mockRestore();
+      confirm.mockRestore();
+    }
   });
 
   it('saves verified run allocations for a proposal-backed order and preserves edits after a capacity conflict', async () => {

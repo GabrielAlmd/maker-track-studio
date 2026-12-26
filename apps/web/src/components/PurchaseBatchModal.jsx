@@ -115,7 +115,7 @@ export default function PurchaseBatchModal({ filaments, filamentsLoading, filame
     await createFilamentPurchaseBatch({ ...payload, operation_id: operationId },
       ...(draft.requestOptions ? [draft.requestOptions] : []));
     draft.saved();
-    toast.success(t('purchases.saved'));
+    toast.success(t('purchases.saved'), { className: 'purchase-success-notice' });
     onSaved();
   }
 

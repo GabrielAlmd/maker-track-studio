@@ -3,13 +3,14 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/GabrielAlmd/maker-track-studio/apps/api/desktopruntime"
-	"github.com/GabrielAlmd/maker-track-studio/apps/desktop/updater"
-	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/GabrielAlmd/maker-track-studio/apps/api/desktopruntime"
+	"github.com/GabrielAlmd/maker-track-studio/apps/desktop/updater"
+	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func detectDistribution(platform, arch, exe string) string {
@@ -146,4 +147,31 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		return r.PrepareManualUpgrade(bound, dir, record)
 	})
 	return err != nil
+}
+
+// ExportUpdateInstaller asks the user where to save a manual installation copy.
+// The renderer never supplies a filesystem path. Cancellation is not an error.
+func (a *App) ExportUpdateInstaller() (string, error) {
+	m, err := a.manager()
+	if err != nil {
+		return "", err
+	}
+	status := m.Status()
+	if status.Distribution != "nsis" || status.Phase != "verified" || status.Path == "" {
+		return "", errors.New("unavailable")
+	}
+	title := "Save a copy of the verified installer"
+	if locale, _ := readLocalePreference(); locale.Locale == "pt-PT" {
+		title = "Guardar uma cópia do instalador verificado"
+	}
+	dir, err := wails.OpenDirectoryDialog(a.ctx, wails.OpenDialogOptions{
+		Title: title, DefaultDirectory: updateDownloadsDirectory(),
+	})
+	if err != nil {
+		return "", errors.New("storage")
+	}
+	if dir == "" {
+		return "", nil
+	}
+	return m.ExportInstaller(filepath.Clean(dir), status.Path)
 }

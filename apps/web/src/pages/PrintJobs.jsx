@@ -1,3 +1,4 @@
+import HelpTooltip from '../components/ui/HelpTooltip';
 import useWorkflowDraft from '../drafts/useWorkflowDraft';
 import FormSelect from '../components/ui/FormSelect';
 import SearchableSelect from '../components/ui/SearchableSelect';
@@ -13,7 +14,7 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import toast from 'react-hot-toast';
-import { Loader2, Plus, Printer, Trash2 } from 'lucide-react';
+import { ClipboardList, Loader2, Plus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import Modal from '../components/ui/Modal';
 import PrintJobCard from '../components/PrintJobCard';
@@ -340,7 +341,7 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
         {/* Filaments used */}
         <div>
           <div className="flex justify-between items-center mb-2">
-            <label className="block text-sm font-medium ui-text-secondary">{t('printJobs.filamentsUsed')}</label>
+            <span className="text-sm font-medium ui-text-secondary">{t('printJobs.filamentsUsed')}<HelpTooltip topic="material-consumption" /></span>
             <button
               type="button"
               onClick={addFilamentRow}
@@ -412,7 +413,6 @@ function PrintJobModal({ printJob, models, filaments, filamentsLoading, printers
             {t('printJobs.totalMaterial')}: {filamentRows.reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g · {t('printJobs.verifiedMaterial')}: {filamentRows.filter((row) => row.measurement_state === 'verified').reduce((total, row) => total + (Number(row.weight_used) || 0), 0).toFixed(2)} g
           </p>}
           <StockWarningList requirements={filamentRows} inventory={inventory} />
-          <p className="mt-1 text-xs ui-text-muted">{t('printJobs.materialHelp')}</p>
         </div>
 
         <div className="flex justify-end gap-3 pt-2">
@@ -524,7 +524,7 @@ function PrintJobs() {
         />
       )}
 
-      <PageHeader title={t('printJobs.title')} description={t('printJobs.description')}>
+      <PageHeader icon={ClipboardList} title={t('printJobs.title')} description={t('printJobs.description')}>
         <button className="page-action page-action-secondary" disabled={!activePrinters.length} onClick={() => { setEditingJob(null); setProductionOpen(true); }}>{t('production.plan')}</button>
         <button
           onClick={handleAdd}
@@ -559,7 +559,7 @@ function PrintJobs() {
       <div className="space-y-4">
         {error && <InlineError title={t('printJobs.loadError')} message={printJobs ? t('common.existingDataSafe') : error} onRetry={refetch} />}
         {loading && !printJobs ? <div className="page-panel"><TableSkeleton columns={4} label={t('printJobs.loading')} /></div> : !printJobs || printJobs.length === 0 ? (
-          !error && (list.hasFilters ? <div className="page-panel"><EmptyState filtered title={t('common.noResults')} description={t('printJobs.differentFilter')} action={<button onClick={list.clear} className="page-action page-action-secondary">{t('printJobs.clearSearch')}</button>} /></div> : <div className="page-panel"><EmptyState icon={Printer} title={t('dashboard.noJobs')} description={t('dashboard.noJobsHelp')} action={activePrinters.length ? <button onClick={handleAdd} className="page-action">{t('printJobs.addFirst')}</button> : <a href="#/printers" className="page-action">{t('printJobs.addPrinterFirst')}</a>} /></div>)
+          !error && (list.hasFilters ? <div className="page-panel"><EmptyState filtered title={t('common.noResults')} description={t('printJobs.differentFilter')} action={<button onClick={list.clear} className="page-action page-action-secondary">{t('printJobs.clearSearch')}</button>} /></div> : <div className="page-panel"><EmptyState icon={ClipboardList} title={t('dashboard.noJobs')} description={t('dashboard.noJobsHelp')} action={activePrinters.length ? <button onClick={handleAdd} className="page-action">{t('printJobs.addFirst')}</button> : <a href="#/printers" className="page-action">{t('printJobs.addPrinterFirst')}</a>} /></div>)
         ) : (
           <div className="space-y-4">
             {visibleJobs.length ? visibleJobs.map((job) => (

@@ -4,15 +4,15 @@ import { useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
-import { numberField, textField } from '../utils/businessValidation';
-import { EntityField, Field } from './BusinessFields';
+import { hundredthsField, numberField, textField } from '../utils/businessValidation';
+import { EntityField, Field, HundredthsField } from './BusinessFields';
 
 const priceModes = ['manual', 'markup', 'margin'];
 const discountModes = ['', 'fixed', 'percent'];
 const maxValue = (mode) => mode === 'margin' ? 9999 : mode === 'percent' ? 10000 : Number.MAX_SAFE_INTEGER;
 const selection = (modes) => yup.object({
   mode: yup.string().defined().oneOf(modes),
-  value: yup.number().integer().min(0).required().when('mode', ([mode], field) => field.max(maxValue(mode))),
+  value: hundredthsField(0, Number.MAX_SAFE_INTEGER).when('mode', ([mode], field) => field.max(maxValue(mode))),
 });
 const dateField = yup.string().matches(/^\d{4}-\d{2}-\d{2}$/, { excludeEmptyString: true });
 const schema = yup.object({
@@ -29,13 +29,13 @@ const schema = yup.object({
 });
 const zeroDiscount = { mode: '', value: 0 };
 
-function PricingFields({ register, control, name, modes, error }) {
+function PricingFields({ register, control, name, modes }) {
   const { t } = useTranslation();
   const mode = useWatch({ control, name: `${name}.mode` });
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label={name.endsWith('price') ? 'pricing' : 'discount'} {...register(`${name}.mode`)} options={modes.map((option) => [option, t(`business.mode_${option || 'none'}`)])} />
-    <Field label={mode === 'manual' || mode === 'fixed' ? 'cents' : 'basisPoints'} type="number" min={0} max={maxValue(mode)} step={1}
-      {...register(`${name}.value`)} readOnly={!mode} error={error?.value} />
+    <Field label={name.endsWith('price') ? 'pricing' : 'discount'} helpTopic={name.endsWith('price') ? 'margin-markup' : 'discounts'} {...register(`${name}.mode`)} options={modes.map((option) => [option, t(`business.mode_${option || 'none'}`)])} />
+    <HundredthsField label={mode === 'manual' || mode === 'fixed' ? 'amountEuros' : 'ratePercent'}
+      control={control} name={`${name}.value`} readOnly={!mode} />
   </div>;
 }
 
@@ -83,12 +83,12 @@ export default function ProposalEditor({ record, budget, customers, onSave, comm
       {(record?.lines ?? budget.items).map((line, index) => <fieldset key={line.budget_line_id ?? line.id} className="space-y-3 rounded-lg border ui-border-subtle p-4">
         <legend className="px-2 font-semibold">{t('sales.itemNumber', { number: index + 1 })}</legend>
         <Field label="description" required maxLength={200} {...register(`lines.${index}.description`)} error={errors.lines?.[index]?.description} />
-        <PricingFields register={register} control={control} name={`lines.${index}.price`} modes={priceModes} error={errors.lines?.[index]?.price} />
-        <PricingFields register={register} control={control} name={`lines.${index}.discount`} modes={discountModes} error={errors.lines?.[index]?.discount} />
+        <PricingFields register={register} control={control} name={`lines.${index}.price`} modes={priceModes} />
+        <PricingFields register={register} control={control} name={`lines.${index}.discount`} modes={discountModes} />
       </fieldset>)}
       <fieldset className="rounded-lg border ui-border-subtle p-4">
         <legend className="px-2 font-semibold">{t('business.orderDiscount')}</legend>
-        <PricingFields register={register} control={control} name="order_discount" modes={discountModes} error={errors.order_discount} />
+        <PricingFields register={register} control={control} name="order_discount" modes={discountModes} />
       </fieldset>
       {command.conflict && onReload && <button type="button" className="page-action page-action-secondary"
         onClick={() => draft.reload(onReload)}>{t('drafts.reviewLatest')}</button>}
@@ -96,7 +96,7 @@ export default function ProposalEditor({ record, budget, customers, onSave, comm
       <div className="flex flex-wrap gap-2">
         <button className="page-action" type="submit">{t('business.saveDraft')}</button>
         {onIssue && <button type="button" className="page-action page-action-secondary"
-          disabled={!record.terms.valid_until || draft.dirty || Boolean(draft.previousAttempt)} onClick={() => onIssue(draft.requestOptions)}>{t('business.issue')}</button>}
+          disabled={!record.terms.valid_until || draft.dirty || Boolean(draft.previousAttempt)} onClick={() => onIssue(draft)}>{t('business.issue')}</button>}
       </div>
     </fieldset>
   </form>;

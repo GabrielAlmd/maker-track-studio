@@ -1,7 +1,7 @@
 import DraftControls from '../../../drafts/DraftControls';
 import useWorkflowDraft from '../../../drafts/useWorkflowDraft';
 import FormSelect from '../../../components/ui/FormSelect';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -10,8 +10,10 @@ import { Loader2, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import PageHeader from '../../../components/ui/PageHeader';
+import SectionHeader from '../../../components/ui/SectionHeader';
 import HelpTooltip from '../../../components/ui/HelpTooltip';
 import { InlineError, LoadingState } from '../../../components/ui/PageState';
+import { useApi } from '../../../hooks/useApi';
 import OrderHistory from '../components/OrderHistory';
 import OrderFinance from '../components/OrderFinance';
 import OrderDocuments from '../components/OrderDocuments';
@@ -39,6 +41,7 @@ import {
 } from '../services/salesService';
 import { formatCurrency, formatCurrencyFromCents, formatDate, formatNumber } from '../../../utils/formatters';
 import { suggestedUnitPrice, unitCostFromPrintJobs } from '../utils/salesPricing';
+import { getRecord } from '../services/businessService';
 
 const PAYMENT = ['unpaid', 'paid', 'refunded'];
 const NEXT_STATUS = { draft: 'confirmed', confirmed: 'preparing', preparing: 'ready_to_ship', ready_to_ship: 'shipped', shipped: 'completed' };
@@ -94,6 +97,8 @@ function SalesOrder() {
   const isNew = !id;
   const [params] = useSearchParams();
   const activeSection = sections.includes(params.get('section')) ? params.get('section') : 'summary';
+  const activeStep = params.get('step');
+  const workPanel = useRef(null);
   const visible = (section) => isNew || activeSection === section;
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -205,6 +210,9 @@ function SalesOrder() {
   }, [applyOrder, id, isNew, reset, t]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    workPanel.current?.focus();
+  }, [activeSection, activeStep, loading]);
 
   useEffect(() => {
     if (!pendingChannelID || !channels.some((channel) => channel.id === pendingChannelID)) return;
@@ -235,6 +243,19 @@ function SalesOrder() {
   }, [jobCache, linkedJobs, t]);
 
   const businessOrder = order?.workflow_version === 2;
+  const financeOrderId = businessOrder ? order.id : null;
+  const fetchFinance = useCallback(async () => {
+    if (!financeOrderId) return null;
+    const [ledger, currentOrder] = await Promise.all([
+      getRecord(`orders/${financeOrderId}/finance`),
+      getSalesOrder(financeOrderId),
+    ]);
+    return { orderId: financeOrderId, ledger, profitability: currentOrder.profitability, fulfilmentStatus: currentOrder.fulfilment_status };
+  }, [financeOrderId]);
+  const finance = useApi(fetchFinance);
+  const financeSnapshot = !finance.loading && !finance.error && finance.data?.orderId === financeOrderId ? finance.data : null;
+  const ledger = financeSnapshot?.ledger;
+  const financialSummary = businessOrder ? financeSnapshot : { profitability: order?.profitability, fulfilmentStatus: order?.fulfilment_status };
   const quickSale = order?.source === 'quick_sale';
   const modelKey = businessOrder ? '' : watchedItems.map((item) => item?.model_id).filter(Boolean).join('|');
   useEffect(() => {
@@ -387,6 +408,7 @@ function SalesOrder() {
       {!isNew && <nav aria-label={t('business.orderSections')} className="mb-5 flex flex-wrap gap-2">
         {sections.map((section) => {
           const next = new URLSearchParams(params);
+          next.delete('step');
           if (section === 'summary') next.delete('section');
           else next.set('section', section);
           return <Link key={section} to={{ search: next.toString() }} aria-current={activeSection === section ? 'page' : undefined}
@@ -399,7 +421,40 @@ function SalesOrder() {
         onClick={() => allocationDraft.reload(() => { setSubmitError(null); load(); })}>{t('drafts.reviewLatest')}</button>}
       {submitError && <div className="mb-5 page-form-error" role="alert">{submitError}</div>}
       {actionLoading && <p className="mb-5 flex items-center gap-2 text-sm ui-text-secondary" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t('sales.updatingOrder')}</p>}
-      {!isNew && <div className="mb-5 flex flex-wrap items-center gap-4"><SalesOrderStatus fulfilmentStatus={order.fulfilment_status} paymentStatus={order.payment_status} labelled />{order.fulfilment_status === 'completed' && <span className="text-sm ui-text-secondary">{t('sales.completedFrozen')}</span>}</div>}
+      {!isNew && <div className="mb-5 flex flex-wrap items-center gap-4">
+        <SalesOrderStatus fulfilmentStatus={financeSnapshot?.fulfilmentStatus ?? order.fulfilment_status} ledgerPayment={businessOrder}
+          paymentStatus={businessOrder ? ledger?.payment_status : order.payment_status} labelled />
+        {businessOrder && finance.error && !visible('financials') && <button type="button" className="page-action page-action-secondary" onClick={finance.refetch}>
+          {t('business.refreshFinance')}
+        </button>}
+        {order.fulfilment_status === 'completed' && <span className="text-sm ui-text-secondary">{t('sales.completedFrozen')}</span>}
+      </div>}
+
+      {businessOrder && !editableDetails && <div hidden={!visible('summary') && !visible('production')}
+        className={visible('summary') ? 'mb-5 grid gap-3 lg:grid-cols-3' : 'mb-5 space-y-6'}>
+        <OrderProduction key={`${id}:${cancelRevision}`} orderId={id} summary={visible('summary')}
+          panelRef={visible('production') && activeStep === 'production' ? workPanel : undefined}
+          onLinksSaved={() => {
+            setAllocationRevision(previous => previous + 1);
+            finance.refetch();
+          }} />
+        <OrderFulfilment key={id} id={id} allocationRevision={allocationRevision} summary={visible('summary')}
+          panelRef={visible('production') && activeStep === 'fulfilment' ? workPanel : undefined}
+          onRecorded={finance.refetch} onCancelled={() => {
+            load();
+            finance.refetch();
+            setCancelRevision(previous => previous + 1);
+          }} />
+        {visible('summary') && <section className="page-panel p-4">
+          <SectionHeader title={t('business.financeTitle')} />
+          {ledger && <p className="text-sm ui-text-secondary">
+            {t('business.balance_cents')} <strong className="metric-number">{formatCurrencyFromCents(ledger.balance_cents)}</strong>
+          </p>}
+          <Link to="?section=financials&step=financials" className="page-action page-action-secondary mt-3">
+            {t(ledger?.balance_cents > 0 ? 'business.openPayment' : 'business.openFinance')}
+          </Link>
+        </section>}
+      </div>}
 
       {!isNew && acceptance && visible('summary') && (
         <section className="page-panel mb-6 p-5 sm:p-6">
@@ -482,14 +537,9 @@ function SalesOrder() {
         <div className="space-y-6">
           <section hidden={!visible('summary')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.orderDetails')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><div><dt className="text-xs ui-text-muted">{t('sales.orderDate')}</dt><dd>{formatDate(order.order_date)}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.channel')}</dt><dd>{order.sales_channel?.name ?? t('sales.noChannel')}</dd></div><div><dt className="text-xs ui-text-muted">{t('sales.notes')}</dt><dd>{order.notes || t('common.notRecorded')}</dd></div></dl></section>
           <section hidden={!visible('summary') && (businessOrder || !visible('production'))} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.items')}</h2><div className="mt-4 divide-y ui-divide-subtle">{watchedItems.map((item, index) => <article key={item.client_id} className="py-5 first:pt-0 last:pb-0"><div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-semibold ui-text-primary">{item.model_name_snapshot}</h3><p className="text-sm ui-text-muted">{t('sales.itemQuantityAndPrice', { quantity: formatNumber(item.quantity), price: formatCurrencyFromCents(order.items[index].unit_price_cents) })}</p></div><div className="text-right"><span className="block text-xs ui-text-muted">{t('sales.lineTotal')}</span><span className="font-semibold tabular-nums ui-text-primary">{formatCurrencyFromCents(order.items[index].net_cents ?? order.items[index].unit_price_cents * item.quantity)}</span></div></div>{!businessOrder && <div hidden={!visible('production')}><SalesAllocationEditor item={item} entry={jobCache[item.model_id]} allocations={allocations[item.client_id]} editable={editableAllocations && !allocationDraft.pending && !allocationDraft.waiting && !actionLoading} error={allocationErrors[item.client_id]} onChange={(jobId, value) => changeAllocation(item.client_id, jobId, value)} onRetry={() => loadJobs(item.model_id, true)} defaultOpen /></div>}</article>)}</div>{allocationErrors.general && <p className="mt-4 page-form-error" role="alert">{allocationErrors.general}</p>}{editableAllocations && visible('production') && <div className="mt-4 flex justify-end"><button type="button" onClick={saveAllocations} disabled={actionLoading || allocationDraft.pending || allocationDraft.waiting} className="page-action">{t('sales.saveAllocations')}</button></div>}</section>
-          {businessOrder && visible('production') && <OrderFulfilment key={id} id={id} allocationRevision={allocationRevision} onCancelled={() => {
-            load();
-            setCancelRevision(previous => previous + 1);
-          }} />}
-          {businessOrder && <div hidden={!visible('production')}><OrderProduction key={`${id}:${cancelRevision}`} orderId={id}
-            onLinksSaved={() => setAllocationRevision(previous => previous + 1)} /></div>}
           <section hidden={!visible('financials')} className="page-panel p-5 sm:p-6"><h2 className="text-lg font-semibold ui-text-primary">{t('sales.additionalCosts')}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['packaging_cost_cents', 'packaging'], ['shipping_cost_cents', 'shipping'], ['platform_fee_cents', 'platformFee'], ['other_cost_cents', 'other']].map(([name, key]) => <div key={name}><dt className="text-xs ui-text-muted">{t(`sales.${key}`)}</dt><dd>{formatCurrencyFromCents(order[name])}</dd></div>)}</dl></section>
-          {visible('financials') && <SalesFinancialSummary profitability={order.profitability} fulfilmentStatus={order.fulfilment_status} />}
+          {visible('financials') && financialSummary &&
+            <SalesFinancialSummary profitability={financialSummary.profitability} fulfilmentStatus={financialSummary.fulfilmentStatus} />}
         </div>
       )}
 
@@ -499,7 +549,10 @@ function SalesOrder() {
       {!isNew && editableDetails && activeSection === 'financials' &&
         <SalesFinancialSummary profitability={order.profitability} fulfilmentStatus={order.fulfilment_status} preview={preview} />}
       {!isNew && activeSection === 'financials' && businessOrder &&
-        <OrderFinance quickSale={quickSale} orderId={order.id} onSaved={load} />}
+        <div ref={activeStep === 'financials' ? workPanel : undefined} tabIndex={-1} role="region" aria-label={t('business.financeTitle')}>
+          <OrderFinance key={order.id} quickSale={quickSale} orderId={order.id}
+            finance={{ ...finance, data: ledger, loading: finance.loading || (!ledger && !finance.error) }} />
+        </div>}
       {!isNew && activeSection === 'documents' && <OrderDocuments key={order.id} orderId={order.id} acceptance={acceptance?.document ? acceptance.revision : null} />}
       {!isNew && activeSection === 'history' && <OrderHistory key={acceptance?.revision.revision} order={order} latest={acceptance?.revision} />}
       {!isNew && (visible('summary') || visible('financials')) && order.legacy_write_supported !== false && <section className="page-panel mt-6 p-5 sm:p-6" aria-labelledby="sales-lifecycle"><h2 id="sales-lifecycle" className="text-lg font-semibold ui-text-primary">{t('sales.lifecycle')}</h2><p className="mt-1 text-sm ui-text-muted">{t('sales.lifecycleHelp')}</p><div className="mt-5 grid gap-5 xl:grid-cols-2"><div hidden={!visible('financials')}><h3 className="text-sm font-semibold ui-text-primary">{t('sales.paymentStatus')}</h3><div className="mt-2 flex flex-wrap items-end gap-3"><label className="sr-only" htmlFor="sales-payment-status">{t('sales.paymentStatus')}</label><select id="sales-payment-status" value={paymentStatus} onChange={(event) => setPaymentStatus(event.target.value)} className="rounded-md border ui-border-default px-3 py-2">{PAYMENT.map((status) => <option key={status} value={status}>{t(`sales.payment.${status}`)}</option>)}</select><button type="button" onClick={savePayment} disabled={actionLoading || allocationDraft.dirty || detailsGuard.dirty || paymentStatus === order.payment_status} className="page-action page-action-secondary">{t('sales.updatePayment')}</button></div></div>{visible('summary') && NEXT_STATUS[order.fulfilment_status] && <div><h3 className="text-sm font-semibold ui-text-primary">{t('sales.fulfilmentStatus')}</h3><p className="mt-1 text-xs ui-text-muted">{t('sales.nextStatusHelp', { status: t(`sales.fulfilment.${NEXT_STATUS[order.fulfilment_status]}`) })}</p><button type="button" onClick={() => changeStatus(NEXT_STATUS[order.fulfilment_status])} disabled={actionLoading || allocationDraft.dirty || detailsGuard.dirty} className="page-action mt-2">{t('sales.moveToStatus', { status: t(`sales.fulfilment.${NEXT_STATUS[order.fulfilment_status]}`) })}</button></div>}</div>{visible('summary') && !['completed', 'cancelled'].includes(order.fulfilment_status) && <div className="mt-5 border-t ui-border-subtle pt-4"><h3 className="text-sm font-semibold ui-text-danger">{t(order.fulfilment_status === 'draft' ? 'sales.dangerZone' : 'sales.cancelOrder')}</h3><p className="mt-1 text-xs ui-text-muted">{t(order.fulfilment_status === 'draft' ? 'sales.dangerZoneHelp' : 'sales.cancelHelp')}</p><div className="mt-3 flex flex-wrap gap-3"><button type="button" onClick={() => changeStatus('cancelled')} disabled={actionLoading || allocationDraft.dirty || detailsGuard.dirty} className="rounded-md border ui-border-danger px-4 py-2 text-sm ui-text-danger">{t('sales.cancelOrder')}</button>{order.fulfilment_status === 'draft' && <button type="button" onClick={removeOrder} disabled={actionLoading} className="button-danger rounded-md px-4 py-2 text-sm">{t('sales.deleteOrder')}</button>}</div></div>}</section>}

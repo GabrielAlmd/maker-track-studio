@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/inventory"
 	"github.com/GabrielAlmd/maker-track-studio/apps/api/models"
@@ -18,16 +19,23 @@ type fulfilmentEvent struct {
 	Remaining int64 `json:"remaining"`
 }
 type fulfilmentLine struct {
-	Allocation uuid.UUID         `json:"allocation_id"`
-	Product    uuid.UUID         `json:"product_id"`
-	RunItem    uuid.UUID         `json:"run_item_id"`
-	Name       string            `json:"name"`
-	Revision   int64             `json:"revision"`
-	Reservable int64             `json:"reservable"`
-	Reserved   int64             `json:"reserved"`
-	Shipped    int64             `json:"shipped"`
-	Returned   int64             `json:"returned"`
-	Events     []fulfilmentEvent `json:"events"`
+	Allocation uuid.UUID             `json:"allocation_id"`
+	Product    uuid.UUID             `json:"product_id"`
+	RunItem    uuid.UUID             `json:"run_item_id"`
+	Name       string                `json:"name"`
+	Production *fulfilmentProduction `json:"production,omitempty"`
+	Revision   int64                 `json:"revision"`
+	Reservable int64                 `json:"reservable"`
+	Reserved   int64                 `json:"reserved"`
+	Shipped    int64                 `json:"shipped"`
+	Returned   int64                 `json:"returned"`
+	Events     []fulfilmentEvent     `json:"events"`
+}
+type fulfilmentProduction struct {
+	RunItem     uuid.UUID `gorm:"column:run_item_id" json:"-"`
+	PrintDate   time.Time `json:"print_date"`
+	PrinterName string    `json:"printer_name,omitempty"`
+	SourceLabel string    `json:"source_label,omitempty"`
 }
 type fulfilment struct {
 	CanCancel bool             `json:"can_cancel"`
@@ -127,6 +135,32 @@ func orderFulfilment(tx *gorm.DB, id uuid.UUID) (fulfilment, error) {
 		doc.Status = "partially_shipped"
 	}
 	return doc, nil
+}
+
+// Display context comes from the verified run and its execution snapshot.
+// The write path still uses only the allocation and ledger projection.
+func addFulfilmentProduction(tx *gorm.DB, doc *fulfilment) error {
+	if len(doc.Lines) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(doc.Lines))
+	for _, line := range doc.Lines {
+		ids = append(ids, line.RunItem)
+	}
+	var rows []fulfilmentProduction
+	if err := storage.ProductionSources(tx).Select(`item.id AS run_item_id, job.print_date, run.source_label,
+		COALESCE(json_extract(run.cost, '$.printer.printer_name'), '') AS printer_name`).
+		Where("item.id IN ?", ids).Scan(&rows).Error; err != nil {
+		return err
+	}
+	byRunItem := make(map[uuid.UUID]*fulfilmentProduction, len(rows))
+	for i := range rows {
+		byRunItem[rows[i].RunItem] = &rows[i]
+	}
+	for i := range doc.Lines {
+		doc.Lines[i].Production = byRunItem[doc.Lines[i].RunItem]
+	}
+	return nil
 }
 
 type fulfilmentInput struct {
@@ -265,6 +299,9 @@ func OrderFulfilment(db *gorm.DB) gin.HandlerFunc {
 					return storage.FreezeDispatchedProduction(tx, id)
 				}
 			default:
+				if err := addFulfilmentProduction(tx, &doc); err != nil {
+					return err
+				}
 				result = doc
 			}
 			return err
