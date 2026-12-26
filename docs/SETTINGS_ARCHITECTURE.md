@@ -3,7 +3,7 @@
 MakerTrack Studio groups preferences under one compact, horizontal Settings navigation:
 
 - **Appearance** changes the theme immediately and persists it locally.
-- **Costs & Calculations** loads configuration only when opened and retains its existing Save/Discard workflow.
+- **Costs & Calculations** loads configuration when opened and retains its Save/Discard workflow. The shared draft guard asks for confirmation before leaving with unsaved edits. Cancelling keeps the edits and focus in the current workflow. Confirming discard leaves the saved settings unchanged. The guard adds no persisted draft for this form. See the [calculation settings continuity report](development/ux-audit-v1.2.0/calculation-settings-continuity.md).
 - **Features** controls optional local workflows.
 - **Data Migration** imports CSV/XLSX records through mapping, validation and preview before one transactional write.
 - **Software Updates** appears in Desktop when the native updater bridge is available. It owns channel, frequency, consent, release notes, progress and the manual backup handoff. Preferences are per user, outside the business database. See the [desktop update contract](architecture/DESKTOP_UPDATES.md).
