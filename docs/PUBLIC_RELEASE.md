@@ -3,8 +3,9 @@
 Maker Track Studio is open source under the MIT License. Get published Windows
 and Linux Desktop packages and the LAN-only Self-Hosted image reference from the
 [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
-For the v1.1.0 source tree see the [release notes](RELEASE_NOTES_1.1.0.md) and
-[qualification record](RELEASE_READINESS_1.1.0.md).
+For v1.2.0 see the [release notes](RELEASE_NOTES_1.2.0.md) and
+[qualification record](RELEASE_READINESS_1.2.0.md). The previous stable
+[v1.1.0 record](RELEASE_READINESS_1.1.0.md) remains the upgrade baseline evidence.
 
 For each candidate, maintainers must record evidence for these gates:
 

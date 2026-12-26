@@ -12,7 +12,7 @@ Direction C keeps Direction A’s structure and uses small graphics where they h
 
 [Empty setup](screenshots/c-empty-light-pt-PT.png) · [Loading jobs](screenshots/c-loading-dark-en.png) · [Unavailable cost composition](screenshots/c-unavailable-dashboard-light-en.png) · [Missing job result](screenshots/c-unavailable-production-dark-pt-PT.png) · [Missing order production result](screenshots/c-unavailable-business-light-en.png)
 
-The [interactive preview](http://127.0.0.1:5173/visual/ux-03/?direction=c) uses the existing local Vite development server from `apps/web`. Select **Data unavailable** to exercise missing values. Use the same controls to compare A, B and C. The review entry is outside the product build.
+The [historical interactive preview](https://github.com/GabrielAlmd/maker-track-studio/blob/df4c1aa1de2f5a97003846e551eff56e8fcd9809/apps/web/visual/ux-03/index.html) can be reproduced from the immutable RC.2 checkout using its local Vite server and synthetic fixtures. It was never part of the production entry or permanent regression catalogue. For current application screens, use the [permanent catalogue](../../screenshots/README.md).
 
 ## A, B and C on identical fixtures
 

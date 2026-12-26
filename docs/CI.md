@@ -33,8 +33,7 @@ recovery and purchase reuse in Chromium through authenticated HTTPS and the
 real disposable SQLite API. A failed functional assertion fails the existing
 LAN job. The visual job checks the curated English and Portuguese (Portugal)
 catalogue against reviewed images. See the
-[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for the workflow
-evidence and the checks that require the final release artifacts.
+[v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for the current workflow evidence and outstanding stable gates. The [v1.1.0 record](RELEASE_READINESS_1.1.0.md) preserves the previous release evidence.
 
 Heavy jobs start after successful preflight and run in parallel. Both publishers
 explicitly require their dependencies to succeed: a failed, skipped or cancelled

@@ -219,13 +219,13 @@ historical allocation—deletion returns `409 Conflict`. The reference check and
 deletion take SQLite's writer lock so a concurrent allocation cannot race with
 deletion. Allocations are neither cascaded nor silently nulled by the API.
 
-### Navigation and compatibility in v1.1.0
+### Navigation and compatibility
 
 **Business Operations** opens the Overview with recent orders and pending
 actions. Open **Orders** for existing records and the legacy order form. Use
 [Quick Sale](BUSINESS_QUICK_SALE.md) for direct sales or
 [Customers, Budgets](BUSINESS_BUDGETS.md) and [Proposals](BUSINESS_PROPOSALS.md)
-for formal orders. The order detail sections use the same persistent order ID.
+for formal orders. The order detail sections use the same persistent order ID. v1.2.0 surfaces separate Production, Fulfilment and Payment actions, recognizable lot labels, localized euro/percentage inputs and canonical recorded financial summaries. Internal cost disclosures are not customer-facing documents.
 
 Browser and desktop bookmarks under `#/sales`, `#/sales/new` and
 `#/sales/:id` redirect to their matching `#/business/orders` views.
@@ -326,7 +326,7 @@ those builds rather than editing a newer archive's manifest.
 Use the [Business Operations workflow](BUSINESS_PROPOSALS.md#record-invoices-and-payments)
 for invoices and partial payments, and the fulfilment workflow below for
 inspected returns. VAT/tax accounting, multi-currency and marketplace
-integrations remain outside the scope of v1.1.0.
+integrations remain outside the scope of v1.2.0.
 
 ## Reserve and ship finished goods
 

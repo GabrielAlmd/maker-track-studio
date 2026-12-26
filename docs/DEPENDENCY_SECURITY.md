@@ -69,6 +69,10 @@ for `2792af9` reported zero findings in both locked npm audits. The configured
 Go source and native image gates passed. See the
 [v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for run and artifact identities.
 
+## v1.2.0 dependency update
+
+[PR #161](https://github.com/GabrielAlmd/maker-track-studio/pull/161) updated Vite to 7.3.8 and the locked semver dependency to 6.3.2. Both locked full and production audits reported zero findings on the recorded remediation revision on 21 December 2026. See the [focused R2 evidence](development/ux-audit-v1.2.0/development-dependency-security.md) for advisories and exposure, and the [v1.2.0 qualification](RELEASE_READINESS_1.2.0.md) for the later RC.2 workflow. PR #164 additionally updates locked Axios 1.20.0 → 1.23.0, parse5 8.0.1 → 8.1.1 and entities 8.0.0 → 9.0.0, and removes the now-unused proxy-from-env lock entry. The RC.2 workflow passed the configured dependency gates. These are revision-specific results, not a guarantee of current or unknown vulnerability absence.
+
 ## Historical validation
 
 Local source validation on 2026-10-31 found no reachable Go vulnerabilities.

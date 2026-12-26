@@ -8,7 +8,7 @@ Use this example in a disposable workspace, not over your existing records.
 All names and amounts below are fictional. For your own workspace, enter your
 actual costs. Install from the official [Releases](https://github.com/GabrielAlmd/maker-track-studio/releases)
 and follow the [Desktop guide](../apps/desktop/README-DISTRIBUTION.md#english) or
-[Self-Hosted guide](SELF_HOSTED.md). The multi-plate example below uses v1.1.0.
+[Self-Hosted guide](SELF_HOSTED.md). This guide applies to v1.2.0. Open the optional setup guidance on the Dashboard to track progress or skip it; you can reopen it later. The searchable in-app Help Center and contextual help work offline. The steps below remain a standalone worked example.
 
 ### 1. Set starting costs
 
@@ -94,7 +94,7 @@ Experimente numa instalação descartável, sem substituir os seus registos.
 Os nomes e valores são fictícios. Para utilização real, introduza os seus custos.
 Descarregue a aplicação das [versões oficiais](https://github.com/GabrielAlmd/maker-track-studio/releases)
 e siga o [guia Desktop](../apps/desktop/README-DISTRIBUTION.md#português) ou
-[guia do servidor em LAN (em inglês)](SELF_HOSTED.md). O exemplo de várias placas abaixo utiliza a v1.1.0.
+[guia do servidor em LAN (em inglês)](SELF_HOSTED.md). Este guia aplica-se à v1.2.0. Abra a configuração opcional no painel para acompanhar o progresso ou ignore-a; pode voltar a abri-la. O Centro de Ajuda pesquisável e as explicações contextuais funcionam offline. Os passos seguintes são um exemplo independente.
 
 1. Em **Definições > Custos e cálculos**, escolha o modo **Simples**: eletricidade
    **0,20 €/hora**, desgaste **0,30 €/hora**, trabalho **12 €/hora** e fator de
@@ -147,12 +147,12 @@ e exportação/importação ZIP confirmados. Esta verificação não qualifica o
 instaladores, Wails, LAN nem a atualização da v1.0.0. Na altura, esses pontos
 estavam pendentes no registo de preparação.
 
-## Multiple plates in v1.1.0 / Várias placas na v1.1.0
+## Multiple plates / Várias placas
 
-In v1.1.0, open **Print Jobs > Plan production** to record separate physical runs. Enter actual time,
+In v1.2.0, open **Print Jobs > Plan production** to record separate physical runs. Enter actual time,
 measured material and accepted or rejected pieces when completing each run.
 Only verified output enters finished stock. [Production lifecycle](PRODUCTION_LIFECYCLE.md)
 
-Na v1.1.0, abra **Impressões > Planear produção** para registar cada execução.
+Na v1.2.0, abra **Impressões > Planear produção** para registar cada execução.
 Ao concluir, indique o tempo real, o material consumido e as peças aceites ou
 rejeitadas. Só as peças aceites e verificadas entram no stock de produtos acabados.

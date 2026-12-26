@@ -3,10 +3,10 @@
 The image workflow builds AMD64 and ARM64 using Buildx
 (native AMD64 and ARM64 build/test runners). The publisher copies the scanned
 OCI archives without rebuilding. Publication occurs through the Desktop release workflow on version tags.
-This guide describes the v1.1.0 source tree. The [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
+This guide describes the v1.2.0 source tree, including the shared offline Help Center and optional setup guidance. The [official stable release](https://github.com/GabrielAlmd/maker-track-studio/releases/latest)
 lists the published image and pinned digest. Use deployment files from the same
 release when installing a published image. See the
-[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for reviewed evidence.
+[v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for reviewed evidence and the v1.1.0 upgrade baseline.
 
 ## Installation
 

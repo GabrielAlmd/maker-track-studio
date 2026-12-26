@@ -74,8 +74,7 @@ Não altere nem copie manualmente os ficheiros internos da base de dados; use se
 
 ### Atualizações de software
 
-A v1.1.0 inclui o gestor de atualizações Desktop. Para atualizar a partir da
-v1.0.1, instale manualmente a nova versão.
+O gestor de atualizações Desktop foi introduzido na v1.1.0. A v1.2.0 acrescenta orientação offline, confirmação de restauro e a opção de guardar uma cópia do instalador NSIS verificado. Para atualizar a partir da v1.0.1, instale manualmente uma versão com o gestor.
 
 Os pacotes compilados localmente, em pedidos de integração ou em execuções
 manuais mostram um identificador como `1.2.0-dev` ou `1.2.0-rc.2.dev` na barra
@@ -175,8 +174,7 @@ Do not edit or copy the internal database files manually; always use backup expo
 
 ### Software Updates
 
-v1.1.0 includes the Desktop update manager. Upgrade from v1.0.1 by installing
-the new version manually.
+The Desktop update manager was introduced in v1.1.0. v1.2.0 adds offline guidance, restore confirmation and the option to save a verified NSIS installer copy. Upgrade from v1.0.1 by manually installing an updater-enabled version.
 
 Local, pull request and manual workflow packages show a development identifier
 such as `1.2.0-dev` or `1.2.0-rc.2.dev` in the sidebar. Update those packages
