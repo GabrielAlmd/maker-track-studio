@@ -96,3 +96,7 @@ characters, valid dates, and nonnegative amounts with a maximum total of 1e9.
 Backups retain both the list and its total. Export before downgrading: older
 versions can edit the numeric total without updating the list, so restore that
 backup before returning to this version if costing settings were changed there.
+
+## v1.2.0 guidance
+
+Contextual help and internal cost disclosures explain rates, calculation basis, captured costs and rounding. Leaving dirty calculation defaults prompts for confirmation; cancelling preserves edits and focus until the user saves or explicitly discards them. These presentation and continuity changes do not replace the canonical costing contracts.

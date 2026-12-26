@@ -14,7 +14,7 @@
 - Optional first-run setup guides you through printers, calculation defaults, materials, models and a first print. Business Operations remains optional.
 - Search the local Help Center and access contextual explanations and task guides in English and Portuguese (Portugal), including offline.
 - Unsaved calculation defaults are protected when navigating away. Workspace restoration requires explicit confirmation before replacement.
-- Updated development dependencies address known Vite and semver advisories.
+- Dependency updates address known Vite and semver advisories and refresh Axios and related npm packages.
 
 ### Upgrade, backup and recovery
 
@@ -45,7 +45,7 @@ Use Self-Hosted only on a trusted LAN behind its authenticated HTTPS proxy, with
 - A configuração inicial opcional orienta a criação de impressoras, revisão dos valores de cálculo, materiais, modelos e primeira impressão. O módulo de Operações Comerciais continua opcional.
 - O Centro de Ajuda local permite pesquisar explicações contextuais e guias de tarefas em inglês e português de Portugal, mesmo sem ligação à Internet.
 - A navegação protege alterações não guardadas aos valores de cálculo. O restauro do espaço de trabalho exige confirmação explícita antes da substituição dos dados.
-- A atualização das dependências de desenvolvimento corrige vulnerabilidades conhecidas do Vite e semver.
+- As atualizações de dependências corrigem vulnerabilidades conhecidas do Vite e semver e atualizam Axios e pacotes npm relacionados.
 
 ### Atualização, cópia de segurança e recuperação
 

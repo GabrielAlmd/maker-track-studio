@@ -4,7 +4,7 @@
 
 The sheets render current and proposed icons in actual 16, 20 and 24 px sizes. View the PNGs at 100% to assess the smallest treatment. The selected and disabled samples use the existing semantic badge and button styles.
 
-The installed Lucide React version is **0.525.0**. [Layout](../../../apps/web/src/components/layout/Layout.jsx), [PageHeader](../../../apps/web/src/components/ui/PageHeader.jsx), KpiCard and PageState use icon component slots or JSX with size and class props. These slots provide the application conventions for placement. The preview uses Lucide’s own `createLucideIcon` helper to give the two custom candidates the same 24 × 24 viewBox, 2 px stroke, rounded caps and joins, and currentColor support. The vector geometry lives in [DomainIcons.jsx](../../../apps/web/visual/ux-03/DomainIcons.jsx).
+The installed Lucide React version is **0.525.0**. [Layout](../../../apps/web/src/components/layout/Layout.jsx), [PageHeader](../../../apps/web/src/components/ui/PageHeader.jsx), KpiCard and PageState use icon component slots or JSX with size and class props. These slots provide the application conventions for placement. The preview uses Lucide’s own `createLucideIcon` helper to give the two custom candidates the same 24 × 24 viewBox, 2 px stroke, rounded caps and joins, and currentColor support. The vector geometry lives in [archived prototype DomainIcons.jsx](https://github.com/GabrielAlmd/maker-track-studio/blob/df4c1aa1de2f5a97003846e551eff56e8fcd9809/apps/web/visual/ux-03/DomainIcons.jsx).
 
 | Concept | Current icon and location | Assessment | Proposal and priority |
 | --- | --- | --- | --- |

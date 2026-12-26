@@ -80,7 +80,7 @@ planned and terminal runs. See the [Catalogue model usage contract](architecture
 
 ## Migration, backups and rollback
 
-The production lifecycle migration introduced backup schema 6. v1.1.0 uses
+The production lifecycle migration introduced backup schema 6. v1.2.0 retains v1.1.0's
 ZIP format 1 and schema 27. See [SQLite recovery](SQLITE_RECOVERY.md).
 Additive columns and new
 `print_runs`, `print_run_items`, `production_operations` tables preserve existing
@@ -99,8 +99,7 @@ recognizes this marker independently of optional Business module composition.
 Back up before upgrading. Rollback means restoring the pre-upgrade backup with
 its compatible binary; there is no destructive downgrade. Changes made after
 that backup will not be present in the restored copy. See the
-[v1.1.0 qualification record](RELEASE_READINESS_1.1.0.md) for integration,
-packaged Desktop and LAN evidence.
+[v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for integration, packaged Desktop and LAN evidence. v1.2.0 streamlines multi-plate import review and displays recorded cost details without changing production state or cost contracts.
 
 ## Slicer estimates (INV-10)
 

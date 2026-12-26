@@ -5,7 +5,7 @@
 Security fixes target the latest supported release. Find the latest published
 stable version in the [official releases](https://github.com/GabrielAlmd/maker-track-studio/releases/latest).
 See [release qualification](docs/PUBLIC_RELEASE.md) for security gates and the
-[v1.1.0 qualification record](docs/RELEASE_READINESS_1.1.0.md) for reviewed
+[v1.2.0 qualification record](docs/RELEASE_READINESS_1.2.0.md) for reviewed
 evidence and maintainer decisions.
 
 ## Reporting a vulnerability

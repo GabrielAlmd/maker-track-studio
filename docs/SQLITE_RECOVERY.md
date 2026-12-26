@@ -163,8 +163,7 @@ adds a restore pass while the workspace gate is held.
 
 ## Compatibility and upgrade procedure
 
-v1.1.0 uses backup schema 27 and ZIP format 1 in both Desktop and
-Self-Hosted. Schema 27 (Sales module version 12) adds an internal decline record
+v1.2.0 retains backup schema 27 and ZIP format 1 from v1.1.0 in both Desktop and Self-Hosted. The restore confirmation is a v1.2.0 UI safeguard; the existing archive validation, verified recovery ZIP and transactional replacement contracts remain in place. See the [v1.2.0 qualification](RELEASE_READINESS_1.2.0.md). Schema 27 (Sales module version 12) adds an internal decline record
 for an issued proposal revision. Startup creates the new table and leaves
 existing commercial records intact. Restore checks the issued revision, reason,
 time, acceptance state and operation receipt. Supported schema 26 and older
