@@ -1,0 +1,67 @@
+name: Project site
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - ".github/workflows/project-pages.yml"
+      - "site/**"
+      - "docs/**"
+      - "apps/desktop/README-DISTRIBUTION.md"
+      - "apps/web/public/MakerTrackStudio-fav.png"
+      - "apps/web/src/assets/fonts/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/project-pages.yml"
+      - "site/**"
+      - "docs/**"
+      - "apps/desktop/README-DISTRIBUTION.md"
+      - "apps/web/public/MakerTrackStudio-fav.png"
+      - "apps/web/src/assets/fonts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build static site
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install site dependencies
+        run: python -m pip install -r site/requirements.txt
+      - name: Build site and guides
+        run: python site/build.py
+      - name: Validate pages, languages and links
+        run: python site/validate.py
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'GabrielAlmd/maker-track-studio'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'GabrielAlmd/maker-track-studio'
+    needs: build
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
