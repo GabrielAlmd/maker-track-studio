@@ -62,15 +62,8 @@ Ao abrir a aplicação, configure os valores de custos e comece por criar materi
 
 ### Cópias de segurança e atualizações
 
-Em **Definições > Dados e cópias de segurança**, escolha **Exportar dados** para guardar um ficheiro ZIP com os dados locais. Guarde esse ZIP num local seguro. Para recuperar dados noutro computador ou depois de um problema, use **Importar cópia** no mesmo ecrã.
-
-Antes de instalar uma atualização:
-
-1. Exporte uma cópia de segurança.
-2. Feche a aplicação.
-3. Instale a nova versão e confirme que os seus dados continuam visíveis.
-
-Não altere nem copie manualmente os ficheiros internos da base de dados; use sempre a exportação e importação de cópias de segurança.
+Antes de atualizar, exporte um ZIP em **Definições > Dados e cópias de segurança**.
+Siga os [passos para testar ou restaurar uma cópia](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#português).
 
 ### Atualizações de software
 
@@ -94,14 +87,7 @@ Na distribuição Self-Hosted, siga o [guia de atualização e recuperação dos
 
 ### Se algo não funcionar
 
-Ao reportar um problema, inclua:
-
-- a versão mostrada na barra lateral da aplicação;
-- o seu sistema operativo e versão;
-- o que estava a tentar fazer e a mensagem de erro, se existir;
-- os passos para reproduzir o problema.
-
-Não envie cópias de segurança, chaves privadas ou dados pessoais num canal público.
+Consulte [como comunicar um problema](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#comunicar-um-problema).
 
 ## English
 
@@ -162,15 +148,8 @@ When you open the app, configure cost values and then create materials, printers
 
 ### Backups and updates
 
-In **Settings > Data & Backups**, select **Export Data** to save a ZIP backup of your local data. Keep that ZIP in a safe location. To recover data on another computer or after a problem, use **Import Backup** on the same screen.
-
-Before installing an update:
-
-1. Export a backup.
-2. Close the application.
-3. Install the new version and confirm that your data is still visible.
-
-Do not edit or copy the internal database files manually; always use backup export and import.
+Before updating, export a ZIP in **Settings > Data & Backups**.
+Follow the [steps for testing or restoring a backup](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#english).
 
 ### Software Updates
 
@@ -194,11 +173,4 @@ For Self-Hosted, follow the [container upgrade and recovery guide](https://githu
 
 ### If something goes wrong
 
-When reporting a problem, include:
-
-- the version shown in the application's sidebar;
-- your operating system and version;
-- what you were trying to do and any error message;
-- the steps needed to reproduce the problem.
-
-Do not send backups, private keys, or personal data through a public channel.
+See [how to report a problem](https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/SUPPORT.md#report-a-problem).

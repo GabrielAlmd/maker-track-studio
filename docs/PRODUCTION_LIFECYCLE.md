@@ -1,13 +1,17 @@
 # Production lifecycle (INV-03)
 
-Use **Print Jobs → Plan production** to create one or more physical runs. Each
-run contains its own model quantities and material rows. Save the plan, reopen
-it and start the run. Record actual time, labor and measured material, then
-complete, fail or cancel it. Add another run for a physical reprint. This flow
-works with Business disabled in both Desktop and Self-Hosted.
+1. In **Print Jobs > Plan production**, add a run for each physical plate.
+   Enter its models and quantities, or [import slicer estimates](SLICER_IMPORT.md).
+2. Save the plan. Reopen it and start the run on the printer you use.
+3. Record actual time, labor, measured material and the accepted and rejected
+   pieces. Complete, fail or cancel the run.
+4. Add a new run for a physical reprint. Check accepted pieces and measured
+   consumption in [Inventory](INVENTORY_LEDGER.md).
 
-The existing **Add Print Job** flow remains a legacy completed record. Its
-reported units are unverified history, not newly verified finished goods.
+This workflow is available in both distributions with Business Operations
+disabled. **Add Print Job** creates a legacy record with unverified output.
+Use a [physical count](INVENTORY_LEDGER.md#physical-stock-reconciliation)
+to establish the current stock balance.
 
 ## States and quantities
 
@@ -80,26 +84,18 @@ planned and terminal runs. See the [Catalogue model usage contract](architecture
 
 ## Migration, backups and rollback
 
-The production lifecycle migration introduced backup schema 6. v1.2.0 retains v1.1.0's
-ZIP format 1 and schema 27. See [SQLite recovery](SQLITE_RECOVERY.md).
-Additive columns and new
-`print_runs`, `print_run_items`, `production_operations` tables preserve existing
-job and material IDs. Startup and older-backup restore create one synthetic
-`legacy_unverified` completed run/item per historical job, retain reported
-units separately, and attach original material rows without copying consumption.
-No accepted output or opening stock is inferred. Normalization is repeatable.
+Startup and older-backup restore create one synthetic `legacy_unverified`
+run and item for each historical job. The original job and material IDs, reported
+quantities and material links are preserved. Accepted output and opening stock
+require verification.
 
-Backup import validates production relationships before replacing data and
-restores runs, items, material links and retry receipts in the same transaction.
-Supported older archives normalize through the shared desktop/standalone path.
-The `core_production` compatibility marker in `module_versions` makes preceding
-builds reject upgraded databases instead of ignoring the new tables. Core
-recognizes this marker independently of optional Business module composition.
+Backup restore validates production relationships and restores runs, items,
+material links and retry receipts in one transaction. The `core_production`
+marker in `module_versions` lets older builds detect an incompatible workspace
+independently of Business module composition.
 
-Back up before upgrading. Rollback means restoring the pre-upgrade backup with
-its compatible binary; there is no destructive downgrade. Changes made after
-that backup will not be present in the restored copy. See the
-[v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for integration, packaged Desktop and LAN evidence. v1.2.0 streamlines multi-plate import review and displays recorded cost details without changing production state or cost contracts.
+See [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure)
+for the schema history and [backup and recovery](SUPPORT.md) for rollback steps.
 
 ## Slicer estimates (INV-10)
 
