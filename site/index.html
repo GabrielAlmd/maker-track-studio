@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" data-content-en="Track printers, filament and 3D print jobs and follow real production costs with Maker Track Studio." content="Gere impressoras, filamento e trabalhos de impressão 3D e acompanha os custos reais de produção com Maker Track Studio.">
+  <meta name="theme-color" content="#090d13">
+  <title data-en="Maker Track Studio — 3D printing management">Maker Track Studio — Gestão de impressão 3D</title>
+  <link rel="icon" href="assets/maker-track.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="language.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo"><span data-en="Skip to content">Saltar para o conteúdo</span></a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./">
+        <img src="assets/maker-track.png" width="36" height="36" alt="">
+        Maker Track Studio
+      </a>
+      <nav aria-label="Navegação principal" data-label-en="Main navigation">
+        <a href="#funcionalidades"><span data-en="Features">Funcionalidades</span></a>
+        <a href="#documentacao"><span data-en="Documentation">Documentação</span></a>
+        <a class="repo-link" href="https://github.com/GabrielAlmd/maker-track-studio">GitHub <span aria-hidden="true">↗</span></a>
+        <div class="language-picker" role="group" aria-label="Idioma do site" data-label-en="Site language" data-language-picker hidden>
+          <button type="button" lang="pt-PT" data-language="pt" aria-label="Português" aria-pressed="false">PT</button>
+          <button type="button" lang="en" data-language="en" aria-label="English" aria-pressed="false">EN</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="hero container" aria-labelledby="titulo">
+      <div class="hero-copy">
+        <p class="eyebrow"><span data-en="Open-source software for 3D printing">Software open source para impressão 3D</span></p>
+        <h1 id="titulo"><span data-en="From spool to">Da bobina ao</span> <em data-en="actual cost.">custo real.</em></h1>
+        <p class="intro"><span data-en="Manage printers, filament and 3D print jobs in one place. Compare your estimates with what you actually produced and spent.">Gere impressoras, filamento e trabalhos 3D num só lugar. Compara o que estimaste com o que realmente produziste e gastaste.</span></p>
+        <div class="actions">
+          <a class="button button-primary" href="https://github.com/GabrielAlmd/maker-track-studio/releases/latest"><span aria-hidden="true">↓</span> <span data-en="Download">Descarregar</span></a>
+          <a class="button" href="#documentacao"><span data-en="Read the documentation">Ver documentação</span></a>
+        </div>
+        <p class="platform-note"><span data-en="Windows and Linux">Windows e Linux</span> <span aria-hidden="true">·</span> <span data-en="Works offline">Funciona offline</span></p>
+      </div>
+      <figure class="preview">
+        <figcaption class="preview-bar">
+          <span><span class="preview-dot" aria-hidden="true"></span> <span data-en="Application dashboard">Painel da aplicação</span></span>
+          <a href="assets/dashboard-dark.png"><span data-en="View full screenshot">Ver captura completa</span> <span aria-hidden="true">↗</span></a>
+        </figcaption>
+        <img class="preview-image" src="assets/dashboard-dark.png" data-alt-en="Maker Track Studio dashboard showing costs, production and recent activity" alt="Painel do Maker Track Studio com resumo de custos, produção e atividade recente" width="1440" height="2395" fetchpriority="high">
+      </figure>
+    </section>
+
+    <section id="funcionalidades" class="section container" aria-labelledby="titulo-funcionalidades">
+      <h2 id="titulo-funcionalidades"><span data-en="What you can do">O que podes fazer</span></h2>
+      <div class="features">
+        <article class="card">
+          <img src="assets/inventory-dark.png" alt="" width="1440" height="960" loading="lazy">
+          <div class="card-body">
+            <h3><span data-en="Inventory and purchases">Inventário e compras</span></h3>
+            <p><span data-en="Record spools and filament purchases. Track usage and reconcile physical stock.">Regista bobinas e compras de filamento. Acompanha o consumo e reconcilia o stock físico.</span></p>
+            <a href="guias/inventario/"><span data-en="Inventory guide">Guia de inventário</span> <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+        <article class="card">
+          <img src="assets/print-jobs-dark.png" alt="" width="1440" height="960" loading="lazy">
+          <div class="card-body">
+            <h3><span data-en="Production and costs">Produção e custos</span></h3>
+            <p><span data-en="Plan jobs, record accepted parts and compare estimates with measured costs for each printer.">Planeia trabalhos, regista as peças aceites e compara estimativas com os custos medidos em cada impressora.</span></p>
+            <a href="guias/producao/"><span data-en="Production guide">Guia de produção</span> <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+        <article class="card">
+          <img src="assets/reports-dark.png" alt="" width="1440" height="960" loading="lazy">
+          <div class="card-body">
+            <h3><span data-en="Reports and exports">Relatórios e exportação</span></h3>
+            <p><span data-en="Review costs by period and export reports as CSV, XLSX or PDF.">Consulta os custos por período e exporta relatórios em CSV, XLSX ou PDF.</span></p>
+            <a href="guias/relatorios/"><span data-en="Reporting guide">Guia de relatórios</span> <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="documentacao" class="section docs-section" aria-labelledby="titulo-documentacao">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="titulo-documentacao"><span data-en="Documentation">Documentação</span></h2>
+          <a href="https://github.com/GabrielAlmd/maker-track-studio/blob/main/docs/README.md"><span data-en="View all guides">Ver todos os guias</span> <span aria-hidden="true">↗</span></a>
+        </div>
+        <ul class="guides">
+          <li><a href="guias/instalacao-desktop/">
+            <span><strong><span data-en="Install on desktop">Instalar no computador</span></strong><small><span data-en="Installation and updates for Windows and Linux.">Windows e Linux, instalação e atualização.</span></small></span><span aria-hidden="true">→</span>
+          </a></li>
+          <li><a href="guias/self-hosted/">
+            <span><strong><span data-en="Set up Self-Hosted">Configurar Self-Hosted</span></strong><small><span data-en="Raspberry Pi or Linux, with access on your local network.">Raspberry Pi ou Linux, com acesso pela rede local.</span></small></span><span aria-hidden="true">→</span>
+          </a></li>
+          <li><a href="guias/primeira-impressao/">
+            <span><strong><span data-en="Record your first print">Registar a primeira impressão</span></strong><small><span data-en="A worked example from filament to cost per part.">Um exemplo completo, do filamento ao custo por peça.</span></small></span><span aria-hidden="true">→</span>
+          </a></li>
+          <li><a href="guias/copias-de-seguranca/">
+            <span><strong><span data-en="Backups and support">Cópias de segurança e suporte</span></strong><small><span data-en="How to export and restore your application data.">Como exportar e restaurar os dados da aplicação.</span></small></span><span aria-hidden="true">→</span>
+          </a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Maker Track Studio</span>
+      <div class="footer-links">
+        <a href="https://github.com/GabrielAlmd/maker-track-studio/blob/main/LICENSE"><span data-en="MIT License">Licença MIT</span></a>
+        <a href="https://gabrielalmd.github.io/projects/maker-tracker-studio/"><span data-en="Case study">Estudo de caso</span> <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
