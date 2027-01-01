@@ -1,6 +1,18 @@
 # Inventory ledger
 
-Use a physical count to establish opening stock for each filament UUID or finished model UUID. Until then, the balance reports only recorded changes and carries `verified: false`. Filament quantities are integer milligrams (1,000 per gram). Model quantities are whole pieces. A negative balance flags a discrepancy and remains visible for investigation. Correct a discrepancy by posting a signed adjustment and recording the reason. The original entry stays in the audit history.
+After setting up a workspace or importing history, weigh the remaining
+filament and count finished pieces. In **Inventory**, choose **Record count**
+for each item to verify its balance. Purchases, verified material consumption
+and accepted finished goods then post their movements automatically.
+
+Use the [count procedure](#physical-stock-reconciliation) for a discrepancy.
+For available pieces and orders, see [finished goods](#finished-goods).
+For catalog labels and types, see [filament types](FILAMENT_TYPES.md).
+
+The ledger uses integer milligrams for filament and whole pieces for models.
+Before an opening balance or physical count, the balance reflects recorded
+changes and carries `verified: false`. Adjustments preserve the original entries
+and record an audit reason.
 
 ## Local API
 

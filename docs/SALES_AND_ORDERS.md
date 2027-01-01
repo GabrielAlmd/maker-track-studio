@@ -280,46 +280,20 @@ is never recalculated from current production data.
 
 ## Migration
 
-Desktop startup migrates core tables first, then the four Sales entities through
-the installed Sales module in one SQLite transaction. The migration keeps the
-existing table names and additively creates nullable snapshot columns. Its
-`sales_orders` version is recorded in `module_versions` in the same transaction.
-If a module migration fails, that transaction rolls back and startup fails.
-Existing tables, IDs, and rows are retained; old completed rows receive null
-snapshots rather than invented historical costs. A database with Sales tables
-cannot be opened by a build that does not include the Sales module.
-
-Every Sales entity uses the same Go `BeforeCreate`/`ensureUUID` convention as
-existing persistent models. No database UUID extension or second UUID mechanism
-is introduced.
+Legacy Sales migrations retain table names, IDs and rows. Completed records
+created before profitability snapshots keep unknown historical costs. See
+[module lifecycle](MODULE_ARCHITECTURE.md#composition-and-lifecycle) for how
+startup applies migrations and checks compatibility.
 
 ## Backup compatibility
 
-The original legacy Sales export used backup schema version 4. For current
-exports and supported imports, see [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure).
-The schema-4 archive included the persisted Sales columns and `module_versions`
-in its SQLite snapshot. The completed-profitability update kept schema 4.
+Schema 4 introduced Sales backups. Older supported backups restore with empty
+Sales collections. Schema 4 archives that predate the profitability snapshot
+columns restore those values as unknown. Newer archives preserve order and
+allocation snapshots and carry module compatibility information.
 
-At schema 4, the implementation accepted schema versions 1 through 4. Versions 1–3 predate Sales and
-restore supported production data with empty Sales collections. Earlier
-version-4 backups may contain the four Sales tables without snapshot columns;
-they continue to import with null snapshots. Version-4 backups written after the Sales snapshot addition preserve
-both order-level and allocation-level cost snapshots. Backups made before
-`module_versions` existed remain supported.
-
-Schema-4 imports require all four Sales tables and validate Sales relationships,
-identifiers, lifecycle states, quantities, and monetary ranges before replacing
-target data. Invalid content is rejected rather than dropped. Deletion runs
-from children to parents and recreation from parents to children; any write
-failure rolls back the import transaction.
-
-Import checks the backup and target database for module compatibility before
-replacing data. It rejects an unavailable Sales module or a module version newer
-than the build supports. Sales validation and restoration run through the module
-hooks inside the existing import transaction.
-
-Export a backup before upgrading. Older builds should use backups produced by
-those builds rather than editing a newer archive's manifest.
+Use [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure)
+for current schemas and compatible restores.
 
 ## Out of scope
 

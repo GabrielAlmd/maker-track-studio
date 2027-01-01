@@ -19,14 +19,6 @@ stable version from the [official release](https://github.com/GabrielAlmd/maker-
 - Check for Desktop updates on Stable, RC, Beta or Alpha and download checksum-verified packages for manual installation.
 - Use the interface in English or Portuguese (Portugal).
 
-### New in v1.2.0
-
-- Consistent visual workspace with clearer operational dashboards and progress based on recorded data, not live printer telemetry.
-- Streamlined multi-plate production, order navigation, lot reservation and shipment, and localized commercial inputs.
-- Accessible cost breakdowns explain estimates, captured actuals, margin, markup, discounts and unavailable profitability without changing canonical costing rules.
-- Optional Dashboard setup guidance, contextual explanations and a searchable offline Help Center in EN/PT-PT.
-- Explicit confirmation before workspace replacement, guarded unsaved calculation settings, and a verified Windows installer copy that defaults to Downloads. Installation remains manual.
-
 ## Getting started
 
 Start with the optional Dashboard setup guidance or the in-app Help Center. Follow
@@ -73,54 +65,20 @@ identify the matching multi-platform image and its digest.
 
 ## Build from source
 
-For the project map, setup, common change paths, and contributor references, see
-the [developer wiki](docs/README.md).
-
-Requirements: Go version from `apps/api/go.mod`, Node 24, a C compiler for
-SQLite, and (on Linux desktop) GTK 3 and WebKitGTK 4.1 development packages.
-
-```sh
-cd apps/web
-npm ci
-npm run lint
-npm test
-npm run build
-
-cd ../api
-go test ./...
-go vet ./...
-
-cd ../desktop
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.12.0 dev -tags webkit2_41
-```
-
-On Windows, omit `-tags webkit2_41`. Desktop packaging instructions are in
-[`apps/desktop/README.md`](apps/desktop/README.md). The self-hosted Compose
-distribution can be built from `deployments/self-hosted` with Docker Buildx;
-see its [deployment guide](docs/SELF_HOSTED.md).
+Use the [development guide](docs/DEVELOPMENT.md) for requirements, local setup
+and checks. Browse the [documentation index](docs/README.md) for implementation
+contracts and operations guides.
 
 ## Local data and backups
 
-Desktop data stays on the computer running the app. The default database path
-is `~/.local/share/3d-printing-cost-tracker/app.db` on Linux and
-`%USERPROFILE%/AppData/Roaming/3d-printing-cost-tracker/app.db` on Windows;
-`SQLITE_PATH` can override it. Self-Hosted data stays in its server-side
-persistent volume. The two installations do not synchronize. Transfer data
-explicitly using the app's ZIP backup export and import, and retain a separate
-copy before upgrades or migrations.
-
-CSV and XLSX imports are available under **Settings > Data Migration**. See
-[migration guidance](docs/DATA_MIGRATION.md) and
-[SQLite recovery](docs/SQLITE_RECOVERY.md).
+Each installation has its own SQLite database. To transfer a workspace, use the
+[ZIP backup and restore guide](docs/SUPPORT.md). Use
+[Data Migration](docs/DATA_MIGRATION.md) to import CSV and XLSX records.
 
 ## Release documentation
 
-Read the [v1.2.0 release notes](docs/RELEASE_NOTES_1.2.0.md) for changes and
-upgrade guidance and the [v1.2.0 qualification record](docs/RELEASE_READINESS_1.2.0.md)
-for evidence and remaining release decisions. See the
-[release procedure](docs/PUBLIC_RELEASE.md) and [roadmap](docs/ROADMAP.md).
-The [v1.1.0 notes](docs/RELEASE_NOTES_1.1.0.md) and
-[qualification record](docs/RELEASE_READINESS_1.1.0.md) remain available for historical reference.
+See the [release records](docs/ROADMAP.md#release-records) for changes, upgrade
+instructions and qualification evidence by version.
 
 ## Contributing
 
