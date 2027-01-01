@@ -1,5 +1,9 @@
 # Self-hosted Docker distribution
 
+[Read in English](#english) · [Ler em português](#português)
+
+## English
+
 The image workflow builds AMD64 and ARM64 using Buildx
 (native AMD64 and ARM64 build/test runners). The publisher copies the scanned
 OCI archives without rebuilding. Publication occurs through the Desktop release workflow on version tags.
@@ -8,7 +12,7 @@ lists the published image and pinned digest. Use deployment files from the same
 release when installing a published image. See the
 [v1.2.0 qualification record](RELEASE_READINESS_1.2.0.md) for reviewed evidence and the v1.1.0 upgrade baseline.
 
-## Installation
+### Installation
 
 Use a compatible Linux Docker engine with Compose v2, including Linux containers
 on supported Docker Desktop hosts. ARMv7 is unsupported. Start with 2 GiB RAM on
@@ -56,7 +60,7 @@ and IPv6, and disable router port forwarding/UPnP. Authentication alone does not
 make Internet exposure supported. Docker Desktop must be configured to start its
 engine at login/reboot; Linux hosts must enable the Docker service.
 
-## Storage and lifecycle
+### Storage and lifecycle
 
 Desktop and the server use the shared SQLite models and ZIP backup/import
 implementation. Transfer data with an exported backup and the receiving app's
@@ -101,7 +105,7 @@ For source builds, clone the release repository, enter
 Build requirements are contained in multi-stage images. BuildKit runs Node on
 the builder platform and Go/CGO on the target platform (native or emulated).
 
-## Required release evidence
+### Required release evidence
 
 On both AMD64 and ARM64 hosts, record host/engine versions, image digest and
 whether execution is native or QEMU. Use the identical Compose file and temporary
@@ -123,7 +127,7 @@ and cold-volume rollback on each architecture. Broader browser and physical LAN
 checks remain part of release qualification. Deployment to physical devices is
 manual.
 
-## Release qualification
+### Release qualification
 
 Pull requests and manual builds validate both target architectures with read-only
 permissions. Required qualification in the upstream repository uses the workflow's
@@ -145,7 +149,7 @@ steps, expected/actual results, and sanitized logs. Never attach credentials,
 private CA keys, real databases or backups. State whether persistence, restart,
 backup export/import and access from a second LAN device were verified.
 
-## Running execution checks
+### Running execution checks
 
 The `Desktop CI and Release` workflow calls `Self-hosted native validation` for
 relevant pull requests into `develop`/`main` and version tags. Validation can also
@@ -209,7 +213,7 @@ A stable release includes `self-hosted-image.txt` with the pinned image referenc
 and `SHA256SUMS` covering the archives and installers. No tag or image is
 published by a pull request or a manual validation run.
 
-## Dependency security gate
+### Dependency security gate
 
 Both publication paths require the [dependency security checks](DEPENDENCY_SECURITY.md).
 These cover native Go targets, the npm lockfile and the final AMD64/ARM64 images.
@@ -218,13 +222,13 @@ the publisher transfers the scanned archives without rebuilding. HIGH/CRITICAL
 image findings and scanner errors block publication, including unfixed findings.
 Consult the final-image report for each build before treating it as release ready.
 
-## Proxy distribution
+### Proxy distribution
 
 The runtime uses Nginx from Alpine and the TLS helper built from the API module.
 This distribution targets new installations. Existing Caddy credentials and
 volumes are not migrated. Final-image HIGH/CRITICAL gates remain enabled.
 
-## Local certificate lifecycle
+### Local certificate lifecycle
 
 A private ECDSA P-256 CA lasts ten years; server certificates last 90 days.
 The helper checks at startup and every 12 hours, renewing with 30 days remaining
@@ -237,3 +241,92 @@ replacement, stop the service, retain an encrypted copy of the TLS volume,
 replace that volume with an empty one and start the service. Verify and install
 the new root certificate on every client. Never delete the workspace volume.
 Restore an earlier TLS volume only if its CA remains valid.
+
+## Português
+
+O workflow de imagens gera AMD64 e ARM64 com Buildx, usando runners nativos para a compilação e os testes. A publicação copia os arquivos OCI já analisados, sem os recompilar. O workflow de lançamento Desktop publica as imagens a partir de tags de versão.
+
+Este guia descreve o código da versão v1.2.0, incluindo o Centro de Ajuda offline comum e a configuração guiada opcional. A [versão estável oficial](https://github.com/GabrielAlmd/maker-track-studio/releases/latest) indica a imagem publicada e o digest fixado. Usa os ficheiros de instalação da mesma versão que a imagem. Consulta o [registo de qualificação da v1.2.0](RELEASE_READINESS_1.2.0.md) para conhecer a evidência revista e a versão v1.1.0 usada como base de atualização.
+
+### Instalação
+
+Usa um motor Docker compatível em Linux com Compose v2, incluindo contentores Linux em sistemas suportados pelo Docker Desktop. ARMv7 fica fora dos requisitos suportados. Num Pi de 64 bits, começa com 2 GiB de RAM e armazenamento SSD fiável. Reserva mais memória para importações e compilações. Mini-PCs e NAS devem disponibilizar recursos pelo menos equivalentes. Evita sistemas de ficheiros de rede para o SQLite. O descarregamento de imagens dispensa Go e Node.
+
+Copia `deployments/self-hosted/compose.yml`, `setup-secrets.sh`, `reset-password.sh` e `.env.example` para uma pasta privada de instalação. Copia `.env.example` para `.env`. Indica uma versão explicitamente publicada, o IPv4 do servidor na LAN e uma origem HTTPS com a porta configurada (8443 por defeito). Para fixar também o digest, usa `MAKER_TRACK_VERSION=vX.Y.Z@sha256:<manifest-digest>`. O valor de exemplo impede a instalação de uma versão por qualificar.
+
+Gera `proxy.key` e `auth.htpasswd` com `sh setup-secrets.sh`. Antes de executar, exporta `MAKER_TRACK_IMAGE` com a mesma versão ou digest publicado que escolheste no Compose, por exemplo `export MAKER_TRACK_IMAGE=ghcr.io/gabrielalmd/maker-track-studio:vX.Y.Z`. Com o Docker em execução, o assistente da imagem aplica bcrypt à palavra-passe introduzida no pedido interativo. O processo recusa substituir credenciais existentes. Usa a mesma variável para repor a palavra-passe. Mantém as credenciais fora de `.env`, das camadas da imagem, dos argumentos de comandos e do Git. Consulta [segurança na LAN](LAN_SECURITY.md) para configuração manual e rotação de credenciais.
+
+Configura o DNS local no router ou no ficheiro de hosts dos clientes para o nome escolhido. Também podes usar o IP da LAN diretamente. Os nomes mDNS dependem do suporte do servidor e dos clientes. O assistente TLS emite um certificado local sem acesso público à Internet. Após iniciar, copia apenas o certificado raiz:
+
+```sh
+docker compose pull
+docker compose up -d --no-build
+docker compose cp studio:/data/tls/root.crt ./maker-track-root.crt
+docker compose ps
+```
+
+Confirma a impressão digital do certificado no servidor e instala-o no repositório de confiança de cada cliente. Mantém privada a chave da CA. Abre a origem configurada exata e autentica-te com as credenciais comuns geradas.
+
+Publica apenas a porta HTTPS configurada, 8443 por defeito. A API usa loopback dentro do contentor e fica sem mapeamento de porta no servidor. Associa o serviço a um IP dedicado da LAN e restringe o tráfego encaminhado pelo Docker com a firewall que o suporta. Regras UFW comuns para tráfego de entrada podem não abranger as portas publicadas. Autoriza apenas sub-redes de confiança, bloqueia redes de convidados e WAN em IPv4 e IPv6 e desativa o redirecionamento de portas e UPnP no router. A distribuição é suportada em LAN. No Docker Desktop, configura o motor para arrancar com a sessão ou no arranque. Em Linux, ativa o serviço do Docker.
+
+### Armazenamento e ciclo de vida
+
+Desktop e servidor partilham os modelos SQLite e o mecanismo de exportação e importação ZIP. Para mover um espaço de trabalho, exporta uma cópia e importa-a na aplicação de destino. Conserva a instalação e a cópia originais até verificar o resultado. A transferência é manual. Mantém bases Desktop ativas fora dos contentores de servidor. A compatibilidade depende da aprovação dos testes descartáveis de cópia e restauro da versão.
+
+Os volumes nomeados guardam SQLite, diagnóstico, cópias ZIP agendadas, CA TLS privada e certificados. A imagem inicializa-os com UID 10001. Antes de arrancar, garante proprietário e permissões privadas nas montagens do servidor. Cada instalação usa volumes de trabalho próprios.
+
+O supervisor encaminha o encerramento para os dois serviços. O Compose permite 30 segundos, incluindo os 10 segundos de espera de encerramento da API. Se um serviço terminar, a instalação reinicia. As verificações confirmam a disponibilidade autenticada da API e a recusa de acesso anónimo pelo proxy TLS. Só a sonda local do proxy dispensa a verificação da CA. Os clientes têm de validar TLS. Os logs Docker rodam em três ficheiros de 10 MiB. O diagnóstico da aplicação segue as regras próprias. Por defeito, as cópias diárias começam às 03:00 UTC e são retidos 14 arquivos. Copia regularmente as cópias para fora do servidor para sobreviver a falhas de disco.
+
+Antes de atualizar, exporta um ZIP na interface, guarda-o fora do servidor e regista a versão e o digest atuais. Para a aplicação e faz uma cópia a frio de todos os volumes, incluindo certificados e CA. Atualiza a versão em `.env` e corre `docker compose pull` e `docker compose up -d --no-build`, preservando os volumes. Verifica a disponibilidade, os dados e uma nova exportação. Para reverter, para a aplicação, guarda separadamente os volumes atualizados, repõe os volumes anteriores e a versão anteriormente fixada e volta a arrancar. O esquema mais recente pode ser incompatível com o binário anterior.
+
+`docker compose down` remove os contentores e conserva os dados. `down -v` destina-se a uma eliminação intencional da instalação. Para mudar de servidor, para a origem, transfere as cópias a frio dos volumes e as credenciais protegidas, repõe o proprietário e a mesma versão, atualiza IP e DNS da LAN e arranca. SQLite e as cópias ZIP são portáteis entre AMD64 e ARM64. Conservar o volume da CA preserva a confiança dos clientes. Uma mudança de nome continua a exigir uma origem configurada correspondente.
+
+Para compilar a partir do código, clona o repositório da versão, entra em `deployments/self-hosted`, configura credenciais e ambiente como acima e corre `docker compose build --pull` seguido de `docker compose up -d --no-build`. As imagens multietapa contêm os requisitos. O BuildKit executa Node na plataforma de compilação e Go/CGO na plataforma de destino, nativa ou emulada.
+
+### Evidência exigida para lançamento
+
+Em servidores AMD64 e ARM64, regista as versões do sistema e do motor, o digest e se a execução é nativa ou em QEMU. Usa o mesmo ficheiro Compose e apenas dados temporários. Inspeciona o manifesto publicado com `docker buildx imagetools inspect` e confirma ambas as plataformas. Verifica:
+
+- Arranque saudável, bloqueio anónimo de UI e API, TLS de confiança e operações autorizadas no navegador.
+- Relatórios, exportações, restauro e Vendas e Encomendas opcionais a partir de outro cliente da LAN.
+- Porta 8080 do servidor inacessível, recusa de escritas com origem externa ou ausente e bloqueio da rede de convidados.
+- Persistência dos registos após `down` e `up`, reinício do motor e atualização para uma versão com tag.
+- Paragem correta, mudança de servidor através de cópia, restauro entre arquiteturas e reversão a partir de cópias a frio anteriores à atualização.
+
+O workflow compila e analisa cada plataforma antes dos testes rápidos Compose nos runners nativos AMD64 e ARM64. Estes testes cobrem confiança TLS, recusa anónima, criação autenticada de registos, exportação, restauro, paragem e reinício. A promoção e publicação estável exigem também atualização e reversão por volume a frio nas duas arquiteturas. Os testes de navegador mais amplos e a LAN física fazem parte da qualificação. A instalação em dispositivos físicos é manual.
+
+### Qualificação do lançamento
+
+Os pull requests e as compilações manuais validam as duas arquiteturas com permissões de leitura. A qualificação obrigatória no repositório oficial usa o token de leitura do workflow para descarregar do GHCR. Só tags estáveis autorizadas no repositório oficial entram na publicação do contentor. As imagens publicadas pedem atestados de proveniência BuildKit e SBOM. A CI verifica o manifesto conjunto AMD64 e ARM64 e retém o manifesto e a referência imutável como evidência. O Buildx usa caches do GitHub Actions nos dois percursos.
+
+Em cada versão, regista a execução obrigatória da CI nas duas arquiteturas, a evidência de compatibilidade, os testes de navegador e os resultados em dispositivos físicos ou as decisões explícitas dos responsáveis. Falhas de segurança críticas ou de risco elevado confirmadas e por resolver bloqueiam a publicação.
+
+Num problema de instalação, inclui versão e digest, distribuição Desktop ou Self-Hosted, sistema e arquitetura, versões do Docker e do Compose quando aplicável, execução nativa ou emulada, passos de reprodução, resultado esperado e observado e logs sanitizados. Mantém credenciais, chaves privadas da CA, bases reais e cópias fora do relatório. Indica se verificaste persistência, reinício, exportação e importação e acesso a partir de outro dispositivo na LAN.
+
+### Executar verificações de qualificação
+
+O workflow `Desktop CI and Release` chama `Self-hosted native validation` em pull requests relevantes para `develop` e `main`, bem como em tags de versão. Também podes usar **Run workflow** para correr uma vez as verificações de qualidade e segurança com a matriz nativa. Com a atualização obrigatória e a retenção dos arquivos OCI do candidato ativadas, a execução manual conserva os dois arquivos verificados durante sete dias. A matriz usa runners nativos `ubuntu-24.04` (AMD64) e `ubuntu-24.04-arm` (ARM64). Consulta as [plataformas dos runners do GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Os jobs criam projetos Compose, bases e credenciais descartáveis. Cada job nativo envia um artefacto `self-hosted-runtime-*` com os logs e resultados das fases após correr o Compose. As execuções obrigatórias retêm também `self-hosted-qualification-amd64` e `self-hosted-qualification-arm64` durante 14 dias.
+
+A promoção para `main` e as tags estáveis exigem qualificação de atualização. Para qualificar um ramo antes da promoção, corre manualmente **Self-hosted native validation** com **Require native release qualification against the previous stable release** ativo. Pull requests de funcionalidade, tags Desktop de pré-visualização e execuções manuais comuns podem correr testes rápidos sem versão de base. Nesse caso, o resultado indica `upgrade_rollback=NOT_EXECUTED`. Para testar uma base opcional, usa `baseline-image` no arranque manual ou `SELF_HOSTED_BASELINE_IMAGE` em execuções opcionais. Indica uma referência GHCR oficial com versão e digest explícito.
+
+O workflow fixa a imagem publicada v1.0.1 para qualificar v1.1.0 e a imagem publicada v1.1.0 para qualificar v1.2.0. Reter manualmente os arquivos candidatos de v1.2.0 exige `require-upgrade` e a referência explícita da v1.1.0 `ghcr.io/gabrielalmd/maker-track-studio:v1.1.0@sha256:9486d8a60237cfa9b869c412d97ee51f1561df76f889703d3852af1369a74e4e`. Para versões posteriores, lê a referência imutável de `self-hosted-image.txt` na versão estável mais recente do repositório oficial. Essa versão tem de preceder a candidata. A qualificação falha se faltar a referência publicada ou uma plataforma, se o digest for inválido ou se a imagem for igual à candidata ou estiver inacessível. Restabelece o acesso aos artefactos publicados exatos antes de repetir.
+
+O teste rápido cria dados de ensaio na versão de base, verifica exportação e restauro, para a aplicação e arquiva os volumes de trabalho, diagnóstico, cópias e TLS. Arranca o candidato nos mesmos volumes e confirma o registo histórico e a confiança TLS anterior. Acrescenta um registo, verifica-o após reiniciar e restaura uma cópia da versão candidata num projeto Compose novo. Por fim, repõe o instantâneo a frio, arranca a versão de base e verifica os dados originais, a CA e a ausência do registo criado pelo candidato. Verifica a integridade SQLite dos espaços parados.
+
+O JSON de qualificação regista o SHA do checkout, a execução e tentativa de Actions, a plataforma, o SHA-256 do arquivo OCI candidato e o manifesto da plataforma, digest de configuração e ID Docker da imagem. Inclui também a referência oficial imutável da base. A verificação lê os dois artefactos e exige `compose_smoke=PASSED`, `upgrade_rollback=PASSED` e sucesso na atualização, reinício do candidato, restauro noutro projeto e reversão. A publicação estável valida os arquivos antes do envio e compara os digests publicados das duas plataformas com a evidência. Se uma nova tentativa precisar de evidência, repete todos os jobs. Resultados de execuções ou tentativas anteriores ficam fora da qualificação.
+
+Versões Desktop com tag concluem primeiro as verificações iniciais partilhadas e depois correm em paralelo as verificações de navegador, contentor e Desktop nativo. Tags estáveis publicam imagens analisadas após a validação. Tags de pré-visualização publicam apenas pacotes Desktop. Consulta a [política de execução da CI](CI.md) para reutilização de artefactos, cancelamentos e alocação de runners. A versão estável inclui `self-hosted-image.txt` com a referência fixada, `self-hosted-execution-evidence.tar.gz` com manifesto e resultados por plataforma e `SHA256SUMS` dos arquivos e instaladores. Pull requests e validações manuais não publicam tags nem imagens.
+
+### Verificação de segurança das dependências
+
+Os dois percursos de publicação exigem as [verificações de segurança das dependências](DEPENDENCY_SECURITY.md). Cobrem os alvos Go nativos, o lockfile npm e as imagens finais AMD64 e ARM64. Os relatórios das imagens e as somas de verificação OCI imutáveis acompanham a evidência. A publicação transfere os arquivos analisados sem nova compilação. Falhas HIGH ou CRITICAL e erros do scanner bloqueiam a publicação, incluindo falhas ainda sem correção disponível. Consulta o relatório da imagem final antes de considerar a compilação pronta para lançamento.
+
+### Distribuição do proxy
+
+O serviço usa Nginx do Alpine e o assistente TLS compilado a partir do módulo API. A distribuição destina-se a instalações novas. Volumes e credenciais Caddy existentes ficam fora da migração. As verificações HIGH e CRITICAL da imagem final continuam ativas.
+
+### Ciclo de vida dos certificados locais
+
+A CA privada ECDSA P-256 dura dez anos. Os certificados de servidor duram 90 dias. O assistente verifica-os no arranque e a cada 12 horas. Renova quando restam 30 dias ou se o nome ou endereço IP mudar e depois recarrega o Nginx. A CA de confiança permanece no volume `tls-data`. Guarda uma cópia protegida de todo o volume juntamente com os volumes da base de dados. Distribui aos clientes apenas `root.crt`.
+
+Um estado inválido, incompleto ou de expiração iminente da CA impede o arranque. Para substituir a CA manualmente, para o serviço, guarda uma cópia cifrada do volume TLS, substitui esse volume por um vazio e arranca. Confirma e instala o novo certificado raiz em todos os clientes. Preserva o volume do espaço de trabalho. Só restaura um volume TLS anterior se a respetiva CA continuar válida.

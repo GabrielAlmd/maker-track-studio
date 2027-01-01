@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d13">
+  <title data-en="$title_en — Maker Track Studio">$title — Maker Track Studio</title>
+  <link rel="icon" href="../../assets/maker-track.png">
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../language.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo"><span data-en="Skip to content">Saltar para o conteúdo</span></a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="../../">
+        <img src="../../assets/maker-track.png" width="36" height="36" alt="">
+        Maker Track Studio
+      </a>
+      <nav aria-label="Navegação principal" data-label-en="Main navigation">
+        <a href="../../#funcionalidades"><span data-en="Features">Funcionalidades</span></a>
+        <a href="../../#documentacao"><span data-en="Documentation">Documentação</span></a>
+        <a class="repo-link" href="https://github.com/GabrielAlmd/maker-track-studio">GitHub <span aria-hidden="true">↗</span></a>
+        <div class="language-picker" role="group" aria-label="Idioma do site" data-label-en="Site language" data-language-picker hidden>
+          <button type="button" lang="pt-PT" data-language="pt" aria-label="Português" aria-pressed="false">PT</button>
+          <button type="button" lang="en" data-language="en" aria-label="English" aria-pressed="false">EN</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+  <main id="conteudo" class="container guide-layout">
+    <aside class="guide-sidebar">
+      <nav aria-label="Guias do projeto" data-label-en="Project guides">
+        <a class="guide-back" href="../../#documentacao"><span data-en="← Documentation">← Documentação</span></a>
+        <ul>$guide_links</ul>
+      </nav>
+    </aside>
+    <div class="guide-main">
+      <header class="guide-header">
+        <h1 data-en="$title_en">$title</h1>
+        <a href="$source"><span data-en="View Markdown on GitHub">Ver Markdown no GitHub</span> <span aria-hidden="true">↗</span></a>
+      </header>
+      <p class="guide-language-note" data-english-guide-notice hidden>Este guia está disponível em inglês.</p>
+      $table_of_contents
+      <article class="guide-content" lang="$language">$content</article>
+    </div>
+  </main>
+  <footer class="footer guide-footer">
+    <div class="container footer-inner">
+      <span>Maker Track Studio</span>
+      <div class="footer-links">
+        <a href="https://github.com/GabrielAlmd/maker-track-studio/blob/main/LICENSE"><span data-en="MIT License">Licença MIT</span></a>
+        <a href="https://gabrielalmd.github.io/projects/maker-tracker-studio/"><span data-en="Case study">Estudo de caso</span> <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
