@@ -2,7 +2,7 @@
 
 **Approved by the maintainer · Issue #91 · Phase A evidence**
 
-Direction C keeps Direction A’s structure and uses small graphics where they help compare recorded quantities. [Shared spacing and visual foundation](foundation-proposal.md) · [Iconography review and comparison sheets](iconography.md) · [Original A and B evidence](README.md)
+Direction C keeps Direction A’s structure and uses small graphics where they help compare recorded quantities. [Shared spacing and visual foundation](../../architecture/VISUAL_FOUNDATION.md) · [Iconography review and comparison sheets](iconography.md) · [Original A and B evidence](README.md)
 
 | Screen | Desktop EN light | Desktop EN dark | Narrow PT-PT light | Narrow PT-PT dark |
 | --- | --- | --- | --- | --- |

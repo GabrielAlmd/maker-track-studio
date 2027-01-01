@@ -1,13 +1,14 @@
-# Desktop module architecture
+# Built-in module architecture
 
-For the design behind the v1.1.0 implementation, see
-[BUS-01](architecture/BUSINESS_V1_1.md). Business Operations retains the
-`sales_orders` module ID and feature key. Core Inventory owns physical stock and
-reservations; Business owns commercial links and invokes Inventory using the
-same SQLite transaction. The [SQLite recovery guide](SQLITE_RECOVERY.md)
-records the implemented schema changes.
+Desktop and Self-Hosted load the same built-in modules into the API process.
+The backend and frontend registries determine which modules ship in a build.
+The **Settings > Features** preference controls how an installed module
+appears and which operations it enables.
 
-Issue #55 makes Sales & Orders the first built-in module of the Wails desktop app. Modules run in the same process, use the same loopback API, and share the existing SQLite database. Module registration is a build-time composition choice; the **Settings > Features** preference controls presentation and gates new Quick Sale and fulfilment writes.
+Business Operations uses the `sales_orders` module ID. Core Inventory owns
+physical stock and reservations. Business owns the commercial links and
+updates Inventory through the same SQLite transaction. See the
+[Business Operations contract](architecture/BUSINESS_V1_1.md).
 
 ## Composition and lifecycle
 
@@ -17,7 +18,12 @@ Issue #55 makes Sales & Orders the first built-in module of the Wails desktop ap
 - `apps/web/src/modules/index.jsx` lists installed frontend descriptors. A descriptor supplies routes and navigation and may supply a feature setting, dashboard content and Print Job card content. Navigation, dashboard and Print Job card contributions render only when the persisted feature key is true. Routes remain registered when a feature is hidden, preserving existing deep links and API behavior.
 - `apps/web/src/modules/translations.js` merges module translations into the core locales before i18n initialization.
 
-The `sales_orders` module is version 9, requires core contract version 1, and defaults to disabled. Disabling it hides Sales navigation and Business dashboard content. It leaves Sales routes, data, completed profitability snapshots and backup contents intact. Its [customer and internal budget routes](BUSINESS_BUDGETS.md) also remain available to the local or authenticated LAN operator. Removing the backend module from composition is a different operation: production-only startup has no Sales tables or routes and must use a database without retained Sales tables.
+The [Sales module declaration](../apps/api/modules/sales/module.go) defines the
+current module version and required Core contract. Business Operations defaults
+to disabled. Disabling it hides its contributions and gates new Quick Sale and
+fulfilment writes. Registered routes, saved records, snapshots and backups stay
+available to the local or authenticated LAN operator. A build composed without
+Sales requires a workspace without retained Sales tables.
 
 ## Sales boundaries
 
@@ -36,18 +42,14 @@ Sales owns no production-cost formula. A completed order's allocation costs and 
 ## Existing databases and backups
 
 - Startup applies additive, idempotent Sales `AutoMigrate` to the existing Sales tables and Business-owned tables. The migration and module-version record commit together. A failure rolls back both. Existing Sales rows and completed snapshots are covered by migration regression tests.
-- The ZIP format is version 1 and the SQLite backup schema is version 23. Backups from supported schema versions 1–3 restore with empty Sales collections. Version 4 backups without snapshot columns remain supported. New snapshots include `module_versions`; older snapshots without that table remain supported.
+- See [SQLite recovery](SQLITE_RECOVERY.md#compatibility-and-upgrade-procedure)
+  for the current ZIP schema, the module version recorded in each migration and
+  supported older backups.
 - Import validates module data before changing the target and restores core and module rows in one transaction. It rejects a source or target with Sales legacy tables when Sales is not installed, and rejects a source ledger requiring a newer or unavailable module. This prevents an import from silently discarding retained module data. An older build should be used only with its compatible database or a backup made before the module upgrade.
 - Feature preferences for modules absent from the current build are retained when installed feature settings are updated.
-- Export/restore should still be preceded by a user backup. Rollback is to restore that backup with a compatible build; no destructive downgrade migration is attempted.
+For update and rollback steps, see [backup and recovery](SUPPORT.md).
 
 ## Adding a built-in module
-
-1. Put module storage, DTOs, handlers, frontend components and translations in module-owned packages. Use core models only for production data the module needs; expose shared business calculations as narrow core functions rather than importing module logic into core.
-2. Implement `modules.Module`, including an idempotent migration, version and required core version, owned backup tables, backup validation/restore and any production deletion guard. Register it in `appmodules.Default`. Keep all changes in the migration transaction and preserve old table names for existing data.
-3. Add a frontend descriptor to `apps/web/src/modules/index.jsx` and its translations to `apps/web/src/modules/translations.js`. Use the module's feature ID as its preference key. Core page files should render registry contributions without module-specific branches.
-4. If a new module owns persisted rows, include them in the existing backup transaction and add restore tests for old and current archives. New backups carry `module_versions`; an import with an unavailable module version is rejected. If the backup schema version changes, document and test the transition before release.
-5. Add tests for enabled/disabled UI, production-only startup, migration rollback, old database upgrade, backup compatibility and every cross-module transaction. Update deterministic screenshots when a visible screen or interaction changes.
 
 ### Module author checklist
 
@@ -55,9 +57,11 @@ Sales owns no production-cost formula. A completed order's allocation costs and 
 - **Versioning and migration:** Declare the required core contract version. Bump the module version for a persisted schema or data migration. Make migrations additive and idempotent, run only through the transaction passed to `Migrate`, and preserve existing table names and IDs. If an older build cannot read the upgraded data, let the version check reject it; do not silently downgrade or delete rows.
 - **Table ownership:** List every module-owned table in `BackupTables`, including child tables. No two modules may claim one table. If the module takes ownership of tables from a build that predates `module_versions`, add those names to `legacyModuleTables` in `apps/api/modules/registry.go` so a build without that module rejects databases and backups containing its retained data.
 - **Routes and data flow:** Register module HTTP routes in `RegisterRoutes` and use `modules.WithRequestDB` for request context. Put handlers, DTOs and validation in the module. Keep core handlers and pages dependent on generic registry hooks. Use a narrow core function for shared calculations; keep the embedded API on loopback and its CORS allowlist restricted to Wails and development origins.
-- **Feature state:** `EnabledByDefault` controls the initial preference. Disabling a feature hides its navigation and screen contributions; it does not drop tables, block its existing API, or change stored values. Keep routes registered so deep links continue to work. A production-only build removes the module from both composition lists and must reject a database or backup with retained module data.
+- **Feature state:** Set the initial preference with `EnabledByDefault`.
+  Preserve stored values and registered routes when the feature is hidden.
+  Document any writes that require the feature to be enabled.
 - **Backup and cross-domain operations:** Implement `ValidateBackup`, `DeleteBackup`, and `RestoreBackup` for owned data, including references to core rows. Validation happens before target replacement; deletion and restoration run in the existing import transaction, with module rows restored after core rows. Add a registry guard for any core deletion that module data must prevent; check it under the same writer lock as the write.
 - **Frontend contributions:** Put pages, components, API service, translations and module-only helpers under `apps/web/src/modules/<module>`. Define route, navigation, feature setting, dashboard or Print Job card contributions as needed. Core screens render generic contributions, with loading, empty and error states handled by each module component. Validate numeric form input and show readable errors.
 - **Verification:** Cover first install, existing SQLite data, migration failure rollback, older backups, unavailable/newer module versions, enabled and disabled presentation, and a build composed without the module. Run focused Go and frontend checks. Update the deterministic Playwright scenario and tracked screenshot for each affected visible state. Check desktop packaging separately when packaging behavior changes.
 
-This is an internal module contract, not a third-party plugin loader. There is still one desktop application and one SQLite database.
+Modules share the workspace SQLite database.

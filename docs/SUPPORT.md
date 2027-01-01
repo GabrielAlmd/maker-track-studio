@@ -6,30 +6,24 @@
 
 ### Before updating or restoring
 
-1. In **Settings > Data & Backups**, export a ZIP. Keep a separate copy off the
-   computer/server, with the app version and export date.
-2. Retain the installed version's official artifact and configuration. Close
-   Desktop before updating; for Self-Hosted, stop the service and retain cold
-   copies of all volumes, including TLS CA storage, as described in the
-   [deployment guide](SELF_HOSTED.md#storage-and-lifecycle).
-3. Test import in a disposable installation. Compare records, print costs and
-   Sales allocations before relying on a backup.
+1. In **Settings > Data & Backups**, export a ZIP. Keep a copy off the device
+   with the app version and date. Test it in a separate workspace.
+2. Before updating, keep the previous package and close Desktop. For
+   Self-Hosted, stop the service and save all volumes, including TLS storage.
+   Follow the [container upgrade procedure](SELF_HOSTED.md#storage-and-lifecycle).
+3. To restore, stop work in other browser sessions. Select the ZIP, choose
+   **Import Backup** and check the filename. **Restore Backup** replaces the
+   current workspace. After restoring, refresh other browser sessions and check
+   the restored records.
 
-**Import replaces the workspace's database records; it does not merge them.**
-In v1.2.0, the selected ZIP and replacement consequences are shown in a confirmation dialog. Cancel or Escape retains the selection and does not import.
-Export current data first, stop other users' work, select the intended ZIP and
-choose **Import Backup**. After successful restore, refresh other browser devices
-and verify records. The runtime retains a recovery ZIP before replacement;
-these local snapshots are not a substitute for a separate backup.
+To undo a restore, use the pre-restore ZIP or the recovery ZIP created during
+replacement. To roll back an update, restore the pre-upgrade ZIP in a separate
+workspace with the previous compatible version. The backup contains data up to
+its export time. See [SQLite recovery](SQLITE_RECOVERY.md#restore-and-rollback)
+for compatibility and the location of recovery copies.
 
-To undo a restore, import the pre-restore ZIP or retained recovery ZIP. To roll
-back an update, stop the new version and restore the pre-upgrade data with its
-matching old version. Later changes will be absent. Never edit a ZIP manifest
-or database to force compatibility. See [SQLite recovery](SQLITE_RECOVERY.md).
-
-If the app cannot start, preserve the data directory and any SQLite journal
-files. Follow [startup/storage recovery](SQLITE_RECOVERY.md#power-loss-or-disk-failure);
-do not delete lock files or overwrite the database while a process owns it.
+If startup fails, preserve the data directory and journal files. Leave the lock
+file in place and follow [storage recovery](SQLITE_RECOVERY.md#power-loss-or-disk-failure).
 
 ### Report a problem
 
@@ -58,28 +52,24 @@ See the [diagnostics guide](DIAGNOSTICS.md) for log rotation and details.
 ### Antes de atualizar ou recuperar
 
 1. Exporte um ZIP em **Definições > Dados e cópias de segurança**. Guarde uma
-   cópia fora do computador/servidor, com a versão da aplicação e a data.
-2. Conserve o instalador/arquivo oficial e a configuração da versão instalada.
-   Feche o Desktop antes de atualizar. Em Self-Hosted, pare o serviço e conserve
-   cópias dos volumes com o serviço parado, incluindo a autoridade de certificados;
-   siga o [guia de instalação (em inglês)](SELF_HOSTED.md#storage-and-lifecycle).
-3. Teste a importação numa instalação descartável. Compare registos, custos de
-   impressão e alocações de vendas antes de confiar na cópia.
+   cópia fora do dispositivo, com a versão e a data. Teste-a numa área de
+   trabalho separada.
+2. Antes de atualizar, guarde o pacote anterior e feche a aplicação Desktop.
+   Em Self-Hosted, pare o serviço e guarde todos os volumes, incluindo o
+   armazenamento TLS. Consulte o [guia de atualização dos contentores](SELF_HOSTED.md#storage-and-lifecycle).
+3. Para restaurar, interrompa o trabalho nos outros navegadores. Selecione o
+   ZIP, escolha **Importar cópia** e confirme o nome do ficheiro.
+   **Restaurar cópia** substitui a área de trabalho atual. Depois, atualize os
+   outros navegadores e confira os registos restaurados.
 
-**A importação substitui os registos da base de dados; não junta os dados.**
-Na v1.2.0, a confirmação apresenta o ZIP selecionado e as consequências da substituição. Cancelar ou premir Escape mantém a seleção e não importa os dados.
-Exporte primeiro o estado atual, interrompa o trabalho dos restantes utilizadores,
-selecione o ZIP e importe. Depois, atualize os outros navegadores e confirme os
-registos. A aplicação guarda uma cópia de recuperação antes da substituição,
-mas esta não substitui uma cópia independente.
+Para desfazer um restauro, use o ZIP anterior ou a cópia de recuperação criada
+durante a substituição. Para reverter uma atualização, restaure o ZIP anterior
+numa área de trabalho separada com a versão compatível. A cópia contém os dados
+até à data da exportação. Consulte [recuperação SQLite](SQLITE_RECOVERY.md#restore-and-rollback).
 
-Para desfazer a recuperação, importe a cópia anterior ou o ZIP de recuperação.
-Para reverter uma atualização, pare a nova versão e use a versão antiga com os
-dados anteriores à atualização; alterações posteriores não estarão presentes.
-Não altere o manifesto do ZIP nem a base de dados para forçar compatibilidade.
-Se a aplicação não arrancar, conserve a pasta de dados e os ficheiros de diário
-SQLite. Siga o [procedimento de recuperação (em inglês)](SQLITE_RECOVERY.md).
-Não elimine ficheiros de bloqueio nem substitua uma base utilizada por um processo.
+Se a aplicação não arrancar, preserve a pasta de dados e os ficheiros de diário.
+Deixe o ficheiro de bloqueio no lugar e siga o
+[procedimento de recuperação](SQLITE_RECOVERY.md#power-loss-or-disk-failure).
 
 ### Comunicar um problema
 
@@ -109,6 +99,6 @@ Consulte [diagnósticos (em inglês)](DIAGNOSTICS.md).
 
 ## Desktop upgrade recovery / Recuperação da atualização
 
-Keep the previous distribution, the verified pre-upgrade ZIP, and the post-upgrade workspace. Start a previous version only with a separate compatible workspace and restore the matching ZIP there. See the [English instructions](../apps/desktop/README-DISTRIBUTION.md#software-updates).
-
-Guarde a distribuição anterior, a cópia ZIP verificada e a área de trabalho após a atualização. Utilize uma área de trabalho separada e compatível para restaurar a cópia na versão anterior. Consulte as [instruções em português](../apps/desktop/README-DISTRIBUTION.md#atualizações-de-software).
+Follow the Desktop instructions for
+[software updates](../apps/desktop/README-DISTRIBUTION.md#software-updates) or
+[atualizações de software](../apps/desktop/README-DISTRIBUTION.md#atualizações-de-software).

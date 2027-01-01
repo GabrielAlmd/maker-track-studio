@@ -1,11 +1,15 @@
 # Customer proposals
 
-Open **Business Operations > Proposals > Choose a budget to quote** or use
-**Create proposal from budget** on a saved [budget](BUSINESS_BUDGETS.md).
-The draft uses that budget revision. Save the draft to see its internal cost
-comparison. After setting a validity date, use **Issue proposal**, then **View
-issued document** to review the customer-facing terms and prices. Export the issued revision as a PDF. After confirming an order,
-use its **Documents** tab to manage [order attachments](#proposal-pdfs-and-order-documents).
+Open **Business Operations > Proposals > Choose a budget to quote** or
+select **Create proposal from budget** on a saved [budget](BUSINESS_BUDGETS.md).
+Save the draft to see the internal cost comparison. After issuing it, open
+**View issued document** to review and export the customer-facing PDF.
+
+When the customer accepts, [confirm the order](#confirm-and-correct-an-order).
+From the order, you can [assign production](#plan-production-and-allocate-accepted-units),
+[manage documents](#proposal-pdfs-and-order-documents) and
+[record invoices and payments](#record-invoices-and-payments).
+For a sale without a proposal, use [Quick Sale](BUSINESS_QUICK_SALE.md).
 
 1. Select an active customer and a budget revision. A budget assigned to a
    customer can be quoted to that customer. An unassigned budget can be quoted
@@ -131,20 +135,10 @@ matching operation receipt. Restore rejects a decline on an accepted revision.
 Supported earlier archives carry no decline history. The migration adds the
 table without rewriting the existing proposal or order rows.
 
-Export a backup before upgrading. To roll back the application version, stop
-the app, retain the upgraded workspace separately, and restore the pre-upgrade
-archive with the compatible previous binary. See [SQLite recovery](SQLITE_RECOVERY.md).
+For upgrade and rollback steps, see [backup and recovery](SUPPORT.md).
+For the full compatibility history, see [SQLite recovery](SQLITE_RECOVERY.md).
 
 ## Confirm and correct an order
-
-After the customer accepts, send `POST /v2/business/orders` with a fresh
-`operation_id`, `expected_revision: 0`, `proposal_id`, `proposal_revision`
-and optional `purchase_order` (up to 160 characters). Select the latest
-**issued** revision. A newer draft leaves it eligible until decline, replacement
-issuance or expiration in UTC. A successful response (201) gives
-the new Sales Order ID, revision 1, customer ID, accepted proposal reference,
-confirmation timestamp, PO and delivery terms. Save the operation UUID for
-retries. A second independent acceptance returns 409.
 
 In the browser or desktop app, open the issued document and choose **Confirm
 customer acceptance**. This creates the order and opens its **Summary**. Use
@@ -155,6 +149,15 @@ Summary on confirmed or preparing orders to update the PO or delivery terms.
 Confirmation creates unpaid demand in one SQLite transaction. Production
 assignments leave Inventory reservations, invoice records and payment
 records to their own workflows.
+
+After the customer accepts, send `POST /v2/business/orders` with a fresh
+`operation_id`, `expected_revision: 0`, `proposal_id`, `proposal_revision`
+and optional `purchase_order` (up to 160 characters). Select the latest
+**issued** revision. A newer draft leaves it eligible until decline, replacement
+issuance or expiration in UTC. A successful response (201) gives
+the new Sales Order ID, revision 1, customer ID, accepted proposal reference,
+confirmation timestamp, PO and delivery terms. Save the operation UUID for
+retries. A second independent acceptance returns 409.
 
 ### Plan production and allocate accepted units
 

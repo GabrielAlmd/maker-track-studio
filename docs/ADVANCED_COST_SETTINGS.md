@@ -36,7 +36,9 @@ or the model duration when absent. Machine cost is printing hours × machine rat
 The cost breakdown allocates the buffer to both electricity and wear/capital,
 so their sum equals the machine cost without counting electricity twice.
 
-Selling prices retain the existing margin formula: total / (1 − margin / 100).
+The legacy Print Job margin calculation uses total / (1 − margin / 100).
+Current Business proposals support explicitly selected margin, markup and manual
+prices. See [proposal pricing](BUSINESS_PROPOSALS.md).
 Costs and prices describe the whole job; divide by units printed for a piece.
 Intermediate values retain precision; only displayed totals are rounded.
 All job views and dashboard aggregates use the same configuration loader.

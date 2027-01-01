@@ -1,6 +1,16 @@
 # Maker Track Studio v1.2.0 release qualification
 
-**Status: stable promotion pending.** This is the current release decision index, not a claim that the stable release has been published. The [release notes](RELEASE_NOTES_1.2.0.md) describe the implemented product. The [release policy](PUBLIC_RELEASE.md) and [branching procedure](development/branching-and-releases.md) remain authoritative.
+**Published on 26 December 2026.** The immutable stable release targets
+`8918d7c11567f56b8f868a6cf54969b18f7f99a6`. The tagged workflow passed Windows
+and Linux packaging checks and native AMD64 and ARM64 Self-Hosted qualification,
+including upgrade from v1.1.0, restart, relocated restore and cold rollback.
+See the [published release and assets](https://github.com/GabrielAlmd/maker-track-studio/releases/tag/v1.2.0)
+and the [tag workflow](https://github.com/GabrielAlmd/maker-track-studio/actions/runs/51962220934).
+
+The sections below preserve the pre-publication review. RC.2 outcomes and
+pending items describe that review's scope. Use the tagged workflow and
+published evidence for the final build. Physical acceptance and participant
+research are tracked separately from automated checks.
 
 ## Reviewed candidate and scope
 
@@ -34,6 +44,8 @@ The publication failure is a separate release-readiness issue, not a successful 
 
 ## Maintainer acceptance and unresolved checks
 
+The table records the status at the pre-publication review.
+
 On 26 December the maintainer reported downloading RC.2 from RC.1, then manually installing on a physical Windows PC without problems. The reported settings screen showed installed version 1.2.0-rc.2, a successful update check and recovery-copy path. This establishes reported installation and startup only; it is not independent proof of a recovery restore, preservation of every historical record, exported installer edge cases or a complete test of automatic installation (which is disabled).
 
 | Acceptance area | Status |
@@ -49,8 +61,13 @@ On 26 December the maintainer reported downloading RC.2 from RC.1, then manually
 
 ## Documentation disposition
 
-The active [developer wiki](README.md) points to current user guidance, architecture and release notes. The original implementation audit, exact qualification evidence and research materials remain available: [UX audit](development/ux-audit-v1.2.0/README.md), [study pack](development/ux-study-v1.2.0/README.md), [approved design and archive index](development/ux-design-v1.2.0/README.md). Historical v1.1.0 records and release-specific contracts are preserved without relabelling their evidence.
+The [documentation index](README.md) points to current instructions. The
+[UX audit](development/ux-audit-v1.2.0/README.md),
+[study pack](development/ux-study-v1.2.0/README.md) and
+[design decision](development/ux-design-v1.2.0/README.md) retain the evidence
+behind this release and the material used by #147.
 
 The temporary Phase A A/B/C Vite preview has no application entry, npm command or hosted regression consumer. It is archived at the immutable RC.2 source revision above; the measured Direction C comparison, iconography and synthetic research records remain in the active docs. The permanent [Playwright screenshot catalogue](screenshots/README.md) and product tests are unchanged.
 
-Before promoting, record the final reviewed develop head, main base, test-merge SHA and tree, exact required checks, independent combined review and maintainer dispositions in the promotion PR and issue #99. After an authorized merge verify its parents and tree; only then obtain separate authorization for protected stable tag publication.
+For future promotions, use the [release procedure](PUBLIC_RELEASE.md) and
+[branching guide](development/branching-and-releases.md).
