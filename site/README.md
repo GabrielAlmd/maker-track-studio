@@ -5,6 +5,7 @@ Build and preview from the repository root with Python 3.
 ```sh
 python3 -m pip install -r site/requirements.txt
 python3 site/build.py
+python3 site/validate.py
 python3 -m http.server 8765 --bind 127.0.0.1 --directory site/dist
 ```
 
@@ -29,7 +30,8 @@ English-only guides show a notice when the site is in Portuguese.
 
 In the repository settings, choose GitHub Actions under **Pages → Build and
 deployment → Source**. The project-site workflow builds site changes in pull
-requests to `develop`. It publishes the build when the relevant files reach
+requests to `develop` and checks generated pages, bilingual guide sections and
+internal links before deployment. It publishes the build when the relevant files reach
 `main` in the official repository. After enabling Pages, you can also run the
 workflow manually from `main` in Actions. The deployment environment is
 `github-pages`.
